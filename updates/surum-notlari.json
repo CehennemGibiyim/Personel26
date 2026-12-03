@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "1.7.0",
+      "kind": "feature",
+      "title": "Gömülü Node.js çalışma zamanı Node 24'e yükseltildi",
+      "date": "2026-12-03",
+      "notes": [
+        "Windows taşınabilir paket ve kurulum dosyası artık Node.js 24.23.0 çalışma zamanını içerir.",
+        "Uygulama içi güncelleme `node/` ve `pgsql/` klasörlerine dokunmaz; mevcut kurulumların çalışma zamanı ve verileri korunur."
+      ]
+    },
+    {
       "version": "1.6.3",
       "kind": "fix",
       "title": "Eski yedek klasörü bilgisi ve depo düzeni düzeltmeleri",

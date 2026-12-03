@@ -63,7 +63,7 @@ Geliştirici makinesinde Node.js 24+ gerekir. Son kullanıcıda gerekmez.
 
 `powershell -ExecutionPolicy Bypass -File windows\paket-olustur.ps1`
 
-Paketleyici tip üretimi, TypeScript ve üretim derlemesini kontrol eder; sabitlenmiş Node.js 22.22.3 ve PostgreSQL 16.13-1 x64 dosyalarını indirir. Node arşivi resmi SHA-256 ile doğrulanır. Electron dağıtımı `node_modules/electron/dist` içinden pakete kopyalanır; `Personel26.exe` olarak adlandırılır ve rcedit ile uygulama ikonu/sürüm bilgisi yazılır. `resources/app` altında kendi `main.cjs` kabuğumuz bulunur. Geliştirme `.env` dosyaları çıkarılır. `manifest.json` sürüm, Electron ve arşiv hashlerini içerir. Ardından Inno Setup 6 ile `windows/installer.iss` derlenir.
+Paketleyici tip üretimi, TypeScript ve üretim derlemesini kontrol eder; gömülü Node.js 24.23.0 ve PostgreSQL 16.13-1 x64 dosyalarını indirir. Node arşivi resmi SHA-256 ile doğrulanır. Runtime yükseltmeleri yalnızca tam kurulum/yeniden kurulum ile yapılır; uygulama içi güncelleme `node/` ve `pgsql/` klasörlerine dokunmaz. Electron dağıtımı `node_modules/electron/dist` içinden pakete kopyalanır; `Personel26.exe` olarak adlandırılır ve rcedit ile uygulama ikonu/sürüm bilgisi yazılır. `resources/app` altında kendi `main.cjs` kabuğumuz bulunur. Geliştirme `.env` dosyaları çıkarılır. `manifest.json` sürüm, Electron ve arşiv hashlerini içerir. Ardından Inno Setup 6 ile `windows/installer.iss` derlenir.
 
 ## Otomatik Windows testleri
 
