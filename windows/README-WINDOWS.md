@@ -59,7 +59,7 @@ Yeni sürüm yayınlama adımları: depo kökündeki **[GUNCELLEME.md](../GUNCEL
 
 ## Paket üretimi
 
-Geliştirici makinesinde Node.js 22+ gerekir. Son kullanıcıda gerekmez.
+Geliştirici makinesinde Node.js 24+ gerekir. Son kullanıcıda gerekmez.
 
 `powershell -ExecutionPolicy Bypass -File windows\paket-olustur.ps1`
 
