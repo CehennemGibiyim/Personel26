@@ -23,6 +23,10 @@ release-notes.md
 # Yerel yedekler (kurulum klasöründe oluşur)
 backups/
 
+# Çalışma zamanı verileri: veritabanı (pgdata), parola içeren connection.json
+# ve seçili yedek klasörü bilgisi (backup-folder.json). Asla commit edilmez.
+/data/
+
 # Test / geçici
 final-state.png
 *.log
