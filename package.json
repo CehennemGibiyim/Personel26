@@ -1,6 +1,6 @@
 {
   "name": "nextjs-postgresql-template",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
-    "@types/node": "22.19.15",
+    "@types/node": "24.19.4",
     "@types/pg": "8.18.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

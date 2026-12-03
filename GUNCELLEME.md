@@ -142,7 +142,14 @@ powershell -ExecutionPolicy Bypass -File windows\guncelleme-manifest.ps1 `
 | Geri dönüş | aynı betik | Sağlık kontrolü başarısızsa eski `app` klasörü ve betikler geri konur, uygulama yeniden başlatılır. |
 | İzleme | `GET /api/update/status` | Panel `data/update-status.json` dosyasını okuyup ilerlemeyi gösterir. |
 
-Güncelleme sırasında Node.js ve PostgreSQL çalışma zamanları değiştirilmez.
+Güncelleme sırasında Node.js ve PostgreSQL çalışma zamanları değiştirilmez: `Personel26-Yonet.ps1`
+-Action Update yalnızca `app`, `resources` ve kök betikleri değiştirir; `node/` ve `pgsql/`
+klasörlerine dokunmaz.
+
+1.7.0 sürümünden itibaren paket gömülü Node.js 24.23.0 ile üretilir. Uygulama içi
+güncelleme çalışma zamanını değiştirmez; runtime yükseltmesi tam kurulum/yeniden
+kurulum ile yapılır.
+
 PostgreSQL ana sürüm yükseltmesi (örn. 16 → 17) ayrı bir bakım çalışmasıdır ve
 `pg_upgrade` veya yedekten taşıma ile planlanmalıdır.
 

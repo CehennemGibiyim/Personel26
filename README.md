@@ -69,6 +69,8 @@ Son kullanıcı bilgisayarları için tek tıkla çalışan paket:
 powershell -ExecutionPolicy Bypass -File windows\paket-olustur.ps1
 ```
 
+Gömülü çalışma zamanları: Node.js 24.23.0 ve PostgreSQL 16.13-1. Uygulama içi güncellemeler bu çalışma zamanlarını değiştirmez.
+
 Ayrıntılar ve `Personel26-Kurulum.exe` üretimi için:
 **[windows/README-WINDOWS.md](windows/README-WINDOWS.md)**
 

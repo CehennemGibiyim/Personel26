@@ -161,7 +161,11 @@ try {
   Assert-Check 'Sunucu guvenli sekilde durdu' (-not $healthAfterStop)
   Manager 'Start'
   Assert-Check 'Yeniden baslatmada veriler korundu' ((Api '/api/personnel').personnel.Count -eq $Before)
+  $RuntimeNodeBeforeUpdate = (& (Join-Path $Target 'node\node.exe') --version).Trim()
+  Assert-Check 'Gomulu Node.js 24.23.0 ile kuruldu' ($RuntimeNodeBeforeUpdate -eq 'v24.23.0')
   Manager 'Update' @('-PackagePath',$Package)
+  $RuntimeNodeAfterManagerUpdate = (& (Join-Path $Target 'node\node.exe') --version).Trim()
+  Assert-Check 'Yonetici guncellemesi Node runtime korudu' ($RuntimeNodeAfterManagerUpdate -eq $RuntimeNodeBeforeUpdate)
   Assert-Check 'Uygulama guncelleme sonrasi saglikli' ((Api '/api/health').ok -eq $true)
   Assert-Check 'Guncelleme personel verilerini korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
   Assert-Check 'Guncelleme kurum ayarlarini korudu' ((Api '/api/settings').settings.institution -eq 'CI KURUM KAYDI KORUNDU')
@@ -182,6 +186,8 @@ try {
   & $PowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Target 'Personel26-Guncelle.ps1') -PendingFile $pendingFile
   if ($LASTEXITCODE -ne 0) { throw 'Guncelleme betigi basarisiz oldu.' }
   $updateStatus = Get-Content (Join-Path $Target 'data\update-status.json') -Raw | ConvertFrom-Json
+  $RuntimeNodeAfterPanelUpdate = (& (Join-Path $Target 'node\node.exe') --version).Trim()
+  Assert-Check 'Panel guncellemesi Node runtime korudu' ($RuntimeNodeAfterPanelUpdate -eq $RuntimeNodeBeforeUpdate)
   Assert-Check 'Guncelleme durum dosyasi tamamlandi' ($updateStatus.state -eq 'done')
   Assert-Check 'Panel guncellemesi uygulamayi yeniden baslatti' ((Api '/api/health').ok -eq $true)
   Assert-Check 'Panel guncellemesi verileri korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
@@ -189,6 +195,8 @@ try {
   Manager 'Stop'
   $installAgain = Start-Process $Installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=`"$Target`"","/LOG=`"$ReportDir\update-install.log`"") -Wait -PassThru
   Assert-Check 'Mevcut kurulum uzerine yeniden kurulum' ($installAgain.ExitCode -eq 0)
+  $RuntimeNodeAfterReinstall = (& (Join-Path $Target 'node\node.exe') --version).Trim()
+  Assert-Check 'Yeniden kurulum Node 24.23.0 saglar' ($RuntimeNodeAfterReinstall -eq 'v24.23.0')
   Manager 'Start'
   Assert-Check 'Kurulum guncellemesi veri klasorunu korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
   $exeStopCode = Run-Launcher -Arguments @('--stop','--quiet') -TimeoutSeconds 120
