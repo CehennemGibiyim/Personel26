@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "1.6.3",
+      "kind": "fix",
+      "title": "Eski yedek klasörü bilgisi ve depo düzeni düzeltmeleri",
+      "date": "2026-12-03",
+      "notes": [
+        "Yedek klasörü değiştirildiğinde kart artık sarı bir uyarıyla önceki klasörü ve içindeki yedek sayısını gösterir; sayfa yenilense de bilgi kaybolmaz, çünkü önceki klasör data/backup-folder.json içinde saklanır.",
+        "Klasör değişiminde dosya taşınmaz veya kopyalanmaz; eski klasördeki yedekler yerinde kalır ve yeni yedek listesine karışmaz.",
+        "Kurulum veya veritabanı klasörü yedek hedefi olarak seçilemez; seçim sırasında açık bir hata gösterilir.",
+        "data/ klasörü (veritabanı bağlantı bilgileri, çalışma zamanı verisi ve yerel PostgreSQL verisi dahil) artık Git'e eklenmez; yanlışlıkla sürüm deposuna işlenemez.",
+        "Derleme çıktısı (.pages-build) ve üretilen next-env.d.ts dosyası artık sürüm takibinden çıkarıldı; depo yalnızca kaynak dosyaları içerir."
+      ]
+    },
+    {
       "version": "1.6.2",
       "kind": "feature",
       "title": "Yedek klasörünü Ayarlar'dan seçin: farklı disk veya ağ klasörü",
