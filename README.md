@@ -31,7 +31,7 @@ süreçlerini tek panelden yöneten web uygulaması.
 
 ## Geliştirme Ortamı
 
-Gereksinimler: Node.js 20+, PostgreSQL 14+
+Gereksinimler: Node.js 24+, PostgreSQL 14+
 
 ```bash
 git clone https://github.com/KULLANICI/personel26.git

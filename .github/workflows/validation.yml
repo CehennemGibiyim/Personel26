@@ -26,10 +26,10 @@ jobs:
       HOSTNAME: 127.0.0.1
       PORT: '3000'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm install --no-audit --no-fund
       - run: npx next typegen
       - run: npx tsc --noEmit --pretty false
@@ -49,7 +49,7 @@ jobs:
           node scripts/test-settings-browser.mjs
       - name: GitHub Pages veritabani koprusu
         run: node scripts/pages-smoke-test.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: personnel26-browser-tests
