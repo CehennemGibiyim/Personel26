@@ -31,6 +31,10 @@ const SPARE_LABEL = `TEST SİLİNECEK ${stamp}`;
 const GROUP = `OZEL:${GROUP_LABEL}`;
 const RENAMED = `OZEL:${RENAMED_LABEL}`;
 const SPARE = `OZEL:${SPARE_LABEL}`;
+// Ayarlarda listelenmeyen, yalnızca personelde/sütunda geçen grup (eski yedek, içe aktarma).
+const ORPHAN = `OZEL:TEST YETİM ${stamp}`;
+const ORPHAN_RENAMED = `OZEL:TEST YETİM YENİ ${stamp}`;
+const ORPHAN_COLUMN = `OZEL:TEST SÜTUN ${stamp}`;
 
 let passed = 0;
 function check(name, condition, detail = "") {
@@ -148,12 +152,37 @@ try {
   check("Silinen grubun sütunları temizlendi", (await columnsIn(SPARE)).length === 0);
   check("Diğer grubun sütunları korundu", (await columnsIn(RENAMED)).length === 2);
 
-  // ── 5) Günlük ve hatalı istekler ──
+  // ── 5) Ayarlarda olmayan (personelde/sütunda geçen) gruplar ──
+  const orphanPerson = await request("/api/personnel", {
+    method: "POST",
+    body: JSON.stringify({ name: `TEST YETİM PERSONEL ${stamp}`, personnelType: "MEMUR", staffGroup: ORPHAN, departmentId }),
+  });
+  check("Personel, ayarlarda olmayan gruba atandı", Boolean(orphanPerson.data?.personnel?.id));
+  createdPersonIds.push(orphanPerson.data.personnel.id);
+  check("Yetim grup grup listesinde yok", !(await savedGroups()).includes(ORPHAN));
+  check("Yetim grupta personel var", (await peopleIn(ORPHAN)).length === 1);
+
+  const orphanRename = await groupAction({ action: "rename", from: ORPHAN, to: ORPHAN_RENAMED.slice("OZEL:".length) });
+  check("Ayarlarda olmayan grup yeniden adlandırılabildi", orphanRename.status === 200, JSON.stringify(orphanRename.data));
+  check("Yetim grubun personeli taşındı", (await peopleIn(ORPHAN_RENAMED)).length === 1 && (await peopleIn(ORPHAN)).length === 0);
+  check("Yeniden adlandırılan yetim grup ayarlara eklendi", (await savedGroups()).includes(ORPHAN_RENAMED));
+
+  await db.query(
+    `INSERT INTO duty_columns (department_id, period_year, period_month, staff_group, key, service, shift_label, start_time, end_time, position)
+     VALUES ($1, 2026, 12, $2, $3, 'Sütun', '08:00–16:00', '08:00', '16:00', 0)`,
+    [departmentId, ORPHAN_COLUMN, `${ORPHAN_COLUMN}¦08:00–16:00`],
+  );
+  check("Yalnızca sütunda geçen grup listede değil", !(await savedGroups()).includes(ORPHAN_COLUMN) && (await columnsIn(ORPHAN_COLUMN)).length === 1);
+  const orphanDelete = await groupAction({ action: "delete", from: ORPHAN_COLUMN });
+  check("Yalnızca sütunda geçen grup silinerek temizlendi", orphanDelete.status === 200, JSON.stringify(orphanDelete.data));
+  check("Yetim grubun sütunu silindi", (await columnsIn(ORPHAN_COLUMN)).length === 0);
+
+  // ── 6) Günlük ve hatalı istekler ──
   const logs = (await db.query(
     "SELECT description FROM activity_logs WHERE action = 'STAFF_GROUP' AND description LIKE $1 ORDER BY id",
     [`%${stamp}%`],
   )).rows;
-  check("İşlem günlüğüne iki kayıt yazıldı", logs.length === 2, logs.map((row) => row.description).join(" | "));
+  check("İşlem günlüğüne dört kayıt yazıldı", logs.length === 4, logs.map((row) => row.description).join(" | "));
   check("Olmayan grup 404", (await groupAction({ action: "delete", from: "OZEL:OLMAYAN" })).status === 404);
   check("Geçersiz işlem 400", (await groupAction({ action: "baska" })).status === 400);
 } finally {
@@ -164,7 +193,9 @@ try {
   if (departmentId) {
     await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
   }
-  await db.query("DELETE FROM duty_columns WHERE staff_group IN ($1, $2, $3)", [GROUP, RENAMED, SPARE]).catch(() => {});
+  await db
+    .query("DELETE FROM duty_columns WHERE staff_group = ANY($1)", [[GROUP, RENAMED, SPARE, ORPHAN, ORPHAN_RENAMED, ORPHAN_COLUMN]])
+    .catch(() => {});
   await request("/api/custom-groups", { method: "PUT", body: JSON.stringify({ groups: originalGroups }) }).catch(() => {});
   await db.end().catch(() => {});
 }

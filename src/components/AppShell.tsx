@@ -254,11 +254,13 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   }, [deptOpen]);
 
   const deptName = departments.find(d => d.id === selectedDept)?.name ?? "";
-  // Seçili grubun personeli: puantaj/nöbet hesapları yalnızca bu listeyle yapılır
-  const groupPersonnel = personnel.filter(p => staffGroupOf(p) === staffGroup);
   setExtraGroups(customGroups);
   const allGroups = listStaffGroups(personnel);
   setExtraGroups(allGroups);
+  // Seçili grup silinmiş (ya da yedekten dönmüş) olabilir: listede yoksa geçerli ilk gruba düşer.
+  const activeGroup: StaffGroup = allGroups.includes(staffGroup) ? staffGroup : allGroups[0];
+  // Seçili grubun personeli: puantaj/nöbet hesapları yalnızca bu listeyle yapılır
+  const groupPersonnel = personnel.filter(p => staffGroupOf(p) === activeGroup);
   const groupCount = (g: StaffGroup) =>
     personnel.filter(p => p.isActive && staffGroupOf(p) === g && personnelInDepartment(p, selectedDept)).length;
   const showGroup = GROUP_PAGES.includes(page);
@@ -280,7 +282,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.map(x => (x === from ? to : x));
       setCustomGroups(list);
       setPersonnel(prev => prev.map(p => (staffGroupOf(p) === from ? { ...p, staffGroup: to } : p)));
-      if (staffGroup === from) setStaffGroup(to);
+      if (activeGroup === from) setStaffGroup(to);
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Grup güncellenemedi.");
     }
@@ -297,7 +299,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       if (!res.ok) throw new Error(data.error || "Grup silinemedi.");
       const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.filter(x => x !== g);
       setCustomGroups(list);
-      if (staffGroup === g) setStaffGroup("SAGLIK");
+      if (activeGroup === g) setStaffGroup("SAGLIK");
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
     }
@@ -313,18 +315,18 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             <button
               type="button"
               role="tab"
-              aria-selected={staffGroup === g}
+              aria-selected={activeGroup === g}
               onClick={() => setStaffGroup(g)}
               title={`${meta.label} — ${meta.desc}`}
               className={cx(
                 "px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer whitespace-nowrap",
-                staffGroup === g ? meta.tab : "border-transparent text-white/45 hover:text-white"
+                activeGroup === g ? meta.tab : "border-transparent text-white/45 hover:text-white"
               )}
             >
               <Icon className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />{compact ? meta.short.split(" ")[0] : meta.short}
               <span className="ml-1 opacity-60">({groupCount(g)})</span>
             </button>
-            {isCustomGroup(g) && staffGroup === g && (
+            {isCustomGroup(g) && activeGroup === g && (
               <span className="inline-flex items-center ml-0.5 shrink-0">
                 <button type="button" aria-label="Grubu düzenle" title="Grubu düzenle (adını değiştir)" onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/40 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
                 <button type="button" aria-label="Grubu sil" title="Grubu sil (personeli yoksa)" onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
@@ -576,20 +578,20 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             <>
               {page === "puantaj" && (
                 <PuantajPage
-                  key={`p-${staffGroup}`}
+                  key={`p-${activeGroup}`}
                   departments={departments} personnel={groupPersonnel} holidays={holidays}
-                  selectedDept={selectedDept} year={year} month={month} staffGroup={staffGroup}
+                  selectedDept={selectedDept} year={year} month={month} staffGroup={activeGroup}
                   onPersonnelChanged={loadBootstrap}
                   onDepartmentUpdated={updateDepartment}
                 />
               )}
               {page === "nobet" && (
-                <NobetPage key={`n-${staffGroup}`} onDepartmentUpdated={updateDepartment} departments={departments} personnel={groupPersonnel} holidays={holidays} selectedDept={selectedDept} year={year} month={month} staffGroup={staffGroup} />
+                <NobetPage key={`n-${activeGroup}`} onDepartmentUpdated={updateDepartment} departments={departments} personnel={groupPersonnel} holidays={holidays} selectedDept={selectedDept} year={year} month={month} staffGroup={activeGroup} />
               )}
               {page === "bordro" && <MaasBordroPage departments={departments} personnel={personnel} holidays={holidays} selectedDept={selectedDept} year={year} month={month} />}
               {page === "sablon" && (
                 <TemplatesPage
-                  departments={departments} personnel={groupPersonnel} templates={templates} staffGroup={staffGroup}
+                  departments={departments} personnel={groupPersonnel} templates={templates} staffGroup={activeGroup}
                   selectedDept={selectedDept} year={year} month={month} onTemplatesChanged={loadBootstrap}
                 />
               )}

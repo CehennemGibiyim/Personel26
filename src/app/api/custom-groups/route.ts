@@ -41,6 +41,7 @@ export async function PUT(request: Request) {
  * Özel grubu yeniden adlandırır veya siler.
  * - rename: personel, nöbet sütunları ve puantaj yeni ada taşınır.
  * - delete: yalnız personeli olmayan gruplar silinir; grubun nöbet sütunları da temizlenir.
+ * Ayarlarda listelenmeyen ama personelde/sütunda geçen gruplar da işlenebilir (eski yedek, içe aktarma).
  */
 export async function PATCH(request: Request) {
   try {
@@ -52,13 +53,20 @@ export async function PATCH(request: Request) {
     }
     const groups = cleanCustomGroups((await getSettings()).customGroups ?? []);
     const from = parseStaffGroup(body.from ?? body.group);
-    if (!isCustomGroup(from) || !groups.includes(from)) {
+    if (!isCustomGroup(from)) {
+      return Response.json({ error: "Özel grup bulunamadı." }, { status: 404 });
+    }
+    // Grup ayarlarda olmayabilir: personelde veya nöbet sütunlarında geçiyorsa
+    // (eski yedek, içe aktarma) arayüzde görünür ve düzenlenebilir olmalıdır.
+    const assigned = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, from));
+    const columns = await db.select({ id: dutyColumns.id }).from(dutyColumns).where(eq(dutyColumns.staffGroup, from));
+    const listed = groups.includes(from);
+    if (!listed && !assigned.length && !columns.length) {
       return Response.json({ error: "Özel grup bulunamadı." }, { status: 404 });
     }
     const label = staffGroupMeta(from).label;
 
     if (action === "delete") {
-      const assigned = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, from));
       if (assigned.length) {
         return Response.json({ error: `"${label}" grubunda ${assigned.length} personel var. Önce personeli başka bir gruba taşıyın.` }, { status: 409 });
       }
@@ -73,10 +81,10 @@ export async function PATCH(request: Request) {
     if (!to) return Response.json({ error: "Grup adı en az 2 karakter olmalıdır." }, { status: 400 });
     if (to === from) return Response.json({ groups });
     if (groups.includes(to)) return Response.json({ error: "Bu adla başka bir özel grup var. Farklı bir ad seçin." }, { status: 409 });
-    const assigned = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, from));
     await db.update(personnel).set({ staffGroup: to }).where(eq(personnel.staffGroup, from));
     await db.update(dutyColumns).set({ staffGroup: to }).where(eq(dutyColumns.staffGroup, from));
-    const next = groups.map(g => (g === from ? to : g));
+    // Ayarlarda olmayan (yalnızca personel/sütunda geçen) grup da listeye alınır.
+    const next = listed ? groups.map(g => (g === from ? to : g)) : [...groups, to];
     await saveSettingsGroups(next);
     await logActivity("STAFF_GROUP", `"${label}" grubu "${staffGroupMeta(to).label}" olarak yeniden adlandırıldı (${assigned.length} personel taşındı).`);
     return Response.json({ groups: next, personnelMoved: assigned.length });
