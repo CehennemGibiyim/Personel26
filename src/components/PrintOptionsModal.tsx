@@ -1,9 +1,26 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Printer } from "lucide-react";
 import { Modal, Btn, TextArea } from "@/components/ui-kit";
 
 export type PrintSection = { key: string; label: string; desc: string };
+
+/** Birim+ay için saklanan seçimler ve dipnot (modül yalnızca istemcide açılır). */
+function readSaved(storageKey: string): { values: Record<string, boolean>; note: string } {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const p = JSON.parse(saved);
+      if (p && typeof p === "object") {
+        return {
+          values: p.values && typeof p.values === "object" ? p.values : {},
+          note: typeof p.note === "string" ? p.note : "",
+        };
+      }
+    }
+  } catch { /* yok say */ }
+  return { values: {}, note: "" };
+}
 
 /**
  * Yazdırma öncesi seçim penceresi:
@@ -28,24 +45,9 @@ export default function PrintOptionsModal({
   onClose: () => void;
 }) {
   const [values, setValues] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(sections.map(s => [s.key, true]))
+    () => ({ ...Object.fromEntries(sections.map(s => [s.key, true])), ...readSaved(storageKey).values })
   );
-  const [note, setNote] = useState("");
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const p = JSON.parse(saved);
-        if (p && typeof p === "object") {
-          if (p.values && typeof p.values === "object") {
-            setValues(v => ({ ...v, ...p.values }));
-          }
-          if (typeof p.note === "string") setNote(p.note);
-        }
-      }
-    } catch { /* yok say */ }
-  }, [storageKey]);
+  const [note, setNote] = useState(() => readSaved(storageKey).note);
 
   function confirm() {
     try { localStorage.setItem(storageKey, JSON.stringify({ values, note })); } catch { /* yok say */ }

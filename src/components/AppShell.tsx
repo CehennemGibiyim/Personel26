@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ChevronDown, ClipboardList, CalendarClock, LayoutTemplate, CalendarDays, Repeat, Users, Scale, ShieldAlert, Megaphone, DatabaseBackup, Menu, X, Building2, Plus, Fingerprint, HeartPulse, MonitorDown, Stethoscope, SprayCan, Wrench, Pencil, Trash2, Check, Settings2, Ellipsis, Database, LockKeyhole, Banknote, CircleHelp, Maximize2, Minimize2,
 } from "lucide-react";
@@ -71,6 +72,13 @@ export type BootstrapPayload = {
   today?: { year: number; month: number };
 };
 
+async function fetchBootstrap(): Promise<BootstrapPayload> {
+  const res = await fetch("/api/bootstrap", { cache: "no-store" });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Bağlantı hatası");
+  return data as BootstrapPayload;
+}
+
 export default function AppShell({ initialData }: { initialData?: BootstrapPayload }) {
   const [departments, setDepartments] = useState<Department[]>(() => initialData?.departments ?? []);
   const [personnel, setPersonnel] = useState<Personnel[]>(() => initialData?.personnel ?? []);
@@ -86,7 +94,12 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   const [staffGroup, setStaffGroup] = useState<StaffGroup>("SAGLIK");
   // Panel açılırken güncelleme sessizce denetlenir; yeni sürüm varsa
   // kenar çubuğundaki Ayarlar maddesinde rozet görünür.
-  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [updateVersion, setUpdateVersion] = useState<string | null>(() => {
+    if (!BROWSER_ONLY) return null;
+    // Statik derlemede güncelleme sunucusu yok; gömülü sürüm notları değişmez.
+    const latest = latestReleaseNotes();
+    return latest && isNewerVersion(latest.version, APP_VERSION) ? latest.version : null;
+  });
   // Elle eklenen nöbet grupları veritabanında (ayarlar tablosu) saklanır; böylece yedeğe girer.
   const [customGroups, setCustomGroups] = useState<StaffGroup[]>([]);
   // Sekme/pencere kapanırken kurulum klasörüne otomatik SQL yedeği istenir.
@@ -102,14 +115,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     return () => window.removeEventListener("pagehide", handler);
   }, []);
   useEffect(() => {
+    if (BROWSER_ONLY) return;
     let cancelled = false;
-    if (BROWSER_ONLY) {
-      // Statik sürümde güncelleme sunucusu yok; derlemeye gömülü sürüm
-      // notlarından daha yeni bir sürüm varsa rozet gösterilir.
-      const latest = latestReleaseNotes();
-      if (latest && isNewerVersion(latest.version, APP_VERSION)) setUpdateVersion(latest.version);
-      return;
-    }
     fetchUpdateCheck()
       .then(result => {
         if (!cancelled && result.updateAvailable && isNewerVersion(result.latestVersion, APP_VERSION)) {
@@ -179,10 +186,20 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   }, []);
   const [preferences, setPreferences] = useState<AppSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
-    try { const stored = localStorage.getItem("p26-settings"); if (stored) setPreferences({ ...DEFAULT_SETTINGS, ...JSON.parse(stored) }); } catch {}
+    let active = true;
+    // Önbellekteki ayarlar await sonrası uygulanır; ilk boyama sunucu HTML'iyle aynı kalır.
+    void (async () => {
+      let stored: AppSettings | null = null;
+      try {
+        const raw = localStorage.getItem("p26-settings");
+        if (raw) stored = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      } catch { stored = null; }
+      await Promise.resolve();
+      if (active && stored) setPreferences(stored);
+    })();
     const handler = (event: Event) => setPreferences((event as CustomEvent<AppSettings>).detail);
     window.addEventListener("p26-settings", handler);
-    return () => window.removeEventListener("p26-settings", handler);
+    return () => { active = false; window.removeEventListener("p26-settings", handler); };
   }, []);
 
   /** İmza alanı gibi servis bilgileri kaydedilince tüm sayfalar (puantaj, nöbet çıktısı) güncel veriyi görsün. */
@@ -190,26 +207,36 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     setDepartments(prev => prev.map(x => x.id === d.id ? { ...x, ...d } : x));
   }, []);
 
+  const applyBootstrap = useCallback((data: BootstrapPayload) => {
+    setDepartments(data.departments ?? []);
+    setPersonnel(data.personnel ?? []);
+    setHolidays(data.holidays ?? []);
+    setTemplates(data.templates ?? []);
+    setSelectedDept(prev => (prev && data.departments?.some((d: Department) => d.id === prev)) ? prev : data.departments?.[0]?.id ?? "");
+  }, []);
+
   const loadBootstrap = useCallback(async () => {
     try {
-      const res = await fetch("/api/bootstrap", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Bağlantı hatası");
-      setDepartments(data.departments ?? []);
-      setPersonnel(data.personnel ?? []);
-      setHolidays(data.holidays ?? []);
-      setTemplates(data.templates ?? []);
-      setSelectedDept(prev => (prev && data.departments?.some((d: Department) => d.id === prev)) ? prev : data.departments?.[0]?.id ?? "");
+      applyBootstrap(await fetchBootstrap());
     } catch (e) {
       setBootError(e instanceof Error ? e.message : "Yüklenemedi");
     }
-  }, []);
+  }, [applyBootstrap]);
 
   useEffect(() => {
-    if (!initialData || !initialData.departments?.length) {
-      loadBootstrap();
-    }
-  }, [initialData, loadBootstrap]);
+    if (initialData?.departments?.length) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const data = await fetchBootstrap();
+        if (active) applyBootstrap(data);
+      } catch (e) {
+        if (active) setBootError(e instanceof Error ? e.message : "Yüklenemedi");
+      }
+    })();
+    return () => { active = false; };
+  }, [initialData, applyBootstrap]);
 
   // Dışına tıklayınca veya ESC ile servis menüsünü kapat
   useEffect(() => {
@@ -311,7 +338,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         <div className="px-4 pt-5 pb-4 border-b border-white/[.08]">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center shadow-lg shadow-sky-950/50">
-              {preferences.logo ? <img src={preferences.logo} alt="Kurum logosu" className="w-full h-full object-cover rounded-xl" /> : <HeartPulse className="w-5 h-5 text-white" />}
+              {preferences.logo ? <Image src={preferences.logo} alt="Kurum logosu" width={40} height={40} unoptimized className="w-full h-full object-cover rounded-xl" /> : <HeartPulse className="w-5 h-5 text-white" />}
             </div>
             <div>
               <div className="text-white font-black text-[15px] leading-tight" style={{ fontFamily: "var(--font-grotesk)" }}>{preferences.shortName}</div>
@@ -595,6 +622,12 @@ function PreviewDownloadButton() {
 
 type DeptRow = Department & { stats?: { personnel: number; schedules: number; columns: number } };
 
+async function fetchDepartments(): Promise<DeptRow[]> {
+  const res = await fetch("/api/departments", { cache: "no-store" });
+  const data = await res.json();
+  return data.departments ?? [];
+}
+
 /**
  * Servis / Departman Yönetimi: ekleme, ad düzeltme ve silme tek pencerede.
  * Silmede personel kayıtları korunur; yalnızca servise ait nöbet atamaları silinir.
@@ -615,13 +648,22 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch("/api/departments", { cache: "no-store" });
-      const data = await res.json();
-      setRows(data.departments ?? []);
-    } finally { setLoading(false); }
+    try { setRows(await fetchDepartments()); }
+    finally { setLoading(false); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchDepartments();
+        if (active) setRows(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   async function call(method: string, body: unknown) {
     const res = await fetch("/api/departments", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

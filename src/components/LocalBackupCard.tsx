@@ -54,20 +54,22 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
   const [draft, setDraft] = useState("");
   const [savingPath, setSavingPath] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [hasPicker, setHasPicker] = useState(false);
   // notify her render'da yeni bir fonksiyon olabilir; yükleme döngüsünü önlemek
   // için güncel referansı tutulur, yükleme yalnızca bir kez çalışır.
   const notifyRef = useRef(notify);
   useEffect(() => { notifyRef.current = notify; }, [notify]);
-  useEffect(() => { setHasPicker(Boolean(window.personel26Desktop?.pickBackupFolder)); }, []);
+
+  async function fetchFolderInfo(): Promise<FolderInfo> {
+    const response = await fetch("/api/backup/folder", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data?.error ?? "Yedek klasörü okunamadı.");
+    return data as FolderInfo;
+  }
 
   const load = useCallback(async () => {
     if (BROWSER_ONLY) return;
     try {
-      const response = await fetch("/api/backup/folder", { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error ?? "Yedek klasörü okunamadı.");
-      setInfo(data as FolderInfo);
+      setInfo(await fetchFolderInfo());
     } catch (error) {
       notifyRef.current(error instanceof Error ? error.message : "Yedek klasörü okunamadı.", true);
     } finally {
@@ -75,7 +77,25 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (BROWSER_ONLY) return;
+    let active = true;
+    // Önce klasör bilgisi çekilir; setState yalnızca await sonrası ve iptal
+    // edilmediyse çağrılır. Temizlikte geç gelen yanıt yok sayılır.
+    void (async () => {
+      try {
+        const next = await fetchFolderInfo();
+        if (!active) return;
+        setInfo(next);
+      } catch (error) {
+        if (!active) return;
+        notifyRef.current(error instanceof Error ? error.message : "Yedek klasörü okunamadı.", true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   async function create() {
     setBusy(true);
@@ -261,9 +281,9 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
           />
         </label>
         <div className="backup-folder-setting-actions">
-          {hasPicker && <button className="settings-btn small" onClick={() => void pick()} disabled={picking || savingPath}>
+          <button className="settings-btn small" onClick={() => void pick()} disabled={picking || savingPath}>
             {picking ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />} Gözat…
-          </button>}
+          </button>
           <button className="settings-btn small primary" onClick={() => void saveFolder(false)} disabled={savingPath || !draft.trim()}>
             {savingPath ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Kaydet
           </button>

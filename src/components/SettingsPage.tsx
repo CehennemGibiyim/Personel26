@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { Settings2, Building2, Palette, ArrowDownToLine, DatabaseBackup, Bell, MonitorCog, Save, Check, ChevronRight, Search, CircleHelp, X, ArrowUpRight, ShieldCheck, Database, Clock3, LockKeyhole, Upload, Globe2, EyeOff, Rows3, Sparkles, FileSpreadsheet, ChevronDown, Loader2, CheckCircle2, AlertCircle, GitBranch as Github, ExternalLink, Terminal, HardDrive, CircleDot, HeartPulse, RefreshCw, Activity, ChevronLeft, Keyboard, Download, Users } from "lucide-react";
 import type { Department } from "@/lib/shared";
 import { DEFAULT_SETTINGS, publishSettings, type AppSettings } from "@/lib/settings";
@@ -25,6 +26,13 @@ const TABS = [
   { id: "system" as Tab, label: "Sistem", icon: MonitorCog },
   { id: "about" as Tab, label: "Hakkında & Güncelleme", icon: Download },
 ];
+async function fetchSettingsData(): Promise<{ status: SettingsStatus; logs: Log[]; settings: AppSettings }> {
+  const response = await fetch("/api/settings", { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return { status: data.status as SettingsStatus, logs: (data.logs ?? []) as Log[], settings: data.settings as AppSettings };
+}
+
 export default function SettingsPage({ departments, onPersonnelChanged, onOpenPersonnel, onOpenHelp }: { departments: Department[]; onPersonnelChanged: () => void | Promise<void>; onOpenPersonnel: () => void; onOpenHelp?: () => void }) {
   const systemTheme = useSystemThemeId();
   const [settings, setSettings] = useState<AppSettings>({ ...DEFAULT_SETTINGS });
@@ -55,14 +63,33 @@ export default function SettingsPage({ departments, onPersonnelChanged, onOpenPe
   const notify = useCallback((message: string, error = false) => { setToast({ message, error }); }, []);
   const load = useCallback(async (replace = false) => {
     try {
-      const response = await fetch("/api/settings", { cache: "no-store" });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error);
-      setStatus(data.status); setLogs(data.logs ?? []);
+      const data = await fetchSettingsData();
+      setStatus(data.status); setLogs(data.logs);
       if (replace) { setSettings(data.settings); setSaved(data.settings); applyThemeFromSettings(data.settings); publishSettings(data.settings); }
     } catch (error) { notify(error instanceof Error ? error.message : "Ayarlar yüklenemedi.", true); }
     finally { setLoading(false); }
   }, [notify]);
-  useEffect(() => { void load(true); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const data = await fetchSettingsData();
+        if (!active) return;
+        setStatus(data.status);
+        setLogs(data.logs);
+        setSettings(data.settings);
+        setSaved(data.settings);
+        applyThemeFromSettings(data.settings);
+        publishSettings(data.settings);
+      } catch (error) {
+        if (active) notify(error instanceof Error ? error.message : "Ayarlar yüklenemedi.", true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [notify]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), toast.error ? 9000 : 5000); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearchOpen(value => !value); } if (event.key === "Escape") { setSearchOpen(false); setHelp(false); setNotificationsOpen(false); } };
@@ -97,7 +124,7 @@ export default function SettingsPage({ departments, onPersonnelChanged, onOpenPe
       <div className="settings-status-card"><span className="settings-icon violet"><Palette size={20} /></span><div><span>ETKİN GÖRÜNÜM</span><strong>{activeTheme.name}{activeTheme.id === "original" && <span className="tiny-tag">ANA TEMA</span>}</strong><small>{activeTheme.id === "original" ? "Orijinal görünüm korunuyor" : "İsteğe bağlı alternatif tema"}</small></div><span className="theme-color-stack">{[activeTheme.bg, activeTheme.panel, activeTheme.accent].map(color => <i key={color} style={{ background: color }} />)}</span></div></div>
       <div className="settings-tabs" role="tablist" aria-label="Ayar kategorileri">{TABS.map(item => <button id={`tab-${item.id}`} role="tab" aria-selected={tab === item.id} aria-controls={`panel-${item.id}`} className={cx(tab === item.id && "active")} key={item.id} onClick={() => setTab(item.id)}><item.icon size={16} /><span>{item.label}</span>{item.badge && <em>{item.badge}</em>}</button>)}</div>
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="settings-tab-content">
-      {tab === "general" && <div className="general-layout"><div className="general-main"><section className="settings-card institution-card"><div className="section-heading"><span className="settings-icon blue"><Building2 size={20} /></span><div><h2>Kurum bilgileri</h2><p>Panelde görüntülenecek kurum kimliğinizi ve iletişim bilgilerinizi düzenleyin.</p></div><span className="section-mini-label">GENEL</span></div><div className="institution-logo-row"><div className="institution-logo">{settings.logo ? <img src={settings.logo} alt="Kurum logosu" /> : <Building2 size={27} />}</div><div><b>Kurum logosu</b><p>PNG, JPG veya WEBP · En fazla 5 MB</p><div><button className="settings-btn small" onClick={() => logoRef.current?.click()}><Upload size={13} /> Logo yükle</button>{settings.logo && <button className="settings-text-link" onClick={() => change("logo", null)}>Kaldır</button>}</div></div><input hidden type="file" ref={logoRef} accept="image/png,image/jpeg,image/webp" onChange={e => { if (e.target.files?.[0]) void uploadLogo(e.target.files[0]); }} /></div><div className="settings-form-grid"><label>Kurum adı <em>*</em><input className="settings-input" value={settings.institution} onChange={e => change("institution", e.target.value)} placeholder="Kurumunuzun adı" maxLength={180} /><small>Kurumunuzun tam, resmi adı.</small></label><label>Kısa ad <em>*</em><input className="settings-input" value={settings.shortName} onChange={e => change("shortName", e.target.value)} maxLength={40} /><small>Sol menüde görüntülenen ad.</small></label><label>E-posta adresi<div className="input-with-icon"><span>@</span><input type="email" className="settings-input" value={settings.email} onChange={e => change("email", e.target.value)} placeholder="yonetim@kurum.gov.tr" /></div></label><label>Telefon numarası<div className="input-with-icon"><span>+90</span><input type="tel" className="settings-input" value={settings.phone} onChange={e => change("phone", e.target.value)} placeholder="(___) ___ __ __" /></div></label><label className="full-width">Kurum adresi<textarea rows={2} className="settings-input" value={settings.address} onChange={e => change("address", e.target.value)} placeholder="Mahalle, cadde, ilçe ve il bilgisi" maxLength={1000} /></label></div><div className="institution-bottom"><Globe2 size={15} /><span>Panel dili</span><b>Türkçe (Türkiye)</b><span className="locale-badge">TR</span></div></section>
+      {tab === "general" && <div className="general-layout"><div className="general-main"><section className="settings-card institution-card"><div className="section-heading"><span className="settings-icon blue"><Building2 size={20} /></span><div><h2>Kurum bilgileri</h2><p>Panelde görüntülenecek kurum kimliğinizi ve iletişim bilgilerinizi düzenleyin.</p></div><span className="section-mini-label">GENEL</span></div><div className="institution-logo-row"><div className="institution-logo">{settings.logo ? <Image src={settings.logo} alt="Kurum logosu" width={64} height={64} unoptimized /> : <Building2 size={27} />}</div><div><b>Kurum logosu</b><p>PNG, JPG veya WEBP · En fazla 5 MB</p><div><button className="settings-btn small" onClick={() => logoRef.current?.click()}><Upload size={13} /> Logo yükle</button>{settings.logo && <button className="settings-text-link" onClick={() => change("logo", null)}>Kaldır</button>}</div></div><input hidden type="file" ref={logoRef} accept="image/png,image/jpeg,image/webp" onChange={e => { if (e.target.files?.[0]) void uploadLogo(e.target.files[0]); }} /></div><div className="settings-form-grid"><label>Kurum adı <em>*</em><input className="settings-input" value={settings.institution} onChange={e => change("institution", e.target.value)} placeholder="Kurumunuzun adı" maxLength={180} /><small>Kurumunuzun tam, resmi adı.</small></label><label>Kısa ad <em>*</em><input className="settings-input" value={settings.shortName} onChange={e => change("shortName", e.target.value)} maxLength={40} /><small>Sol menüde görüntülenen ad.</small></label><label>E-posta adresi<div className="input-with-icon"><span>@</span><input type="email" className="settings-input" value={settings.email} onChange={e => change("email", e.target.value)} placeholder="yonetim@kurum.gov.tr" /></div></label><label>Telefon numarası<div className="input-with-icon"><span>+90</span><input type="tel" className="settings-input" value={settings.phone} onChange={e => change("phone", e.target.value)} placeholder="(___) ___ __ __" /></div></label><label className="full-width">Kurum adresi<textarea rows={2} className="settings-input" value={settings.address} onChange={e => change("address", e.target.value)} placeholder="Mahalle, cadde, ilçe ve il bilgisi" maxLength={1000} /></label></div><div className="institution-bottom"><Globe2 size={15} /><span>Panel dili</span><b>Türkçe (Türkiye)</b><span className="locale-badge">TR</span></div></section>
       <section className="settings-card preference-card"><div className="section-heading"><span className="settings-icon violet"><Settings2 size={19} /></span><div><h2>Çalışma alanı tercihleri</h2><p>Günlük kullanımınız için küçük, etkili dokunuşlar.</p></div></div><ToggleRow icon={EyeOff} title="TC kimlik numaralarını maskele" description="Personel listesinde TC’nin yalnızca son 4 hanesini göster." checked={settings.maskTc} onChange={() => change("maskTc", !settings.maskTc)} badge="ÖNERİLEN" /><ToggleRow icon={Rows3} title="Kompakt tablo görünümü" description="Tablo satırlarını sıklaştırarak ekranda daha fazla kayıt göster." checked={settings.compact} onChange={() => change("compact", !settings.compact)} /><ToggleRow icon={Sparkles} title="Hareketleri azalt" description="Geçiş ve animasyonları azaltarak daha sakin bir görünüm kullan." checked={settings.reducedMotion} onChange={() => change("reducedMotion", !settings.reducedMotion)} /></section></div>
       <aside className="general-side"><section className="settings-card quick-actions-card"><div className="section-heading"><span className="quick-spark"><Sparkles size={18} /></span><div><h2>Hızlı işlemler</h2><p>En çok ihtiyaç duyduklarınız.</p></div></div>{[{ icon: FileSpreadsheet, color: "green", title: "Excel’den personel aktar", desc: "Kontrol et, eşleştir ve toplu yükle", target: "import" as Tab }, { icon: DatabaseBackup, color: "blue", title: "Yedekleme merkezi", desc: "Verilerinizi güvene alın", target: "backup" as Tab }, { icon: Palette, color: "violet", title: "Yeni bir tema keşfet", desc: "20 alternatif, aynı çalışma alanı", target: "appearance" as Tab }].map(action => <button className="quick-action" key={action.target} onClick={() => setTab(action.target)}><span className={cx("settings-icon", action.color)}><action.icon size={18} /></span><span><b>{action.title}</b><small>{action.desc}</small></span><ChevronRight size={15} /></button>)}</section>
       <section className="protected-theme-card"><div className="protected-theme-top"><span><LockKeyhole size={11} /> ANA TEMA</span><ShieldCheck size={20} /></div><div className="protected-illustration"><div className="protected-window"><div><i /><i /><i /></div><span /><section><i /><i /><i /><i /></section></div><span className="illustration-shield"><ShieldCheck size={25} /></span><div className="illustration-orbit" /></div><h3>Tanıdık görünüm.<br />Güvende kalan bir tema.</h3><p>Ana temanızın renkleri ve tasarımı korunur. Yeni temalar yalnızca sizin seçiminizle etkinleşir.</p><button onClick={() => setTab("appearance")}>Temaları keşfet <ArrowRightIcon /></button></section>

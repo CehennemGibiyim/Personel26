@@ -35,6 +35,13 @@ function formatDate(value: string | undefined | null): string {
   return date.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
 }
 
+async function fetchUpdateInfo(): Promise<UpdateInfo> {
+  const response = await fetch("/api/update", { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.error ?? "Güncelleme bilgisi okunamadı.");
+  return data as UpdateInfo;
+}
+
 export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: number }) {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [check, setCheck] = useState<UpdateCheckResult | null>(null);
@@ -68,38 +75,42 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
     }
   }, []);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (BROWSER_ONLY) return;
-    try {
-      const response = await fetch("/api/update", { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error ?? "Güncelleme bilgisi okunamadı.");
-      const parsed = data as UpdateInfo;
-      setInfo(parsed);
-      setCheck(parsed.lastCheck);
-      setStatus(parsed.status);
-      if (parsed.status && isRunning(parsed.status.state)) setApplying(true);
-      if (parsed.status?.state === "error") {
-        setError(parsed.status.message);
-        setLog(parsed.status.logTail ?? null);
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const parsed = await fetchUpdateInfo();
+        if (!active) return;
+        setInfo(parsed);
+        setCheck(parsed.lastCheck);
+        setStatus(parsed.status);
+        if (parsed.status && isRunning(parsed.status.state)) setApplying(true);
+        if (parsed.status?.state === "error") {
+          setError(parsed.status.message);
+          setLog(parsed.status.logTail ?? null);
+        }
+        // İlk açılışta ve hiç denetim yapılmamışsa sessizce denetle.
+        if (parsed.autoUpdate.supported && !parsed.lastCheck && !checkedOnce.current) {
+          checkedOnce.current = true;
+          await checkForUpdates(true);
+        }
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Güncelleme bilgisi okunamadı.");
+      } finally {
+        if (active) setLoading(false);
       }
-      // İlk açılışta ve hiç denetim yapılmamışsa sessizce denetle.
-      if (parsed.autoUpdate.supported && !parsed.lastCheck && !checkedOnce.current) {
-        checkedOnce.current = true;
-        await checkForUpdates(true);
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Güncelleme bilgisi okunamadı.");
-    } finally {
-      setLoading(false);
-    }
+    })();
+    return () => { active = false; };
   }, [checkForUpdates]);
-
-  useEffect(() => { void load(); }, [load]);
 
   // Yardım penceresinden gelindiğinde denetimi hemen başlat.
   useEffect(() => {
-    if (checkRequest > 0) void checkForUpdates();
+    if (checkRequest <= 0) return;
+    // Denetim bir sonraki turda başlar: render sırasında zincirleme güncelleme olmaz.
+    const id = window.setTimeout(() => { void checkForUpdates(); }, 0);
+    return () => window.clearTimeout(id);
   }, [checkRequest, checkForUpdates]);
 
   // Güncelleme sürerken durum dosyasını izle; uygulama yeniden başlarken istek

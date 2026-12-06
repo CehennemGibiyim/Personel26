@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Printer, X } from "lucide-react";
 
@@ -35,6 +35,9 @@ function pageBox(o: Orient) {
 
 type Fit = { scale: number; orient: Orient; w: number; h: number };
 
+/** document.body sabittir; abonelik gerekmez (portalin hedefi değişmez). */
+const subscribeHost = () => () => {};
+
 /**
  * Yazdırma alanı — içerik HER ZAMAN TEK A4 SAYFAYA sığdırılır.
  *
@@ -54,7 +57,8 @@ export default function PrintArea({
   children: ReactNode;
   orientation?: "auto" | Orient;
 }) {
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  // Sunucuda null, hidrasyondan sonra document.body — portal yalnızca tarayıcıda kurulur.
+  const host = useSyncExternalStore<HTMLElement | null>(subscribeHost, () => document.body, () => null);
   const [fit, setFit] = useState<Fit>({ scale: 1, orient: "portrait", w: 0, h: 0 });
   const innerRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef(fit);
@@ -104,7 +108,6 @@ export default function PrintArea({
 
   // Kurulum: portal hedefi, ESC, yazdırma öncesi ölçüm, önizleme açılınca ölçüm
   useEffect(() => {
-    setHost(document.body);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closePrintPreview(); };
     const before = () => recompute();
     window.addEventListener("keydown", esc);

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 // Yazı tipleri kendi alan adımızdan sunulur (self-host): derleme sırasında
 // internet erişimi gerekmez, GitHub Pages'te ek istek/kvkk riski oluşturmaz.
 // Aile adları globals.css içinde --font-inter / --font-grotesk olarak tanımlıdır.
@@ -31,9 +32,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {/* Veritabanı köprüsü yüklenmeden önce hazır olması gereken küçük betik.
                 Kasıtlı olarak senkron: modül betiği (pglite/app.js) çözülecek sözü
                 ancak bu betik çalıştıktan sonra bulabilir. */}
-            <script dangerouslySetInnerHTML={{ __html: BROWSER_BOOT_INLINE }} />
+            <Script id="p26-boot" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: BROWSER_BOOT_INLINE }} />
             {/* Tarayıcı içi PostgreSQL + API köprüsü (statik derlemede üretilir) */}
-            <script type="module" src={`${BASE_PATH}/pglite/app.js`} />
+            <Script id="p26-db" type="module" src={`${BASE_PATH}/pglite/app.js`} strategy="afterInteractive" />
           </>
         ) : null}
         <ThemeLoader />

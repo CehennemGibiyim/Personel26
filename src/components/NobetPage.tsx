@@ -30,6 +30,21 @@ async function api(path: string, method: string, body?: unknown) {
   return data;
 }
 
+async function fetchRoster(dept: string, year: number, month: number, group: StaffGroup, staff: Personnel[]) {
+  const pids = staff.filter(p => personnelInDepartment(p, dept)).map(p => p.id);
+  const [roster, tpl] = await Promise.all([
+    fetch(`/api/roster?dept=${dept}&year=${year}&month=${month}&group=${group}&personnel=${pids.join(",")}`).then(r => r.json()),
+    fetch("/api/templates").then(r => r.json()).catch(() => ({ templates: [] })),
+  ]);
+  if (roster.error) throw new Error(roster.error);
+  return {
+    columns: (roster.columns ?? []) as DutyColumn[],
+    schedules: (roster.schedules ?? []) as ShiftSchedule[],
+    approvedLeaves: (roster.approvedLeaves ?? []) as ApprovedLeave[],
+    templates: (tpl.templates ?? []) as ShiftTemplate[],
+  };
+}
+
 function isSaturday(year: number, month: number, day: number) {
   return new Date(year, month, day).getDay() === 6;
 }
@@ -58,7 +73,7 @@ export default function NobetPage({
   const [msg, setMsg] = useState("");
 
   // Sütun formu
-  const [newService, setNewService] = useState("");
+  const [newService, setNewService] = useState<string | null>(null);
   const [newLabel, setNewLabel] = useState("");
   const [newStart, setNewStart] = useState("08:00");
   const [newEnd, setNewEnd] = useState("20:00");
@@ -80,6 +95,8 @@ export default function NobetPage({
 
   const dept = departments.find(d => d.id === selectedDept);
   const deptName = dept?.name ?? "";
+  // Varsayılan hizmet adı render sırasında türetilir; kullanıcı yazınca kendi değeri geçerlidir.
+  const serviceValue = newService ?? defaultServiceName(staffGroup, deptName);
   const deptPersonnel = useMemo(
     () => personnel.filter(p => personnelInDepartment(p, selectedDept) && p.isActive)
       .sort((a, b) => a.name.localeCompare(b.name, "tr")),
@@ -95,22 +112,35 @@ export default function NobetPage({
     setLoading(true);
     setError("");
     try {
-      const pids = personnel.filter(p => personnelInDepartment(p, selectedDept)).map(p => p.id);
-      const [roster, tpl] = await Promise.all([
-        fetch(`/api/roster?dept=${selectedDept}&year=${year}&month=${month}&group=${staffGroup}&personnel=${pids.join(",")}`).then(r => r.json()),
-        fetch("/api/templates").then(r => r.json()).catch(() => ({ templates: [] })),
-      ]);
-      if (roster.error) throw new Error(roster.error);
-      setColumns(roster.columns ?? []);
-      setSchedules(roster.schedules ?? []);
-      setApprovedLeaves(roster.approvedLeaves ?? []);
-      setTemplates(tpl.templates ?? []);
+      const data = await fetchRoster(selectedDept, year, month, staffGroup, personnel);
+      setColumns(data.columns);
+      setSchedules(data.schedules);
+      setApprovedLeaves(data.approvedLeaves);
+      setTemplates(data.templates);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Yüklenemedi");
     } finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) { setNewService(defaultServiceName(staffGroup, departments.find(d => d.id === selectedDept)?.name ?? "")); load(); } }, [selectedDept, year, month, personnel, staffGroup]);
+  useEffect(() => {
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const data = await fetchRoster(selectedDept, year, month, staffGroup, personnel);
+        if (!active) return;
+        setColumns(data.columns);
+        setSchedules(data.schedules);
+        setApprovedLeaves(data.approvedLeaves);
+        setTemplates(data.templates);
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "Yüklenemedi");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, year, month, personnel, staffGroup]);
 
   function leaveOn(personnelId: string, date: string) {
     return approvedLeaves.find(l => l.personnelId === personnelId && date >= l.startDate && date <= l.endDate);
@@ -143,12 +173,12 @@ export default function NobetPage({
 
   // ═════ Sütun işlemleri ═════
   async function addColumn() {
-    if (!newService.trim()) return;
+    if (!serviceValue.trim()) return;
     setError("");
     try {
       const data = await api("/api/roster/columns", "POST", {
         departmentId: selectedDept, year, month, staffGroup,
-        service: newService, shiftLabel: newLabel || undefined,
+        service: serviceValue, shiftLabel: newLabel || undefined,
         startTime: newStart, endTime: newEnd,
       });
       setColumns(prev => [...prev, data.column]);
@@ -285,12 +315,11 @@ export default function NobetPage({
       if (isNightRange(s.startTime, s.endTime)) night += m.worked;
       extra += m.extra;
       const day = parseInt(s.scheduleDate.slice(-2));
-      if (holidayMap.has(fmt(day))) holiday += m.worked;
+      if (holidayMap.has(fmtDate(year, month, day))) holiday += m.worked;
     });
     const r = (n: number) => Math.round(n * 100) / 100;
     return { count, gross: r(gross), net: r(net), night: r(night), extra: r(extra), holiday: r(holiday) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schedules, holidayMap]);
+  }, [schedules, holidayMap, year, month]);
 
   const warningSummary = useMemo(() => getDutyWarningSummary(schedules), [schedules]);
 
@@ -496,7 +525,7 @@ export default function NobetPage({
           </div>
           <div className="grid grid-cols-[1fr_1fr] gap-2">
             <Field label="Hizmet">
-              <TextInput value={newService} onChange={e => setNewService(e.target.value)} placeholder="Genel Servis" />
+              <TextInput value={serviceValue} onChange={e => setNewService(e.target.value)} placeholder="Genel Servis" />
             </Field>
             <Field label="Saat Etiketi (opsiyonel)">
               <TextInput value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="08:00–20:00" />
@@ -510,7 +539,7 @@ export default function NobetPage({
                 className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70" />
             </Field>
           </div>
-          <Btn small variant="primary" onClick={addColumn} disabled={!newService.trim()}><Plus className="w-3.5 h-3.5" /> Sütun Ekle</Btn>
+          <Btn small variant="primary" onClick={addColumn} disabled={!serviceValue.trim()}><Plus className="w-3.5 h-3.5" /> Sütun Ekle</Btn>
 
           <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
             {columns.map((c, i) => (

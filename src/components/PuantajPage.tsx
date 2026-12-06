@@ -27,7 +27,13 @@ function ShiftCodeCell({ value, disabled, onCommit, title, className }: {
   value: string; disabled: boolean; onCommit: (val: string) => void; title: string; className: string;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [previousValue, setPreviousValue] = useState(value);
+  // Prop değişince effect yerine render sırasında taslağı eşitle (React'in
+  // "adjusting state when a prop changes" deseni).
+  if (value !== previousValue) {
+    setPreviousValue(value);
+    setDraft(value);
+  }
   return (
     <input
       type="text"
@@ -54,6 +60,21 @@ function grossHours(start?: string | null, end?: string | null): number {
   let diff = (eh + em / 60) - (sh + sm / 60);
   if (diff <= 0) diff += 24;
   return diff;
+}
+
+/** Seçili servisin personeli için puantaj, çizelge, haftalık düzenleme ve izinleri çeker. */
+async function fetchTimesheet(dept: string, year: number, month: number, ids: string[]) {
+  if (!ids.length) return { entries: [] as TimesheetEntry[], schedules: [] as ShiftSchedule[], overrides: [] as WeeklyOverride[], approvedLeaves: [] as LeaveRequest[] };
+  const res = await fetch(`/api/timesheet?year=${year}&month=${month}&dept=${dept}&personnel=${ids.join(",")}`);
+  const data = await res.json();
+  return {
+    entries: (data.entries ?? []) as TimesheetEntry[],
+    schedules: (data.schedules ?? []) as ShiftSchedule[],
+    overrides: ((data.overrides ?? []) as (WeeklyOverride & { weekIndex: number })[]).map(o => ({
+      personnelId: o.personnelId, weekIndex: o.weekIndex, worked: o.worked, night: o.night, extra: o.extra, holiday: o.holiday,
+    })),
+    approvedLeaves: (data.approvedLeaves ?? []) as LeaveRequest[],
+  };
 }
 
 export default function PuantajPage({
@@ -88,7 +109,12 @@ export default function PuantajPage({
   const [printOpts, setPrintOpts] = useState<Record<string, boolean>>({ weekly: true, monthly: true, signatures: true });
   const [printNote, setPrintNote] = useState("");
   const [deptList, setDeptList] = useState<Department[]>(departments);
-  useEffect(() => setDeptList(departments), [departments]);
+  // Üst bileşenden yeni servis listesi gelince yerel kopya tazelenir (render sırasında ayarlama).
+  const [prevDepartments, setPrevDepartments] = useState(departments);
+  if (prevDepartments !== departments) {
+    setPrevDepartments(departments);
+    setDeptList(departments);
+  }
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const allDays = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => i + 1), [daysInMonth]);
@@ -111,30 +137,41 @@ export default function PuantajPage({
   // ═════ Veri yükleme ═════
   async function load() {
     setLoading(true);
-    const ids = filteredPersonnel.map(p => p.id);
-    if (!ids.length) { setEntries([]); setScheds([]); setOverrides([]); setApprovedLeaves([]); setLoading(false); return; }
     try {
-      const res = await fetch(`/api/timesheet?year=${year}&month=${month}&dept=${selectedDept}&personnel=${ids.join(",")}`);
-      const data = await res.json();
-      setEntries(data.entries ?? []);
-      setScheds(data.schedules ?? []);
-      setOverrides((data.overrides ?? []).map((o: WeeklyOverride & { weekIndex: number }) => ({
-        personnelId: o.personnelId, weekIndex: o.weekIndex, worked: o.worked, night: o.night, extra: o.extra, holiday: o.holiday,
-      })));
-      setApprovedLeaves(data.approvedLeaves ?? []);
+      const data = await fetchTimesheet(selectedDept, year, month, filteredPersonnel.map(p => p.id));
+      setEntries(data.entries);
+      setScheds(data.schedules);
+      setOverrides(data.overrides);
+      setApprovedLeaves(data.approvedLeaves);
     } finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) load(); }, [selectedDept, year, month, personnel]);
   useEffect(() => {
-    // Aktif haftayı bugünün haftasına getir (mevcut aysa)
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const data = await fetchTimesheet(selectedDept, year, month, filteredPersonnel.map(p => p.id));
+        if (!active) return;
+        setEntries(data.entries);
+        setScheds(data.schedules);
+        setOverrides(data.overrides);
+        setApprovedLeaves(data.approvedLeaves);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, year, month, filteredPersonnel]);
+
+  // Ay/yıl değişince aktif hafta bugünün haftasına döner (render sırasında ayarlama).
+  const [weekMonthKey, setWeekMonthKey] = useState("");
+  if (weekMonthKey !== `${year}-${month}`) {
+    setWeekMonthKey(`${year}-${month}`);
     const now = new Date();
-    if (now.getFullYear() === year && now.getMonth() === month) {
-      const idx = weeks.findIndex(wk => wk.includes(now.getDate()));
-      setActiveWeek(idx >= 0 ? idx : 0);
-    } else setActiveWeek(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month]);
+    const idx = now.getFullYear() === year && now.getMonth() === month ? weeks.findIndex(wk => wk.includes(now.getDate())) : -1;
+    setActiveWeek(idx >= 0 ? idx : 0);
+  }
 
   // ═════ Hesaplamalar ═════
   function getEntry(personId: string, day: number) {

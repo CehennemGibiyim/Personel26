@@ -14,12 +14,33 @@ export default function DatabaseSettings({ settings, setSettings, schemaVersion,
   const [confirm, setConfirm] = useState("");
   const [update, setUpdate] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  async function fetchBackups(): Promise<BackupRow[]> {
+    const res = await fetch("/api/backup");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Yedekler alınamadı.");
+    return data.backups ?? [];
+  }
   async function load() {
-    try { const res = await fetch("/api/backup"); const data = await res.json(); if (!res.ok) throw new Error(data.error || "Yedekler alınamadı."); setBackups(data.backups ?? []); }
+    try { setBackups(await fetchBackups()); }
     catch (e) { notify(e instanceof Error ? e.message : "Yedekler alınamadı.", true); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchBackups();
+        if (!active) return;
+        setBackups(rows);
+      } catch (e) {
+        if (active) notify(e instanceof Error ? e.message : "Yedekler alınamadı.", true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [notify]);
   async function create() {
     setBusy(true);
     try { const res = await fetch("/api/backup", { method: "POST" }); const data = await res.json(); if (!res.ok) throw new Error(data.error); notify("Yeni yedeğiniz güvenle oluşturuldu."); await load(); onChanged(); }

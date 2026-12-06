@@ -49,6 +49,8 @@ type PayrollOverrides = {
   incomeTax?: number;
 };
 
+const EMPTY_ENTRIES: TimesheetEntry[] = [];
+
 type MoneyFieldProps = {
   label: string;
   value: number;
@@ -148,36 +150,51 @@ export default function MaasBordroPage({
 }) {
   const people = useMemo(() => personnel.filter(p => personnelInDepartment(p, selectedDept) && p.isActive).sort((a, b) => a.name.localeCompare(b.name, "tr")), [personnel, selectedDept]);
   const [personnelId, setPersonnelId] = useState(people[0]?.id ?? "");
-  const person = people.find(p => p.id === personnelId) ?? people[0];
+  // Seçili personel listede yoksa (servis/personel değişti) ilk personel gösterilir.
+  const activePersonnelId = people.some(p => p.id === personnelId) ? personnelId : people[0]?.id ?? "";
+  const person = people.find(p => p.id === activePersonnelId) ?? people[0];
   const [entries, setEntries] = useState<TimesheetEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saved, setSaved] = useState(false);
   const [overrides, setOverrides] = useState<PayrollOverrides>({});
 
   useEffect(() => {
-    if (!people.some(p => p.id === personnelId)) setPersonnelId(people[0]?.id ?? "");
-  }, [people, personnelId]);
-
-  useEffect(() => {
     if (!person?.id) return;
     const key = `p26-payroll-${person.id}-${year}-${month}`;
-    try {
-      const raw = localStorage.getItem(key);
-      setOverrides(raw ? JSON.parse(raw) : {});
-    } catch { setOverrides({}); }
+    let active = true;
+    void (async () => {
+      // Depolama okuması await'ten önce, state yazımı sonra — zincirleme render yok.
+      let next: PayrollOverrides = {};
+      try {
+        const raw = localStorage.getItem(key);
+        next = raw ? JSON.parse(raw) as PayrollOverrides : {};
+      } catch { next = {}; }
+      await Promise.resolve();
+      if (active) setOverrides(next);
+    })();
+    return () => { active = false; };
   }, [person?.id, year, month]);
 
   useEffect(() => {
-    if (!person?.id) { setEntries([]); return; }
+    if (!person?.id) return;
     let cancelled = false;
-    setLoadingEntries(true);
-    fetch(`/api/timesheet?year=${year}&month=${month}&dept=${selectedDept}&personnel=${person.id}`, { cache: "no-store" })
-      .then(r => r.json())
-      .then(data => { if (!cancelled) setEntries(Array.isArray(data.entries) ? data.entries : []); })
-      .catch(() => { if (!cancelled) setEntries([]); })
-      .finally(() => { if (!cancelled) setLoadingEntries(false); });
+    void (async () => {
+      setLoadingEntries(true);
+      try {
+        const res = await fetch(`/api/timesheet?year=${year}&month=${month}&dept=${selectedDept}&personnel=${person.id}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!cancelled) setEntries(Array.isArray(data.entries) ? data.entries : []);
+      } catch {
+        if (!cancelled) setEntries([]);
+      } finally {
+        if (!cancelled) setLoadingEntries(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [person?.id, year, month, selectedDept]);
+
+  // Personel yokken eski kayıtlar toplanmaz ve gösterilmez.
+  const personEntries = person ? entries : EMPTY_ENTRIES;
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const holidaySet = useMemo(() => new Set(holidays.map(h => h.holidayDate)), [holidays]);
@@ -188,7 +205,7 @@ export default function MaasBordroPage({
     let nightHours = 0;
     let holidayWorkDays = 0;
     let foodTravelDays = 0;
-    for (const e of entries) {
+    for (const e of personEntries) {
       const value = String(e.shiftType ?? "").trim();
       const numeric = Number(value.replace(",", "."));
       const metrics = Number.isFinite(numeric) ? getShiftMetrics(numeric, holidaySet.has(e.entryDate)) : getShiftMetrics(normalizeShiftCode(value), holidaySet.has(e.entryDate));
@@ -223,14 +240,14 @@ export default function MaasBordroPage({
       stampTaxRate: 0.759,
       stampTaxExemption: 0,
     };
-  }, [entries, holidaySet, daysInMonth]);
+  }, [personEntries, holidaySet, daysInMonth]);
 
-  const val = <K extends keyof PayrollOverrides>(key: K, fallback: number) => overrides[key] ?? fallback;
   const setVal = <K extends keyof PayrollOverrides>(key: K, value: number) => setOverrides(prev => ({ ...prev, [key]: value }));
   const resetVal = <K extends keyof PayrollOverrides>(key: K) => setOverrides(prev => { const next = { ...prev }; delete next[key]; return next; });
   const isOverridden = (key: keyof PayrollOverrides) => overrides[key] !== undefined;
 
   const calc = useMemo(() => {
+    const val = <K extends keyof PayrollOverrides>(key: K, fallback: number) => overrides[key] ?? fallback;
     const dailyWage = val("dailyWage", automatic.dailyWage);
     const sgkDays = val("sgkDays", automatic.sgkDays);
     const workDays = val("workDays", automatic.workDays);
@@ -353,7 +370,7 @@ export default function MaasBordroPage({
       <div className="panel p-4 no-print">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Field label="Personel">
-            <select value={personnelId} onChange={e => setPersonnelId(e.target.value)} className="w-full rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2.5 text-sm font-bold text-white outline-none">
+            <select value={activePersonnelId} onChange={e => setPersonnelId(e.target.value)} className="w-full rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2.5 text-sm font-bold text-white outline-none">
               {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </Field>
@@ -364,7 +381,7 @@ export default function MaasBordroPage({
           <span className="inline-flex items-center gap-1"><UserRound className="h-3 w-3" /> {person.fullName ?? person.name}</span>
           {person.tcNo && <span>TC: {person.tcNo}</span>}
           {person.title && <span>{person.title}</span>}
-          <span>{loadingEntries ? "Puantaj okunuyor…" : `${entries.length} puantaj kaydı bulundu`}</span>
+          <span>{loadingEntries ? "Puantaj okunuyor…" : `${personEntries.length} puantaj kaydı bulundu`}</span>
         </div>
       </div>
 

@@ -37,19 +37,39 @@ export default function BackupPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [lastDl, setLastDl] = useState<Date | null>(null);
+  const [nowMs, setNowMs] = useState<number | null>(null);
   const [imported, setImported] = useState<{ name: string; data: unknown; counts: Record<string, number> } | null>(null);
   const [confirm, setConfirm] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
-  useEffect(() => { setLastDl(lastBackupDownload()); }, []);
+  async function fetchBackups(): Promise<BackupRow[]> {
+    const res = await fetch("/api/backup");
+    const data = await res.json();
+    return data.backups ?? [];
+  }
+
+  useEffect(() => {
+    let active = true;
+    // Dakikada bir "şimdi"yi tazele; temizlikte interval kapanır.
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchBackups();
+        if (!active) return;
+        setLastDl(lastBackupDownload());
+        setNowMs(Date.now());
+        setItems(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   async function load() {
     setLoading(true);
-    const res = await fetch("/api/backup");
-    const data = await res.json();
-    setItems(data.backups ?? []);
-    setLoading(false);
+    try { setItems(await fetchBackups()); } finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, []);
 
   async function createNow() {
     setBusy(true); setMsg(""); setErr("");
@@ -164,7 +184,7 @@ export default function BackupPage() {
       </div>
 
       {(() => {
-        const days = lastDl ? Math.floor((Date.now() - lastDl.getTime()) / 86400000) : null;
+        const days = lastDl && nowMs !== null ? Math.floor((nowMs - lastDl.getTime()) / 86400000) : null;
         const stale = days === null || days >= REMIND_AFTER_DAYS;
         return (
           <div className={cx("flex flex-wrap items-start gap-2 rounded-xl border px-4 py-2.5 text-xs", stale ? "bg-amber-500/10 border-amber-500/40 text-amber-100" : "bg-emerald-500/10 border-emerald-500/40 text-emerald-100")}>

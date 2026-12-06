@@ -31,6 +31,19 @@ function isNight(s: ShiftSchedule) {
 
 type Row = { pid: string; name: string; hours: number; count: number; night: number; weekend: number; holiday: number };
 
+/** Son 6 ayın (bu ay dahil) nöbet kayıtlarını çeker. */
+async function fetchAnalysisShifts(dept: string, year: number, month: number): Promise<ShiftSchedule[]> {
+  const startKey = (() => {
+    const d = new Date(year, month - 5, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+  })();
+  const endDim = new Date(year, month + 1, 0).getDate();
+  const end = `${year}-${String(month + 1).padStart(2, "0")}-${String(endDim).padStart(2, "0")}`;
+  const res = await fetch(`/api/schedules?dept=${dept}&start=${startKey}&end=${end}`);
+  const data = await res.json();
+  return data.schedules ?? [];
+}
+
 export default function AnalysisPage({
   departments, personnel, holidays, selectedDept, year, month,
 }: {
@@ -56,16 +69,24 @@ export default function AnalysisPage({
 
   async function load() {
     setLoading(true);
-    const start = `${months[0].key}-01`;
-    const endDim = new Date(months[5].y, months[5].m + 1, 0).getDate();
-    const end = `${months[5].key}-${String(endDim).padStart(2, "0")}`;
-    const res = await fetch(`/api/schedules?dept=${selectedDept}&start=${start}&end=${end}`);
-    const data = await res.json();
-    setShifts(data.schedules ?? []);
-    setLoading(false);
+    try { setShifts(await fetchAnalysisShifts(selectedDept, year, month)); }
+    finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) load(); }, [selectedDept, year, month, personnel]);
+  useEffect(() => {
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchAnalysisShifts(selectedDept, year, month);
+        if (!active) return;
+        setShifts(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, year, month]);
 
   const rows: Row[] = useMemo(() => deptPersonnel.map(p => {
     const mine = shifts.filter(s => s.personnelId === p.id);

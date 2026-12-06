@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Image from "next/image";
 import {
   ArrowRight, CalendarClock, Check, CheckCircle2, CircleHelp, Copy, DatabaseBackup, Download, FileSpreadsheet,
   FolderOpen, Globe2, HardDrive, Image as ImageIcon, Mail, MessageCircle, MonitorDown, MousePointerClick, Phone, PlayCircle, RefreshCw,
@@ -247,7 +248,7 @@ export default function HelpPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.05fr_1fr]">
         <figure className="overflow-hidden rounded-2xl border border-white/10 bg-[#0a1020]">
-          <img src={helpAsset("kurulum.jpg")} alt="Personel26 kurulum ve masaüstü kısayolu" className="w-full object-cover" />
+          <Image src={helpAsset("kurulum.jpg")} alt="Personel26 kurulum ve masaüstü kısayolu" width={1440} height={900} unoptimized className="w-full object-cover" />
           <figcaption className="flex items-center gap-2 border-t border-white/10 px-4 py-2.5 text-[10px] text-white/40"><ImageIcon className="h-3.5 w-3.5" /> Masaüstünde tek simge · Personel26.exe</figcaption>
         </figure>
         <div className="rounded-2xl border border-white/10 bg-white/[.045] p-5">
@@ -297,7 +298,7 @@ export default function HelpPage() {
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         {SCREENS.map((screen, i) => <figure key={screen.file} className="overflow-hidden rounded-2xl border border-white/10 bg-[#0a1020]">
           <div className="relative">
-            <img src={helpAsset(screen.file)} alt={screen.title} className="w-full object-cover" loading="lazy" />
+            <Image src={helpAsset(screen.file)} alt={screen.title} width={1440} height={900} unoptimized loading="lazy" className="w-full object-cover" />
             <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/60 px-2 py-1 text-[9px] font-bold text-white/80 backdrop-blur"><MousePointerClick className="h-3 w-3" /> 0{i + 1}</span>
           </div>
           <figcaption className="border-t border-white/10 p-4">
@@ -428,7 +429,7 @@ export default function HelpPage() {
             </button>
           </div>
           <p className="mt-2.5 text-[9.5px] leading-relaxed text-white/30">
-            WhatsApp düğmesi önce bilgisayardaki WhatsApp uygulamasını açar; uygulama yoksa web WhatsApp'a geçer. E-posta düğmesi varsayılan e-posta uygulamanızı açar.
+            WhatsApp düğmesi önce bilgisayardaki WhatsApp uygulamasını açar; uygulama yoksa web WhatsApp&apos;a geçer. E-posta düğmesi varsayılan e-posta uygulamanızı açar.
           </p>
         </div>
 

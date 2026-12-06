@@ -26,6 +26,14 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
   CANCELLED: { label: "İptal", cls: "bg-slate-500/15 text-slate-300 border-slate-500/40" },
 };
 
+/** Servisteki personelin izin taleplerini çeker. */
+async function fetchLeaves(dept: string, staff: Personnel[]): Promise<LeaveRequest[]> {
+  const ids = staff.filter(p => personnelInDepartment(p, dept)).map(p => p.id);
+  const res = await fetch(`/api/leaves?personnel=${ids.join(",")}`);
+  const data = await res.json();
+  return data.leaves ?? [];
+}
+
 export default function LeavesPage({
   departments, personnel, selectedDept, year,
 }: {
@@ -46,14 +54,24 @@ export default function LeavesPage({
 
   async function load() {
     setLoading(true);
-    const ids = deptPersonnel.map(p => p.id);
-    const res = await fetch(`/api/leaves?personnel=${ids.join(",")}`);
-    const data = await res.json();
-    setLeaves(data.leaves ?? []);
-    setLoading(false);
+    try { setLeaves(await fetchLeaves(selectedDept, personnel)); }
+    finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) load(); }, [selectedDept, personnel]);
+  useEffect(() => {
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchLeaves(selectedDept, personnel);
+        if (!active) return;
+        setLeaves(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, personnel]);
 
   function signerFor(stage: string): string {
     if (stage === "HEMSIRE") return dept?.sorumluHemsire ?? "Sorumlu Hemşire";

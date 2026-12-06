@@ -321,7 +321,7 @@ export function CustomGroupModal({ existing, onAdd, onClose }: {
         {dup && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
         <p className="text-white/35 text-[11px] leading-relaxed">
-          Grup, sekmelerin yanında kendi nöbet çizelgesi ve puantajıyla açılır. Personeli Personel Yönetimi'nden bu gruba atarsınız.
+          Grup, sekmelerin yanında kendi nöbet çizelgesi ve puantajıyla açılır. Personeli Personel Yönetimi&apos;nden bu gruba atarsınız.
         </p>
         <div className="flex justify-end gap-2">
           <Btn onClick={onClose}>İptal</Btn>

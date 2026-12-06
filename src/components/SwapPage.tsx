@@ -14,6 +14,24 @@ async function api(path: string, method: string, body?: unknown) {
   return data;
 }
 
+async function fetchSwapData(dept: string, year: number, month: number, staff: Personnel[]): Promise<{ swaps: SwapRequest[]; schedules: ShiftSchedule[] }> {
+  const dim = new Date(year, month + 1, 0).getDate();
+  const monthPart = String(month + 1).padStart(2, "0");
+  const start = `${year}-${monthPart}-01`;
+  const end = `${year}-${monthPart}-${String(dim).padStart(2, "0")}`;
+  const [swRes, scRes] = await Promise.all([
+    fetch("/api/swaps"),
+    fetch(`/api/schedules?dept=${dept}&start=${start}&end=${end}`),
+  ]);
+  const sw = await swRes.json();
+  const sc = await scRes.json();
+  const deptPids = new Set(staff.filter(p => personnelInDepartment(p, dept)).map(p => p.id));
+  return {
+    swaps: (sw.swaps ?? []).filter((s: SwapRequest) => deptPids.has(s.requesterId) || (s.targetPersonnelId && deptPids.has(s.targetPersonnelId))),
+    schedules: sc.schedules ?? [],
+  };
+}
+
 const STATUS_META: Record<string, { label: string; cls: string }> = {
   PENDING: { label: "Bekliyor", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
   APPROVED: { label: "Onaylandı", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" },
@@ -37,22 +55,28 @@ export default function SwapPage({
 
   async function load() {
     setLoading(true);
-    const dim = new Date(year, month + 1, 0).getDate();
-    const start = `${year}-${String(month + 1).padStart(2, "0")}-01`;
-    const end = `${year}-${String(month + 1).padStart(2, "0")}-${String(dim).padStart(2, "0")}`;
-    const [swRes, scRes] = await Promise.all([
-      fetch("/api/swaps"),
-      fetch(`/api/schedules?dept=${selectedDept}&start=${start}&end=${end}`),
-    ]);
-    const sw = await swRes.json();
-    const sc = await scRes.json();
-    const deptPids = new Set(personnel.filter(p => personnelInDepartment(p, selectedDept)).map(p => p.id));
-    setSwaps((sw.swaps ?? []).filter((s: SwapRequest) => deptPids.has(s.requesterId) || (s.targetPersonnelId && deptPids.has(s.targetPersonnelId))));
-    setSchedules(sc.schedules ?? []);
-    setLoading(false);
+    try {
+      const data = await fetchSwapData(selectedDept, year, month, personnel);
+      setSwaps(data.swaps);
+      setSchedules(data.schedules);
+    } finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) load(); }, [selectedDept, year, month, personnel]);
+  useEffect(() => {
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const data = await fetchSwapData(selectedDept, year, month, personnel);
+        if (!active) return;
+        setSwaps(data.swaps);
+        setSchedules(data.schedules);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, year, month, personnel]);
 
   async function decide(r: SwapRequest, action: "approve" | "reject") {
     await api("/api/swaps", "PATCH", { id: r.id, action, by: "Yönetici" });

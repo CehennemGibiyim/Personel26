@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Plus, Trash2, Info, AlertTriangle, Siren } from "lucide-react";
 import type { Announcement, Department } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, TextArea, Badge, Spinner, EmptyState, SelectInput, cx } from "@/components/ui-kit";
@@ -24,14 +24,32 @@ export default function NotesPage({ departments, selectedDept }: {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
 
-  async function load() {
-    setLoading(true);
+  async function fetchAnnouncements(): Promise<Announcement[]> {
     const res = await fetch("/api/announcements");
     const data = await res.json();
-    setItems(data.announcements ?? []);
-    setLoading(false);
+    return data.announcements ?? [];
   }
-  useEffect(() => { load(); }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { setItems(await fetchAnnouncements()); } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    // Önce duyurular çekilir; setState yalnızca await sonrası ve iptal
+    // edilmediyse çağrılır. Temizlikte geç gelen yanıt yok sayılır.
+    void (async () => {
+      try {
+        const rows = await fetchAnnouncements();
+        if (!active) return;
+        setItems(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   async function remove(id: string) {
     if (!confirm("Duyuru silinsin mi?")) return;

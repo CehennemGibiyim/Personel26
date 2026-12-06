@@ -18,14 +18,14 @@ await page.setViewport({ width: 1440, height: 900 });
 const SKEW_MS = -13 * 30 * 24 * 60 * 60 * 1000;
 await page.evaluateOnNewDocument((skew) => {
   const RealDate = Date;
-  // @ts-ignore
-  // eslint-disable-next-line no-global-assign
-  Date = class extends RealDate {
+  class SkewedDate extends RealDate {
     constructor(...args) {
       if (args.length === 0) { super(RealDate.now() + skew); } else { super(...args); }
     }
     static now() { return RealDate.now() + skew; }
-  };
+  }
+  // Atama yerine tanımla: Date globali salt-okunur olduğu için TS atamayı reddeder.
+  Object.defineProperty(globalThis, "Date", { value: SkewedDate, writable: true, configurable: true });
 }, SKEW_MS);
 
 const pageErrors = [];
@@ -38,8 +38,27 @@ page.on("console", (msg) => {
   }
 });
 
+/**
+ * Panel, statik (GitHub Pages) sürümde tarayıcı veritabanı hazır olana kadar
+ * boş görünür. Bu yüzden sabit süre yerine metin görünene kadar (en çok 90 sn)
+ * beklenir; hazır olmadan yapılan kontroller yanlış "DONUK" sonucu verirdi.
+ */
+async function waitForText(needle, timeoutMs = 90000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    const found = await page.evaluate((t) => document.body.innerText.includes(t), needle);
+    if (found) return true;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return false;
+}
+
 console.log("1) Saati kaydırılmış tarayıcıyla sayfa yükleniyor...");
-await page.goto(B + "/", { waitUntil: "networkidle0", timeout: 45000 });
+// networkidle0, panelin periyodik istekleri yüzünden hiç "sakin" olmayabilir;
+// bu yüzden yükleme tamamlanınca devam edilir, hazır olma ayrıca beklenir.
+await page.goto(B + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
+const shellReady = await waitForText("Nöbet Çizelgesi");
+console.log("   Panel hazır:", shellReady);
 
 const clientDate = await page.evaluate(() => new Date().toISOString().slice(0, 10));
 console.log("   Tarayıcının gördüğü tarih:", clientDate, "(sunucudan farklı)");

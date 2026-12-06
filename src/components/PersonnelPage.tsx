@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   Users, Search, Plus, Pencil, Power, Trash2, Phone, Mail,
   FileSpreadsheet, RefreshCw, UserRound, CalendarDays, AlertCircle,
@@ -44,9 +45,10 @@ export default function PersonnelPage({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(false);
-  const [maskTc, setMaskTc] = useState(true);
+  const [maskTc, setMaskTc] = useState(() => {
+    try { const stored = localStorage.getItem("p26-settings"); return stored ? JSON.parse(stored).maskTc !== false : true; } catch { return true; }
+  });
   useEffect(() => {
-    try { const stored = localStorage.getItem("p26-settings"); if (stored) setMaskTc(JSON.parse(stored).maskTc !== false); } catch {}
     const listener = (event: Event) => setMaskTc((event as CustomEvent<AppSettings>).detail.maskTc);
     window.addEventListener("p26-settings", listener);
     return () => window.removeEventListener("p26-settings", listener);
@@ -57,19 +59,41 @@ export default function PersonnelPage({
 
   const deptMap = useMemo(() => new Map(departments.map(d => [d.id, d.name])), [departments]);
 
-  async function load() {
+  async function fetchPersonnel(): Promise<Personnel[]> {
+    const res = await fetch("/api/personnel", { cache: "no-store" });
+    const data = await res.json();
+    return (data.personnel ?? []).sort((a: Personnel, b: Personnel) =>
+      Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, "tr"));
+  }
+
+  const load = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const res = await fetch("/api/personnel", { cache: "no-store" });
-      const data = await res.json();
-      setList((data.personnel ?? []).sort((a: Personnel, b: Personnel) =>
-        Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, "tr")));
+      setList(await fetchPersonnel());
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Yüklenemedi");
     } finally { setLoading(false); }
-  }
-  useEffect(() => { load(); }, []);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    // Önce personel listesi çekilir; setState yalnızca await sonrası ve iptal
+    // edilmediyse çağrılır. Temizlikte geç gelen yanıt yok sayılır.
+    void (async () => {
+      try {
+        const rows = await fetchPersonnel();
+        if (!active) return;
+        setList(rows);
+      } catch (e) {
+        if (!active) return;
+        setErr(e instanceof Error ? e.message : "Yüklenemedi");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   async function refreshAll() {
     await load();
@@ -489,8 +513,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
         <div className="flex items-center gap-4 bg-white/[.03] border border-white/10 rounded-xl p-3">
           <span className="relative shrink-0">
             {previewSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewSrc} alt="Profil fotoğrafı" width={80} height={80}
+              <Image src={previewSrc} alt="Profil fotoğrafı" width={80} height={80} unoptimized
                 className="w-20 h-20 rounded-2xl object-cover border border-white/15" />
             ) : (
               <span className="w-20 h-20 rounded-2xl border border-white/15 bg-gradient-to-br from-sky-500/25 to-violet-500/25 flex items-center justify-center text-white font-bold text-base">

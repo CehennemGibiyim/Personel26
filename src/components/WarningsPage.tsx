@@ -5,6 +5,12 @@ import { buildWarnings, KIND_META, type WarningItem } from "@/lib/warnings";
 import { MONTHS, type Department, type Personnel, type ShiftSchedule, personnelInDepartment } from "@/lib/shared";
 import { Btn, Spinner, EmptyState, Badge, cx } from "@/components/ui-kit";
 
+async function fetchShifts(dept: string, year: number, month: number): Promise<ShiftSchedule[]> {
+  const res = await fetch(`/api/schedules?dept=${dept}&year=${year}&month=${month}`);
+  const data = await res.json();
+  return data.schedules ?? [];
+}
+
 export default function WarningsPage({
   departments, personnel, selectedDept, year, month,
 }: {
@@ -19,13 +25,24 @@ export default function WarningsPage({
 
   async function load() {
     setLoading(true);
-    const res = await fetch(`/api/schedules?dept=${selectedDept}&year=${year}&month=${month}`);
-    const data = await res.json();
-    setShifts(data.schedules ?? []);
-    setLoading(false);
+    try { setShifts(await fetchShifts(selectedDept, year, month)); }
+    finally { setLoading(false); }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedDept) load(); }, [selectedDept, year, month, personnel]);
+  useEffect(() => {
+    if (!selectedDept) return;
+    let active = true;
+    void (async () => {
+      // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
+      try {
+        const rows = await fetchShifts(selectedDept, year, month);
+        if (!active) return;
+        setShifts(rows);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedDept, year, month]);
 
   const warnings = useMemo(() => buildWarnings(shifts.filter(s => deptPersonnel.some(p => p.id === s.personnelId)), deptPersonnel), [shifts, deptPersonnel]);
   const grouped = useMemo(() => {

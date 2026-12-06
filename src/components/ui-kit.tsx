@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
+import Image from "next/image";
 import { X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { MONTHS } from "@/lib/shared";
 import { useAvatarSrc } from "@/components/avatar-src";
@@ -130,8 +131,7 @@ export function Avatar({ person, size = 36, className, ring }: {
       title={person.name}
     >
       {src
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={src} alt={person.name} width={size} height={size} className="w-full h-full object-cover" loading="lazy" />
+        ? <Image src={src} alt={person.name} width={size} height={size} unoptimized className="w-full h-full object-cover" />
         : initials}
     </span>
   );

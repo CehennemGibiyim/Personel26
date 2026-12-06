@@ -40,14 +40,10 @@ export default function PersonelSelfService() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<LookupResult | null>(null);
-  const [year, setYear] = useState(2026);
-  const [month, setMonth] = useState(8); // Eylül
-
-  useEffect(() => {
-    const now = new Date();
-    setYear(now.getFullYear());
-    setMonth(now.getMonth());
-  }, []);
+  // Varsayılan dönem: açılıştaki ay. Efekt yerine ilk state değeri olarak
+  // hesaplanır; bileşen ilk boyamada doğru ayı gösterir.
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth());
 
   async function lookup(targetYear?: number, targetMonth?: number, override?: { mode: "tc" | "name"; value: string }) {
     const qMode = override?.mode ?? mode;
