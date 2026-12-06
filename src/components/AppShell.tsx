@@ -262,16 +262,45 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   const groupCount = (g: StaffGroup) =>
     personnel.filter(p => p.isActive && staffGroupOf(p) === g && personnelInDepartment(p, selectedDept)).length;
   const showGroup = GROUP_PAGES.includes(page);
-  const [showAddGroup, setShowAddGroup] = useState(false);
+  // "+ Özel" ekleme paneli ile kalem düğmesinin düzenleme paneli aynı bileşeni kullanır.
+  const [groupModal, setGroupModal] = useState<{ mode: "add" } | { mode: "edit"; group: StaffGroup } | null>(null);
   function addCustomGroup(id: StaffGroup) {
     if (!allGroups.includes(id)) saveCustomGroups([...customGroups, id]);
     setStaffGroup(id);
   }
-  function removeCustomGroup(g: StaffGroup) {
-    if (personnel.some(p => staffGroupOf(p) === g)) { window.alert("Bu grupta personel var. Önce personeli başka bir gruba taşıyın."); return; }
-    if (!window.confirm(`"${staffGroupMeta(g).label}" grubu kaldırılsın mı?`)) return;
-    saveCustomGroups(customGroups.filter(x => x !== g));
-    if (staffGroup === g) setStaffGroup("SAGLIK");
+  /** Özel grubu yeniden adlandırır; personel ve nöbet sütunları yeni ada taşınır. */
+  async function renameCustomGroup(from: StaffGroup, to: StaffGroup) {
+    try {
+      const res = await fetch("/api/custom-groups", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rename", from, to }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Grup güncellenemedi.");
+      const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.map(x => (x === from ? to : x));
+      setCustomGroups(list);
+      setPersonnel(prev => prev.map(p => (staffGroupOf(p) === from ? { ...p, staffGroup: to } : p)));
+      if (staffGroup === from) setStaffGroup(to);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Grup güncellenemedi.");
+    }
+  }
+  /** Özel grubu ve nöbet sütunlarını siler; personeli olan grubu sunucu silmez. */
+  async function removeCustomGroup(g: StaffGroup) {
+    if (!window.confirm(`"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.`)) return;
+    try {
+      const res = await fetch("/api/custom-groups", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", group: g }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Grup silinemedi.");
+      const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.filter(x => x !== g);
+      setCustomGroups(list);
+      if (staffGroup === g) setStaffGroup("SAGLIK");
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
+    }
   }
   const groupIcon = (g: StaffGroup) => g === "SAGLIK" ? Stethoscope : g === "DESTEK" ? SprayCan : g === "TEKNISYEN" ? Wrench : ClipboardList;
   const groupSwitch = (compact = false) => (
@@ -296,12 +325,15 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               <span className="ml-1 opacity-60">({groupCount(g)})</span>
             </button>
             {isCustomGroup(g) && staffGroup === g && (
-              <button type="button" aria-label="Grubu kaldır" title="Grubu kaldır (personeli yoksa)" onClick={() => removeCustomGroup(g)} className="ml-0.5 p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><X className="w-3 h-3" /></button>
+              <span className="inline-flex items-center ml-0.5 shrink-0">
+                <button type="button" aria-label="Grubu düzenle" title="Grubu düzenle (adını değiştir)" onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/40 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
+                <button type="button" aria-label="Grubu sil" title="Grubu sil (personeli yoksa)" onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+              </span>
             )}
           </span>
         );
       })}
-      <button type="button" onClick={() => setShowAddGroup(true)} title="Elle yeni nöbet grubu ekle" className="px-2 py-1.5 rounded-lg border border-dashed border-white/20 text-white/50 hover:text-white hover:border-white/40 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0">
+      <button type="button" onClick={() => setGroupModal({ mode: "add" })} title="Elle yeni nöbet grubu ekle" className="px-2 py-1.5 rounded-lg border border-dashed border-white/20 text-white/50 hover:text-white hover:border-white/40 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0">
         <Plus className="w-3.5 h-3.5 inline -mt-0.5" /> Özel
       </button>
     </div>
@@ -574,8 +606,14 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
           {page === "ayarlar" && <SettingsPage departments={departments} onPersonnelChanged={loadBootstrap} onOpenPersonnel={() => navigate("personel")} onOpenHelp={() => navigate("yardim")} />}
         </div>
       </main>
-      {showAddGroup && (
-        <CustomGroupModal existing={allGroups} onAdd={addCustomGroup} onClose={() => setShowAddGroup(false)} />
+      {groupModal && (
+        <CustomGroupModal
+          existing={allGroups}
+          editing={groupModal.mode === "edit" ? groupModal.group : null}
+          onAdd={addCustomGroup}
+          onRename={renameCustomGroup}
+          onClose={() => setGroupModal(null)}
+        />
       )}
 
       {showDeptModal && (

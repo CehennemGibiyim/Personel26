@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { Client } from "pg";
+
+/**
+ * Personel26 — özel nöbet grubu düzenleme (rename) ve silme (delete) testi.
+ *
+ * PATCH /api/custom-groups akışını gerçek PostgreSQL üzerinde dener ve sonucu
+ * doğrudan veritabanından okur:
+ *   1. Yeni servis + iki özel grup (biri personelli, biri personelsiz) oluşturur.
+ *   2. Personelli grubu yeniden adlandırır: personel ve nöbet sütunları yeni ada
+ *      taşınmalı, ayarlardaki liste sırası korunmalı.
+ *   3. Eski ad 404, yinelenen ad 409, tek karakterli ad 400 dönmeli.
+ *   4. Personelli grup silinememeli (409) ve hiçbir kayıt değişmemeli.
+ *   5. Personelsiz grup, nöbet sütunlarıyla birlikte silinmeli; diğer gruplar
+ *      etkilenmemeli.
+ *
+ * Sunucu DATABASE_URL ile çalışıyor olmalıdır. Test kendi verisini oluşturup
+ * sonunda temizler; mevcut gruplara ve personele dokunmaz.
+ *
+ *   TEST_BASE_URL=http://127.0.0.1:3000 DATABASE_URL=... node scripts/test-custom-groups.mjs
+ */
+
+const base = (process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error("DATABASE_URL gerekli.");
+
+const stamp = Date.now().toString(36).toUpperCase();
+const GROUP_LABEL = `TEST ANESTEZİ ${stamp}`;
+const RENAMED_LABEL = `TEST ANESTEZİ YENİ ${stamp}`;
+const SPARE_LABEL = `TEST SİLİNECEK ${stamp}`;
+const GROUP = `OZEL:${GROUP_LABEL}`;
+const RENAMED = `OZEL:${RENAMED_LABEL}`;
+const SPARE = `OZEL:${SPARE_LABEL}`;
+
+let passed = 0;
+function check(name, condition, detail = "") {
+  assert.ok(condition, detail ? `${name} (${detail})` : name);
+  passed++;
+  console.log(`PASS ${name}`);
+}
+
+async function request(path, init = {}) {
+  const response = await fetch(base + path, {
+    ...init,
+    headers: {
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+  const data = await response.json().catch(() => null);
+  return { response, data };
+}
+
+/** PATCH /api/custom-groups — hata burada beklenen sonuç olabildiği için durum kodu döner. */
+async function groupAction(body) {
+  const { response, data } = await request("/api/custom-groups", { method: "PATCH", body: JSON.stringify(body) });
+  return { status: response.status, data };
+}
+
+const db = new Client({ connectionString: databaseUrl });
+await db.connect();
+
+const peopleIn = async (group) =>
+  (await db.query("SELECT name FROM personnel WHERE staff_group = $1 ORDER BY name", [group])).rows.map((row) => row.name);
+const columnsIn = async (group) =>
+  (await db.query("SELECT key FROM duty_columns WHERE staff_group = $1 ORDER BY key", [group])).rows.map((row) => row.key);
+const savedGroups = async () =>
+  (await db.query("SELECT data->'customGroups' AS groups FROM app_settings WHERE id = 'global'")).rows[0]?.groups ?? [];
+
+const createdPersonIds = [];
+let departmentId = null;
+const originalGroups = [];
+
+try {
+  const health = await request("/api/health");
+  check("Sunucu ve veritabanı hazır", health.data?.ok === true);
+
+  // ── Hazırlık ──
+  const current = await request("/api/custom-groups");
+  check("Grup listesi okunabildi", current.response.ok && Array.isArray(current.data?.groups));
+  originalGroups.push(...(current.data.groups ?? []));
+
+  const listed = await request("/api/custom-groups", {
+    method: "PUT",
+    body: JSON.stringify({ groups: [...originalGroups, GROUP, SPARE] }),
+  });
+  check("Test grupları ayarlara eklendi", listed.response.ok && listed.data.groups.includes(GROUP) && listed.data.groups.includes(SPARE));
+
+  const createdDepartment = await request("/api/departments", {
+    method: "POST",
+    body: JSON.stringify({ name: `ÖZEL GRUP TEST SERVİSİ ${stamp}` }),
+  });
+  departmentId = createdDepartment.data?.department?.id;
+  check("Test servisi oluşturuldu", Boolean(departmentId));
+
+  for (const name of [`TEST PERSONEL A ${stamp}`, `TEST PERSONEL B ${stamp}`]) {
+    const created = await request("/api/personnel", {
+      method: "POST",
+      body: JSON.stringify({ name, personnelType: "MEMUR", staffGroup: GROUP, departmentId }),
+    });
+    check(`Personel oluşturuldu (${name})`, Boolean(created.data?.personnel?.id));
+    createdPersonIds.push(created.data.personnel.id);
+  }
+  check("Personel özel gruba atandı", (await peopleIn(GROUP)).length === 2);
+
+  const columnKeys = [`${GROUP}¦08:00–16:00`, `${GROUP}¦16:00–00:00`, `${SPARE}¦08:00–16:00`];
+  for (const [index, key] of columnKeys.entries()) {
+    await db.query(
+      `INSERT INTO duty_columns (department_id, period_year, period_month, staff_group, key, service, shift_label, start_time, end_time, position)
+       VALUES ($1, 2026, 12, $2, $3, $4, $5, '08:00', '16:00', $6)`,
+      [departmentId, index < 2 ? GROUP : SPARE, key, index < 2 ? "Anestezi" : "Silinecek", key.split("¦")[1], index],
+    );
+  }
+  check("Nöbet sütunları hazır", (await columnsIn(GROUP)).length === 2 && (await columnsIn(SPARE)).length === 1);
+
+  // ── 1) Yeniden adlandırma ──
+  const orderBefore = (await savedGroups()).indexOf(GROUP);
+  const renamed = await groupAction({ action: "rename", from: GROUP, to: RENAMED_LABEL });
+  check("Yeniden adlandırma 200 döndü", renamed.status === 200, JSON.stringify(renamed.data));
+  check("Taşınan personel sayısı bildirildi", renamed.data?.personnelMoved === 2);
+  check("Personel yeni gruba taşındı", (await peopleIn(RENAMED)).length === 2);
+  check("Eski grupta personel kalmadı", (await peopleIn(GROUP)).length === 0);
+  check("Nöbet sütunları yeni gruba taşındı", (await columnsIn(RENAMED)).length === 2);
+  check("Eski grupta sütun kalmadı", (await columnsIn(GROUP)).length === 0);
+  const afterRename = await savedGroups();
+  check("Grup listesi yeni adı içeriyor", afterRename.includes(RENAMED) && !afterRename.includes(GROUP));
+  check("Listenin sırası korundu", afterRename.indexOf(RENAMED) === orderBefore, `${orderBefore} → ${afterRename.indexOf(RENAMED)}`);
+  check("Diğer grupların sütunları etkilenmedi", (await columnsIn(SPARE)).length === 1);
+
+  // ── 2) Geçersiz adlar ──
+  check("Eski adla işlem 404", (await groupAction({ action: "rename", from: GROUP, to: "Başka" })).status === 404);
+  check("Yinelenen ad 409", (await groupAction({ action: "rename", from: RENAMED, to: SPARE_LABEL })).status === 409);
+  check("Yinelenen ad reddedilince personel yerinde", (await peopleIn(RENAMED)).length === 2);
+  check("Tek karakterli ad 400", (await groupAction({ action: "rename", from: RENAMED, to: "A" })).status === 400);
+
+  // ── 3) Personelli grup silinemez ──
+  const refused = await groupAction({ action: "delete", from: RENAMED });
+  check("Personelli grup silme 409", refused.status === 409);
+  check("Red mesajı personel sayısını söylüyor", /2 personel/.test(refused.data?.error ?? ""), refused.data?.error);
+  check("Reddedilen silme personeli korudu", (await peopleIn(RENAMED)).length === 2);
+  check("Reddedilen silme sütunları korudu", (await columnsIn(RENAMED)).length === 2);
+  check("Reddedilen silme grubu listede bıraktı", (await savedGroups()).includes(RENAMED));
+
+  // ── 4) Personelsiz grup sütunlarıyla silinir ──
+  const deleted = await groupAction({ action: "delete", from: SPARE });
+  check("Personelsiz grup silme 200", deleted.status === 200, JSON.stringify(deleted.data));
+  check("Grup listeden çıktı", !(await savedGroups()).includes(SPARE));
+  check("Silinen grubun sütunları temizlendi", (await columnsIn(SPARE)).length === 0);
+  check("Diğer grubun sütunları korundu", (await columnsIn(RENAMED)).length === 2);
+
+  // ── 5) Günlük ve hatalı istekler ──
+  const logs = (await db.query(
+    "SELECT description FROM activity_logs WHERE action = 'STAFF_GROUP' AND description LIKE $1 ORDER BY id",
+    [`%${stamp}%`],
+  )).rows;
+  check("İşlem günlüğüne iki kayıt yazıldı", logs.length === 2, logs.map((row) => row.description).join(" | "));
+  check("Olmayan grup 404", (await groupAction({ action: "delete", from: "OZEL:OLMAYAN" })).status === 404);
+  check("Geçersiz işlem 400", (await groupAction({ action: "baska" })).status === 400);
+} finally {
+  // ── Temizlik: test verisi ve grup listesi eski hâline döner ──
+  for (const id of createdPersonIds) {
+    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id, hard: true }) }).catch(() => {});
+  }
+  if (departmentId) {
+    await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
+  }
+  await db.query("DELETE FROM duty_columns WHERE staff_group IN ($1, $2, $3)", [GROUP, RENAMED, SPARE]).catch(() => {});
+  await request("/api/custom-groups", { method: "PUT", body: JSON.stringify({ groups: originalGroups }) }).catch(() => {});
+  await db.end().catch(() => {});
+}
+
+console.log(`\n${passed} özel grup düzenleme/silme kontrolü geçti.`);

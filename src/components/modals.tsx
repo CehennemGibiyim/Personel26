@@ -280,22 +280,37 @@ export function SignatureModal({ department, onSaved, onClose }: {
 
 const GROUP_SUGGESTIONS = ["Anestezi Teknikerleri", "Laboratuvar", "Güvenlik", "Radyoloji", "Hasta Karşılama", "Sekreter"];
 
-/** "+ Özel" düğmesiyle açılan küçük panel: elle yeni nöbet grubu ekler. */
-export function CustomGroupModal({ existing, onAdd, onClose }: {
-  existing: StaffGroup[]; onAdd: (id: StaffGroup) => void; onClose: () => void;
+/**
+ * "+ Özel" düğmesiyle yeni nöbet grubu ekler; kalem düğmesiyle açıldığında
+ * var olan özel grubun adını düzenler (personel ve nöbet sütunları yeni ada taşınır).
+ */
+export function CustomGroupModal({ existing, editing = null, onAdd, onRename, onClose }: {
+  existing: StaffGroup[];
+  editing?: StaffGroup | null;
+  onAdd: (id: StaffGroup) => void;
+  onRename: (from: StaffGroup, to: StaffGroup) => void;
+  onClose: () => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => (editing ? staffGroupMeta(editing).label : ""));
   const [err, setErr] = useState("");
   function submit() {
     const id = makeCustomGroup(name);
     if (!id) { setErr("Grup adı en az 2 karakter olmalıdır."); return; }
-    onAdd(id);
+    if (editing) {
+      if (id === editing) { onClose(); return; }
+      if (existing.some(g => g !== editing && g === id)) { setErr("Bu adla başka bir özel grup var. Farklı bir ad seçin."); return; }
+      onRename(editing, id);
+    } else {
+      onAdd(id);
+    }
     onClose();
   }
   const preview = cleanCustomLabel(name);
-  const dup = existing.some(g => staffGroupMeta(g).label.toLocaleLowerCase("tr") === preview.toLocaleLowerCase("tr"));
+  const dup = existing.some(g => g !== editing && staffGroupMeta(g).label.toLocaleLowerCase("tr") === preview.toLocaleLowerCase("tr"));
   return (
-    <Modal title={<><Plus className="w-4 h-4 text-rose-400" /> Özel Nöbet Grubu Ekle</>} onClose={onClose}>
+    <Modal title={editing
+      ? <><Pencil className="w-4 h-4 text-sky-400" /> Özel Nöbet Grubunu Düzenle</>
+      : <><Plus className="w-4 h-4 text-rose-400" /> Özel Nöbet Grubu Ekle</>} onClose={onClose}>
       <div className="space-y-4">
         <Field label="Grup adı">
           <TextInput
@@ -318,14 +333,16 @@ export function CustomGroupModal({ existing, onAdd, onClose }: {
             ))}
           </div>
         </div>
-        {dup && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
+        {dup && !editing && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
         <p className="text-white/35 text-[11px] leading-relaxed">
-          Grup, sekmelerin yanında kendi nöbet çizelgesi ve puantajıyla açılır. Personeli Personel Yönetimi&apos;nden bu gruba atarsınız.
+          {editing
+            ? "Ad değişince personel, nöbet sütunları ve puantaj aynı grubu izlemeye devam eder; yeni ad her yerde görünür."
+            : "Grup, sekmelerin yanında kendi nöbet çizelgesi ve puantajıyla açılır. Personeli Personel Yönetimi'nden bu gruba atarsınız."}
         </p>
         <div className="flex justify-end gap-2">
           <Btn onClick={onClose}>İptal</Btn>
-          <Btn variant="primary" onClick={submit}><Check className="w-4 h-4" /> Ekle</Btn>
+          <Btn variant="primary" onClick={submit}><Check className="w-4 h-4" /> {editing ? "Kaydet" : "Ekle"}</Btn>
         </div>
       </div>
     </Modal>
