@@ -3,141 +3,374 @@ import assert from "node:assert/strict";
 /**
  * Personel26 — sunucu (PostgreSQL) duman testi.
  *
- * Elle yapılan sunucu doğrulamasının tekrarlanabilir hali; gerçek veritabanına
- * yazan en kısa üç akışı kontrol eder:
- *   1. /api/health        → sunucu + veritabanı bağlantısı
- *   2. /api/timesheet     → puantaj yazma, güncelleme ve okuma
- *   3. /api/roster/cell   → nöbet ızgarası hücresi atama / boşaltma
+ * Kendi hedefini doğrular: yalnızca yerel bir veritabanına bağlı sunucuya karşı
+ * çalışır ve VERİTABANI ADI test/smoke içermelidir. Canlı veriye yazan bir
+ * kazara çalıştırmayı bu kontrol engeller.
  *
- * Sunucu DATABASE_URL ile çalışıyor olmalıdır (CI'da postgres:16 servisi).
+ * Kapsam:
+ *   1. /api/health          → sunucu + veritabanı bağlantısı (JSON sözleşmesi)
+ *   2. /api/database        → şema güncellemesi ve tekrar çalıştırılabilirliği
+ *   3. /api/bootstrap       → tohumlama (boş veritabanında kendi kendine kurulum)
+ *   4. /api/timesheet       → puantaj yazma, güncelleme, okuma, ay sınırı, silme
+ *   5. /api/roster(/cell)   → nöbet ızgarası atama, kalıcılık, boşaltma
+ *   6. Hata yolları         → 400 doğrulama, 409 grup koruması ve vardiya çakışması
+ *
+ * Ayarlar:
+ *   TEST_BASE_URL       sunucu adresi (varsayılan http://127.0.0.1:3000)
+ *   DATABASE_URL        sunucunun bağlı olduğu veritabanı (güvenlik kontrolü için)
+ *   P26_SMOKE_ALLOW_UNSAFE=1  test adı taşımayan veritabanına bilinçli izin
+ *   P26_SMOKE_ALLOW_REMOTE=1  yerel olmayan adrese bilinçli izin
+ *   P26_SMOKE_TIMEOUT_MS       tek istek için üst sınır (varsayılan 10000)
  */
 
 const base = (process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const REQUEST_TIMEOUT_MS = Number(process.env.P26_SMOKE_TIMEOUT_MS ?? 10_000);
+
 // Sabit dönem: test her ay aynı günlerle çalışır, takvime bağlı kalmaz.
 const YEAR = 2025;
 const MONTH = 10; // Kasım (0 tabanlı)
-const pad = (n) => String(n).padStart(2, "0");
+const FIRST_DAY = "2025-11-01";
+const LAST_DAY = "2025-11-30"; // ay sınırı: 30 günlük ay
+const OVERLAP_DAY = "2025-11-10";
+const WRONG_GROUP_DAY = "2025-11-11";
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+function stop(message) {
+  console.error(`GÜVENLİK: ${message}`);
+  process.exit(1);
+}
+
+// ── Hedef güvenlik kontrolü ────────────────────────────────────────────────
+{
+  let target;
+  try {
+    target = new URL(base);
+  } catch {
+    stop(`TEST_BASE_URL geçerli bir adres değil: "${base}"`);
+  }
+  if (!LOOPBACK.has(target.hostname) && process.env.P26_SMOKE_ALLOW_REMOTE !== "1") {
+    stop(
+      `Duman testi veri yazar ve siler; yerel olmayan adrese ("${target.hostname}") karşı çalıştırılmaz. ` +
+        "Bilinçliyseniz P26_SMOKE_ALLOW_REMOTE=1 verin.",
+    );
+  }
+
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    stop(
+      "DATABASE_URL tanımlı değil; sunucunun hangi veritabanına bağlı olduğu doğrulanamıyor. " +
+        "'npm run smoke' komutu bunu güvenli biçimde ayarlar.",
+    );
+  }
+  let database;
+  try {
+    database = new URL(databaseUrl);
+  } catch {
+    stop("DATABASE_URL geçerli bir bağlantı adresi değil.");
+  }
+  const databaseName = decodeURIComponent(database.pathname.replace(/^\/+/, ""));
+  const looksLikeTestDatabase = /(test|smoke)/i.test(databaseName);
+  if (!LOOPBACK.has(database.hostname) || !looksLikeTestDatabase) {
+    if (process.env.P26_SMOKE_ALLOW_UNSAFE !== "1") {
+      stop(
+        `Veritabanı "${database.hostname}/${databaseName}" test verisi için ayrılmış görünmüyor. ` +
+          "'npm run smoke' ayrı bir test veritabanı oluşturur; gerçekten bu veritabanını kullanacaksanız " +
+          "P26_SMOKE_ALLOW_UNSAFE=1 verin.",
+      );
+    }
+    console.warn(`UYARI: test dışı görünen veritabanına yazılıyor: ${database.hostname}/${databaseName}`);
+  }
+}
 
 let passed = 0;
+
 function check(name, condition, detail = "") {
   assert.ok(condition, detail ? `${name} (${detail})` : name);
   passed++;
   console.log(`PASS ${name}`);
 }
 
+/** Zaman aşımlı fetch; sunucu yanıt vermezse adım 20 dakika asılı kalmasın. */
+async function fetchWithTimeout(path, init = {}) {
+  try {
+    return await fetch(base + path, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (error) {
+    const reason = error?.name === "TimeoutError" ? `${REQUEST_TIMEOUT_MS} ms zaman aşımı` : error?.message;
+    throw new Error(`${init.method ?? "GET"} ${path}: istek başarısız (${reason})`);
+  }
+}
+
+/** Başarılı istek: JSON içerik tipi ve gövde sözleşmesi doğrulanır. */
 async function request(path, init = {}) {
-  const response = await fetch(base + path, {
-    ...init,
-    headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...(init.headers ?? {}),
-    },
-  });
-  const data = await response.json().catch(() => null);
+  const response = await fetchWithTimeout(path, init);
+  const contentType = response.headers.get("content-type") ?? "";
+  const text = await response.text();
+  if (!contentType.includes("application/json")) {
+    throw new Error(`${init.method ?? "GET"} ${path}: JSON bekleniyordu, gelen içerik tipi "${contentType || "yok"}"`);
+  }
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(`${init.method ?? "GET"} ${path}: gövde JSON olarak çözülemedi`);
+  }
   if (!response.ok) {
     throw new Error(`${init.method ?? "GET"} ${path}: ${data?.error ?? response.status}`);
   }
   return data;
 }
 
-// 1) Sunucu ve veritabanı bağlantısı
-const health = await request("/api/health");
-check("Sunucu ve veritabanı hazır", health.ok === true);
+/** Beklenen hata: durum kodu + JSON içerik tipi + { error } gövdesi. */
+async function expectError(name, method, path, body, status, messagePart) {
+  const response = await fetchWithTimeout(path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+  });
+  const contentType = response.headers.get("content-type") ?? "";
+  const data = await response.json().catch(() => null);
+  check(
+    name,
+    response.status === status &&
+      contentType.includes("application/json") &&
+      typeof data?.error === "string" &&
+      (messagePart === undefined || data.error.includes(messagePart)),
+    `${response.status} ${data?.error ?? ""}`.trim(),
+  );
+}
 
-const boot = await request("/api/bootstrap");
-check(
-  "Servis ve personel verisi geldi",
-  boot.departments.length > 0 && boot.personnel.length > 0,
-  `${boot.departments.length} servis / ${boot.personnel.length} personel`,
-);
+// ── Temizlik defteri: hata olsa da yazılanları geri al ─────────────────────
+const timesheetKeys = new Map();
+const rosterCells = new Map();
 
-// 2) Puantaj: yaz → aynı hücreyi güncelle → oku
-const person = boot.personnel[0];
-const entryDate = `${YEAR}-${pad(MONTH + 1)}-05`;
-const created = await request("/api/timesheet", {
-  method: "PUT",
-  body: JSON.stringify({ personnelId: person.id, entryDate, shiftType: "MANUAL", hoursWorked: 7.5 }),
-});
-check(
-  "Puantaj kaydı yazıldı",
-  created.entry?.entryDate === entryDate && created.entry?.hoursWorked === 7.5,
-  `${created.entry?.hoursWorked} saat`,
-);
+function trackTimesheet(personnelId, entryDate) {
+  timesheetKeys.set(`${personnelId}|${entryDate}`, { personnelId, entryDate });
+}
 
-const updated = await request("/api/timesheet", {
-  method: "PUT",
-  body: JSON.stringify({ personnelId: person.id, entryDate, shiftType: "MANUAL", hoursWorked: 8 }),
-});
-check(
-  "Aynı puantaj hücresi güncellendi",
-  updated.entry?.id === created.entry?.id && updated.entry?.hoursWorked === 8,
-);
+function trackCell(departmentId, date, columnKey) {
+  rosterCells.set(`${departmentId}|${date}|${columnKey}`, { departmentId, date, columnKey });
+}
 
-const sheet = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
-check(
-  "Puantaj kaydı veritabanından okundu",
-  sheet.entries.some((entry) => entry.entryDate === entryDate && entry.hoursWorked === 8),
-);
-
-// 3) Nöbet ızgarası hücresi
-const dept = boot.departments[0];
-const cellDate = `${YEAR}-${pad(MONTH + 1)}-15`;
-const roster = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}`);
-check("Nöbet ızgarası sütunları hazır", roster.columns.length > 0, `${roster.columns.length} sütun`);
-
-const column = roster.columns[0];
-const member = boot.personnel.find(
-  (p) => p.staffGroup === column.staffGroup && (p.departmentIds?.includes(dept.id) || p.departmentId === dept.id),
-);
-check("Sütun grubuna uygun personel bulundu", Boolean(member), `${column.staffGroup}`);
-
-// Aynı gün aynı personelin başka sütunda vardiyası varsa çakışma hatası vermesin.
-const sameDay = roster.schedules.filter((s) => s.personnelId === member.id && s.scheduleDate === cellDate);
-for (const existing of sameDay) {
-  await request("/api/roster/cell", {
+async function putTimesheet(personnelId, entryDate, hoursWorked) {
+  trackTimesheet(personnelId, entryDate);
+  return request("/api/timesheet", {
     method: "PUT",
-    body: JSON.stringify({ departmentId: dept.id, date: cellDate, columnKey: existing.columnKey, personnelId: null }),
+    body: JSON.stringify({ personnelId, entryDate, shiftType: "MANUAL", hoursWorked }),
   });
 }
 
-const assigned = await request("/api/roster/cell", {
-  method: "PUT",
-  body: JSON.stringify({ departmentId: dept.id, date: cellDate, columnKey: column.key, personnelId: member.id }),
-});
-check(
-  "Nöbet hücresi atandı",
-  assigned.schedule?.personnelId === member.id &&
-    assigned.schedule?.columnKey === column.key &&
-    assigned.schedule?.scheduleDate === cellDate,
-);
+async function putCell(departmentId, date, columnKey, personnelId) {
+  trackCell(departmentId, date, columnKey);
+  return request("/api/roster/cell", {
+    method: "PUT",
+    body: JSON.stringify({ departmentId, date, columnKey, personnelId }),
+  });
+}
 
-const afterAssign = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=${column.staffGroup}`);
-check(
-  "Atama çizelgede kalıcı",
-  afterAssign.schedules.some(
-    (s) => s.personnelId === member.id && s.scheduleDate === cellDate && s.columnKey === column.key,
-  ),
-);
+/** Aynı gün çakışan iki sütun bul (gece geçişli 20:00–08:00 çiftleri hariç). */
+function findOverlappingColumns(columns) {
+  const minutes = (value) => {
+    const [hour, minute] = String(value ?? "").split(":").map(Number);
+    return hour * 60 + (minute || 0);
+  };
+  for (const a of columns) {
+    for (const b of columns) {
+      if (a.key === b.key) continue;
+      const aStart = minutes(a.startTime);
+      const aEnd = minutes(a.endTime);
+      const bStart = minutes(b.startTime);
+      const bEnd = minutes(b.endTime);
+      if (aEnd <= aStart || bEnd <= bStart) continue; // gece geçişli vardiya
+      if (aStart < bEnd && bStart < aEnd) return [a, b];
+    }
+  }
+  return null;
+}
 
-const cleared = await request("/api/roster/cell", {
-  method: "PUT",
-  body: JSON.stringify({ departmentId: dept.id, date: cellDate, columnKey: column.key, personnelId: null }),
-});
-check("Nöbet hücresi boşaltıldı", cleared.schedule === null && cleared.removed === 1);
+try {
+  // 1) Sunucu ve veritabanı ────────────────────────────────────────────────
+  const health = await request("/api/health");
+  check("Sağlık ucu veritabanına bağlı", health?.ok === true);
 
-const invalid = await fetch(`${base}/api/roster/cell`, {
-  method: "PUT",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ departmentId: dept.id }),
-});
-check("Eksik alanı olan hücre isteği reddedildi", invalid.status === 400, String(invalid.status));
+  // 2) Şema güncellemesi: taze şemada uygulanmalı ve idempotent olmalı ─────
+  const schemaBody = JSON.stringify({ action: "update", confirm: "GÜNCELLE" });
+  const schema = await request("/api/database", { method: "POST", body: schemaBody });
+  check(
+    "Şema güncellemesi taze veritabanına uygulandı",
+    schema?.ok === true && typeof schema.version === "string" && schema.version.length > 0,
+    schema?.version,
+  );
+  const schemaAgain = await request("/api/database", { method: "POST", body: schemaBody });
+  check("Şema güncellemesi tekrar çalıştırılabilir (idempotent)", schemaAgain?.ok === true && schemaAgain.version === schema.version);
 
-// 4) Test kaydını temizle (geride veri bırakma)
-await request("/api/timesheet", {
-  method: "DELETE",
-  body: JSON.stringify({ personnelId: person.id, entryDate }),
-});
-const afterDelete = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
-check("Test puantaj kaydı temizlendi", !afterDelete.entries.some((entry) => entry.entryDate === entryDate));
+  // 3) Tohumlama: boş veritabanı kendi kendine kurulur, ikinci çağrı çoğaltmaz ─
+  const boot = await request("/api/bootstrap");
+  check(
+    "Boş veritabanı örnek servis ve personel ile tohumlandı",
+    boot.departments?.length > 0 && boot.personnel?.length > 0,
+    `${boot.departments?.length} servis / ${boot.personnel?.length} personel`,
+  );
+  const bootAgain = await request("/api/bootstrap");
+  check(
+    "Bootstrap ikinci çağrıda veriyi çoğaltmıyor",
+    bootAgain.departments.length === boot.departments.length && bootAgain.personnel.length === boot.personnel.length,
+  );
 
-console.log(`\n${passed} sunucu (PostgreSQL) duman kontrolü geçti.`);
+  // 4) Puantaj: yaz → güncelle → oku, ayın ilk ve son günü ────────────────
+  const person = boot.personnel.find((p) => p.staffGroup === "SAGLIK") ?? boot.personnel[0];
+  const created = await putTimesheet(person.id, FIRST_DAY, 7.5);
+  check(
+    "Puantaj kaydı ayın ilk gününe yazıldı",
+    created.entry?.entryDate === FIRST_DAY && created.entry?.hoursWorked === 7.5,
+    `${created.entry?.hoursWorked} saat`,
+  );
+
+  const updated = await putTimesheet(person.id, FIRST_DAY, 8);
+  check(
+    "Aynı puantaj hücresi güncellendi",
+    updated.entry?.id === created.entry?.id && updated.entry?.hoursWorked === 8,
+  );
+
+  const lastDayEntry = await putTimesheet(person.id, LAST_DAY, 6);
+  check(
+    "Puantaj kaydı ayın son gününe yazıldı",
+    lastDayEntry.entry?.entryDate === LAST_DAY && lastDayEntry.entry?.hoursWorked === 6,
+  );
+
+  const sheet = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
+  check(
+    "Puantaj kayıtları veritabanından okundu",
+    sheet.entries.some((entry) => entry.entryDate === FIRST_DAY && entry.hoursWorked === 8) &&
+      sheet.entries.some((entry) => entry.entryDate === LAST_DAY && entry.hoursWorked === 6),
+  );
+  const nextMonth = await request(`/api/timesheet?year=${YEAR}&month=${MONTH + 1}&personnel=${person.id}`);
+  check(
+    "Ay sınırı taşmıyor (son gün sonraki aya düşmüyor)",
+    !nextMonth.entries.some((entry) => entry.entryDate === LAST_DAY),
+  );
+
+  await expectError("Eksik alanlı puantaj isteği reddedildi", "PUT", "/api/timesheet", { personnelId: person.id }, 400, "Eksik alan");
+
+  // 5) Nöbet ızgarası: sütunlar, atama, kalıcılık, boşaltma ────────────────
+  const dept = boot.departments[0];
+  const roster = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}`);
+  check(
+    "Nöbet ızgarası sütunları hazır",
+    roster.columns?.length > 0 && roster.columns.every((column) => column.staffGroup === "SAGLIK"),
+    `${roster.columns?.length} sütun`,
+  );
+
+  const column = roster.columns[0];
+  const member = boot.personnel.find(
+    (p) => p.staffGroup === column.staffGroup && (p.departmentIds?.includes(dept.id) || p.departmentId === dept.id),
+  );
+  check("Sütun grubuna uygun personel bulundu", Boolean(member), column.staffGroup);
+
+  const firstAssign = await putCell(dept.id, FIRST_DAY, column.key, member.id);
+  check(
+    "Nöbet hücresi ayın ilk gününe atandı",
+    firstAssign.schedule?.personnelId === member.id &&
+      firstAssign.schedule?.columnKey === column.key &&
+      firstAssign.schedule?.scheduleDate === FIRST_DAY,
+  );
+
+  const lastAssign = await putCell(dept.id, LAST_DAY, column.key, member.id);
+  check(
+    "Nöbet hücresi ayın son gününe atandı",
+    lastAssign.schedule?.personnelId === member.id && lastAssign.schedule?.scheduleDate === LAST_DAY,
+  );
+
+  const afterAssign = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=${column.staffGroup}`);
+  check(
+    "Atamalar çizelgede kalıcı",
+    [FIRST_DAY, LAST_DAY].every((date) =>
+      afterAssign.schedules.some(
+        (s) => s.personnelId === member.id && s.scheduleDate === date && s.columnKey === column.key,
+      ),
+    ),
+  );
+
+  const clearedFirst = await putCell(dept.id, FIRST_DAY, column.key, null);
+  check("Nöbet hücresi boşaltıldı", clearedFirst.schedule === null && clearedFirst.removed === 1);
+  const clearedLast = await putCell(dept.id, LAST_DAY, column.key, null);
+  check("Ayın son günündeki hücre de boşaltıldı", clearedLast.schedule === null && clearedLast.removed === 1);
+
+  await expectError("Eksik alanlı hücre isteği reddedildi", "PUT", "/api/roster/cell", { departmentId: dept.id }, 400, "Eksik alan");
+
+  // 6) Hata yolları: grup koruması ve vardiya çakışması ───────────────────
+  const supportRoster = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=DESTEK`);
+  check("Temizlik/destek çizelgesi ayrı sütunlarla geldi", supportRoster.columns?.length > 0, `${supportRoster.columns?.length} sütun`);
+  const supportMember = boot.personnel.find(
+    (p) => p.staffGroup === "DESTEK" && (p.departmentIds?.includes(dept.id) || p.departmentId === dept.id),
+  );
+  check("Temizlik/destek grubunda personel bulundu", Boolean(supportMember));
+
+  const supportColumn = supportRoster.columns[0];
+  await expectError(
+    "Farklı gruptaki personel sütuna atanamıyor (409)",
+    "PUT",
+    "/api/roster/cell",
+    { departmentId: dept.id, date: WRONG_GROUP_DAY, columnKey: supportColumn.key, personnelId: member.id },
+    409,
+    "farklı gruptaki",
+  );
+  const afterWrongGroup = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=DESTEK`);
+  check(
+    "Reddedilen grup ataması çizelgeye yazılmadı",
+    !afterWrongGroup.schedules.some((s) => s.personnelId === member.id && s.scheduleDate === WRONG_GROUP_DAY),
+  );
+
+  const overlapping = findOverlappingColumns(supportRoster.columns);
+  check("Çakışma testi için kesişen iki sütun bulundu", Boolean(overlapping));
+  const [firstColumn, secondColumn] = overlapping;
+  const supportAssign = await putCell(dept.id, OVERLAP_DAY, firstColumn.key, supportMember.id);
+  check("Destek personeli ilk sütuna atandı", supportAssign.schedule?.personnelId === supportMember.id);
+
+  await expectError(
+    "Aynı gün kesişen ikinci vardiya reddedildi (409)",
+    "PUT",
+    "/api/roster/cell",
+    { departmentId: dept.id, date: OVERLAP_DAY, columnKey: secondColumn.key, personnelId: supportMember.id },
+    409,
+    "Çakışma",
+  );
+  const afterConflict = await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=DESTEK`);
+  check(
+    "Çakışma denemesi mevcut atamayı bozmadı",
+    afterConflict.schedules.some(
+      (s) => s.personnelId === supportMember.id && s.scheduleDate === OVERLAP_DAY && s.columnKey === firstColumn.key,
+    ) &&
+      !afterConflict.schedules.some((s) => s.scheduleDate === OVERLAP_DAY && s.columnKey === secondColumn.key),
+  );
+
+  const clearedConflictCell = await putCell(dept.id, OVERLAP_DAY, firstColumn.key, null);
+  check("Çakışma testi hücresi boşaltıldı", clearedConflictCell.schedule === null && clearedConflictCell.removed === 1);
+
+  // 7) Temizlik: test kayıtları geride kalmamalı ──────────────────────────
+  await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });
+  await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: LAST_DAY }) });
+  const afterDelete = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
+  check(
+    "Test puantaj kayıtları temizlendi",
+    ![FIRST_DAY, LAST_DAY].some((date) => afterDelete.entries.some((entry) => entry.entryDate === date)),
+  );
+  await expectError("Eksik alanlı silme isteği reddedildi", "DELETE", "/api/timesheet", { personnelId: person.id }, 400, "Eksik alan");
+
+  console.log(`\n${passed} sunucu (PostgreSQL) duman kontrolü geçti.`);
+} finally {
+  for (const { departmentId, date, columnKey } of rosterCells.values()) {
+    await fetchWithTimeout("/api/roster/cell", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ departmentId, date, columnKey, personnelId: null }),
+    }).catch(() => {});
+  }
+  for (const { personnelId, entryDate } of timesheetKeys.values()) {
+    await fetchWithTimeout("/api/timesheet", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ personnelId, entryDate }),
+    }).catch(() => {});
+  }
+}

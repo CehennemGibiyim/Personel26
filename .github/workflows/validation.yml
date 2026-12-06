@@ -6,6 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Aynı dal için art arda gelen push'larda eski koşuyu iptal et: yalnızca son
+# commit doğrulanır, maliyet ve yanıltıcı "main kırıldı" bildirimi azalır.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   fullstack:
     runs-on: ubuntu-latest
@@ -25,38 +30,46 @@ jobs:
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
       HOSTNAME: 127.0.0.1
       PORT: '3000'
+      # Sunucu ve testler aynı saat dilimini kullanır; tarih sınırı hataları
+      # (ayın ilk/son günü, gece yarısı) UTC/İstanbul farkından gizlenmesin.
+      TZ: Europe/Istanbul
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+          cache: 'npm'
       - run: npm install --no-audit --no-fund
       - run: npx next typegen
       - run: npx tsc --noEmit --pretty false
+      - run: npm run lint
+      # schema.ts değişip migration üretilmezse CI düşer: "kod yeni, şema eski"
+      # durumunun tek otomatik savunması.
+      - name: Şema kayması kontrolü (schema.ts ve drizzle/)
+        run: |
+          npx drizzle-kit generate
+          CHANGES="$(git status --porcelain -- drizzle)"
+          if [ -n "$CHANGES" ]; then
+            echo "::error::schema.ts değişmiş ama drizzle/ güncellenmemiş. 'npx drizzle-kit generate' çıktısını commit edin."
+            echo "$CHANGES"
+            git diff -- drizzle | head -200
+            exit 1
+          fi
       - run: npm run build
-      - run: npx drizzle-kit push --config=drizzle.config.ts
+      - name: Şemayı migration'lardan kur (test veritabanı)
+        run: npx drizzle-kit migrate
+      # Sunucu başlatma/kopyalama tek yerde: scripts/run-with-server.sh
       - name: API, transaction, aktarim ve arayuz testleri
-        run: |
-          cp -r .next/static .next/standalone/.next/static
-          cp -r public .next/standalone/public
-          node .next/standalone/server.js > /tmp/personel26-server.log 2>&1 &
-          PID=$!
-          trap 'kill "$PID" || true' EXIT
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/health && break || sleep 1; done
-          curl -fsS -X POST http://127.0.0.1:3000/api/database -H 'Content-Type: application/json' -d '{"action":"update","confirm":"GÜNCELLE"}'
-          node scripts/test-settings-api.mjs
-          node scripts/test-backup-roundtrip.mjs
-          node scripts/test-settings-browser.mjs
-      - name: Postgres duman testi (saglik, puantaj, nobet hucresi)
-        run: |
-          mkdir -p .next/standalone/.next/static .next/standalone/public
-          cp -r .next/static/. .next/standalone/.next/static/
-          cp -r public/. .next/standalone/public/
-          node .next/standalone/server.js > /tmp/personel26-smoke.log 2>&1 &
-          PID=$!
-          trap 'kill "$PID" || true' EXIT
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/health && break || sleep 1; done
-          node scripts/test-server-smoke.mjs
+        run: bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
+      # Özel nöbet grubu düzenleme/silme akışı: gerçek Postgres'te personel ve
+      # nöbet sütunu taşıma, personelli grubun silinememesi, personelsiz grubun
+      # sütunlarıyla silinmesi. DATABASE_URL iş düzeyinde, TEST_BASE_URL'i
+      # run-with-server.sh sunucu hazır olduktan sonra verir.
+      - name: Özel nöbet grubu düzenleme ve silme testi
+        run: bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"
+      # Ayrı, her koşuda sıfırdan kurulan veritabanı; kendi verisini kendisi tohumlar.
+      - name: Postgres duman testi (yalitilmis bos veritabani)
+        run: npm run smoke
       - name: GitHub Pages veritabani koprusu
         run: node scripts/pages-smoke-test.mjs
       - uses: actions/upload-artifact@v6
