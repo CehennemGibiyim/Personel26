@@ -47,6 +47,16 @@ jobs:
           node scripts/test-settings-api.mjs
           node scripts/test-backup-roundtrip.mjs
           node scripts/test-settings-browser.mjs
+      - name: Postgres duman testi (saglik, puantaj, nobet hucresi)
+        run: |
+          mkdir -p .next/standalone/.next/static .next/standalone/public
+          cp -r .next/static/. .next/standalone/.next/static/
+          cp -r public/. .next/standalone/public/
+          node .next/standalone/server.js > /tmp/personel26-smoke.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" || true' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/health && break || sleep 1; done
+          node scripts/test-server-smoke.mjs
       - name: GitHub Pages veritabani koprusu
         run: node scripts/pages-smoke-test.mjs
       - uses: actions/upload-artifact@v6
