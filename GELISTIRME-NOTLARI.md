@@ -27,6 +27,15 @@ Kaynak: https://github.com/CehennemGibiyim/Personel26 — klonlanan HEAD `9a77de
 
 `npm run build`
 
+Tek komutla yerel E2E (veritabanını yoksa oluşturur, migration'ları uygular,
+gerekirse derler, sunucuyu başlatır ve API/arayüz/tarayıcı paketlerini sırayla koşar):
+
+`npm run test:e2e`
+
+`DATABASE_URL` yerel bir PostgreSQL'i göstermeli ve adı test/e2e içermelidir;
+betik uzak veritabanına dokunmayı reddeder. Port `P26_E2E_PORT` ile, derlemeyi
+zorlamak `P26_E2E_BUILD=1` ile, derlemeyi atlamak `P26_E2E_SKIP_BUILD=1` ile olur.
+
 Çalışan yerel uygulamada:
 
 `node scripts/test-settings-api.mjs`
