@@ -51,6 +51,7 @@ const savedGroups = async () => (await request("/api/custom-groups")).data?.grou
 const personnelIn = async (group) =>
   ((await request("/api/bootstrap")).data?.personnel ?? []).filter((p) => p.staffGroup === group);
 
+const DEPARTMENT_NAME = `TEST KALEM SERVİSİ ${stamp}`;
 const originalGroups = [];
 const createdPersonIds = [];
 let departmentId = null;
@@ -135,6 +136,36 @@ try {
       { timeout: 8000 },
     );
   };
+  // Sekme sayaçları seçili servise göre sayılır; masaüstü ve mobil için iki
+  // seçici var, görünür olanın listesinden test servisi seçilir.
+  const selectDepartment = async (name) => {
+    const opened = await page.evaluate(`(() => {
+      const button = [...document.querySelectorAll('button[aria-haspopup="listbox"]')]
+        .find((node) => node.getBoundingClientRect().width > 0);
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    assert.ok(opened, "Servis seçici düğmesi bulunmalı");
+    const picked = await page.evaluate(`(() => {
+      const lists = [...document.querySelectorAll('[role="listbox"]')]
+        .filter((list) => list.getBoundingClientRect().width > 0);
+      const option = lists.flatMap((list) => [...list.querySelectorAll('[role="option"]')])
+        .find((node) => node.textContent.includes(${JSON.stringify(name)}));
+      if (!option) return false;
+      option.click();
+      return true;
+    })()`);
+    assert.ok(picked, `Servis listesinde test servisi bulunmalı: ${name}`);
+    await page.waitForFunction(
+      `(() => {
+        const button = [...document.querySelectorAll('button[aria-haspopup="listbox"]')]
+          .find((node) => node.getBoundingClientRect().width > 0);
+        return Boolean(button?.textContent.includes(${JSON.stringify(name)}));
+      })()`,
+      { timeout: 8000 },
+    );
+  };
   const waitTab = async (label, present) =>
     page.waitForFunction(
       `(() => { const list = ${visibleList()}; const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])];
@@ -186,7 +217,7 @@ try {
   // ── 2) Kalem düğmesi: yeniden adlandırma ──
   const createdDepartment = await request("/api/departments", {
     method: "POST",
-    body: JSON.stringify({ name: `TEST KALEM SERVİSİ ${stamp}` }),
+    body: JSON.stringify({ name: DEPARTMENT_NAME }),
   });
   departmentId = createdDepartment.data?.department?.id;
   check("Test servisi oluşturuldu", Boolean(departmentId));
@@ -201,6 +232,7 @@ try {
 
   await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
   await openPuantaj();
+  await selectDepartment(DEPARTMENT_NAME);
   await clickTab(GROUP_LABEL);
   check("Gruba atanan personel sayacı görünüyor", (await tabs()).find((tab) => tab.text.includes(GROUP_LABEL))?.text.includes("(2)"));
   await clickInList('button[aria-label="Grubu düzenle"]');
