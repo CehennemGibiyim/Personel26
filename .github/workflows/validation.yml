@@ -77,6 +77,8 @@ jobs:
         run: npm run smoke
       - name: GitHub Pages veritabani koprusu
         run: node scripts/pages-smoke-test.mjs
+      # Tarayıcı testi düşerse ekran görüntüsü, DOM dökümü ve konsol kaydı
+      # .artifacts/browser altına yazılır; adım özeti GITHUB_STEP_SUMMARY'a düşer.
       - uses: actions/upload-artifact@v6
         if: always()
         with:

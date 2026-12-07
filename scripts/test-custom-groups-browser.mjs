@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import puppeteer from "puppeteer";
 
 /**
@@ -29,10 +31,80 @@ const SPARE = `OZEL:${SPARE_LABEL}`;
 const INPUT = 'input[placeholder="örn. Anestezi Teknikerleri"]';
 
 let passed = 0;
+const startedAt = Date.now();
+const consoleLog = [];
+const pageErrors = [];
+const dialogs = [];
+let page = null;
+const ARTIFACT_DIR = process.env.TEST_ARTIFACT_DIR ?? ".artifacts/browser";
+
 function check(name, condition, detail = "") {
   assert.ok(condition, detail ? `${name} (${detail})` : name);
   passed++;
   console.log(`PASS ${name}`);
+}
+
+/**
+ * CI adım özetine kısa bir sonuç tablosu yazar. Log okuma yetkisi olmayanlar
+ * için de tek görünür kanıt budur; GITHUB_STEP_SUMMARY yoksa sessizce atlanır.
+ */
+function writeStepSummary(ok, detail = {}) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  const rows = [
+    `| Geçen kontrol | ${passed} |`,
+    `| Süre | ${seconds} sn |`,
+    `| Sonuç | ${ok ? "başarılı" : "başarısız"} |`,
+  ];
+  if (detail.error) rows.push(`| Hata | ${String(detail.error.message ?? detail.error).replace(/\|/g, "\\|").slice(0, 300)} |`);
+  if (detail.files?.length) rows.push(`| Artefaktlar | ${detail.files.map((f) => `\`${f}\``).join(", ")} |`);
+  const lines = [
+    `### Özel grup sekmesi tarayıcı testi — ${ok ? "başarılı" : "başarısız"}`,
+    "",
+    "| Alan | Değer |",
+    "| --- | --- |",
+    ...rows,
+    `| Adres | ${base} |`,
+    "",
+  ];
+  try { appendFileSync(summaryPath, lines.join("\n") + "\n"); } catch { /* özet yazılamasa da test sonucu değişmez */ }
+}
+
+/**
+ * Başarısız koşuda tanı için ekran görüntüsü, DOM dökümü ve tarayıcı konsolunu
+ * artefakt klasörüne yazar; workflow bu klasörü actions/upload-artifact ile toplar.
+ */
+async function saveFailureArtifacts(error) {
+  const files = [];
+  const stampId = new Date().toISOString().replace(/[:.]/g, "-");
+  const baseName = join(ARTIFACT_DIR, `ozel-grup-hata-${stampId}`);
+  try {
+    mkdirSync(ARTIFACT_DIR, { recursive: true });
+    if (page) {
+      const png = `${baseName}.png`;
+      await page.screenshot({ path: png, fullPage: true });
+      files.push(png);
+      const html = `${baseName}.html`;
+      writeFileSync(html, await page.content());
+      files.push(html);
+    }
+    const log = `${baseName}.log`;
+    writeFileSync(log, [
+      `Hata: ${error instanceof Error ? error.stack ?? error.message : String(error)}`,
+      `Zaman: ${new Date().toISOString()}`,
+      `Adres: ${page?.url?.() ?? base}`,
+      `Son başarılı kontrol: ${passed}`,
+      "", "--- Tarayıcı konsolu ---", ...(consoleLog.length ? consoleLog : ["(kayıt yok)"]),
+      "", "--- Sayfa hataları ---", ...(pageErrors.length ? pageErrors : ["(yok)"]),
+      "", "--- Diyaloglar ---", ...(dialogs.length ? dialogs.map((d) => `${d.type}: ${d.message}`) : ["(yok)"]),
+    ].join("\n"));
+    files.push(log);
+    console.error(`\nHata artefaktları: ${files.join(", ")}`);
+  } catch (dumpError) {
+    console.error(`Artefakt yazılamadı: ${dumpError}`);
+  }
+  return files;
 }
 
 async function request(path, init = {}) {
@@ -73,11 +145,10 @@ try {
   const BUILTIN_DEFAULT = originalNames.TEKNISYEN ?? "Teknisyen Personeli";
 
   browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
-  const page = await browser.newPage();
+  page = await browser.newPage();
   await page.setViewport({ width: 1500, height: 950 });
-  const pageErrors = [];
+  page.on("console", (message) => consoleLog.push(`[${message.type()}] ${message.text()}`));
   page.on("pageerror", (error) => pageErrors.push(String(error).slice(0, 200)));
-  const dialogs = [];
   page.on("dialog", async (dialog) => {
     dialogs.push({ type: dialog.type(), message: dialog.message() });
     await dialog.accept().catch(() => {});
@@ -350,6 +421,11 @@ try {
   check("Geri açılınca gizli listesi boşaldı", !((await request("/api/custom-groups")).data?.hidden ?? []).includes("TEKNISYEN"));
 
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
+} catch (error) {
+  // Başarısızlıkta tanı artefaktı ve adım özeti yazılır; adım yine kırmızı kalır.
+  const files = await saveFailureArtifacts(error);
+  writeStepSummary(false, { error, files });
+  throw error;
 } finally {
   // ── Temizlik: personel, servis ve grup listesi eski hâline döner ──
   for (const id of createdPersonIds) {
@@ -371,3 +447,4 @@ try {
 }
 
 console.log(`\n${passed} özel grup sekmesi tarayıcı kontrolü geçti.`);
+writeStepSummary(true);
