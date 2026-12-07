@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import puppeteer from "puppeteer";
+
+/**
+ * Personel26 — özel nöbet grubu sekmelerinin kalem (düzenle) ve çöp kutusu
+ * (sil) düğmelerini gerçek tarayıcıda uçtan uca dener:
+ *   1. "+ Özel" ile grup eklenir, kısa ad reddedilir, geçerli ad eklenir.
+ *   2. Gruba personel atanır; kalem düğmesiyle ad değiştirilir ve personel
+ *      yeni ada taşınır.
+ *   3. Personelli grupta çöp kutusu sunucunun 409 reddini uyarı olarak gösterir,
+ *      sekme yerinde kalır.
+ *   4. Personel boşaltılınca çöp kutusu grubu siler; silinen grup seçiliyse
+ *      sekme geçerli bir gruba (Hemşire/Sağlık) döner.
+ *   5. Personelsiz ikinci grup da aynı yoldan silinir ve sekme geri döner.
+ *
+ * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik yalnızca HTTP kullanır.
+ *
+ *   TEST_BASE_URL=http://127.0.0.1:3000 node scripts/test-custom-groups-browser.mjs
+ */
+
+const base = (process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const stamp = Date.now().toString(36).toUpperCase();
+const GROUP_LABEL = `TEST KALEM ${stamp}`;
+const RENAMED_LABEL = `TEST KALEM YENİ ${stamp}`;
+const SPARE_LABEL = `TEST ÇÖP ${stamp}`;
+const GROUP = `OZEL:${GROUP_LABEL}`;
+const RENAMED = `OZEL:${RENAMED_LABEL}`;
+const SPARE = `OZEL:${SPARE_LABEL}`;
+const INPUT = 'input[placeholder="örn. Anestezi Teknikerleri"]';
+
+let passed = 0;
+function check(name, condition, detail = "") {
+  assert.ok(condition, detail ? `${name} (${detail})` : name);
+  passed++;
+  console.log(`PASS ${name}`);
+}
+
+async function request(path, init = {}) {
+  const response = await fetch(base + path, {
+    ...init,
+    headers: {
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+  const data = await response.json().catch(() => null);
+  return { response, data };
+}
+
+const savedGroups = async () => (await request("/api/custom-groups")).data?.groups ?? [];
+const personnelIn = async (group) =>
+  ((await request("/api/bootstrap")).data?.personnel ?? []).filter((p) => p.staffGroup === group);
+
+const originalGroups = [];
+const createdPersonIds = [];
+let departmentId = null;
+let browser = null;
+
+try {
+  // ── Hazırlık ──
+  const health = await request("/api/health");
+  check("Sunucu ve veritabanı hazır", health.data?.ok === true);
+
+  originalGroups.push(...(await savedGroups()));
+  check("Test grubu başlangıçta listede yok", !originalGroups.includes(GROUP) && !originalGroups.includes(SPARE));
+
+  browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1500, height: 950 });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error).slice(0, 200)));
+  const dialogs = [];
+  page.on("dialog", async (dialog) => {
+    dialogs.push({ type: dialog.type(), message: dialog.message() });
+    await dialog.accept().catch(() => {});
+  });
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function waitForDialogs(previousCount, expected, timeout = 15000) {
+    const start = Date.now();
+    while (dialogs.length < previousCount + expected) {
+      if (Date.now() - start > timeout) throw new Error(`Beklenen iletişim penceresi gelmedi (${expected}).`);
+      await sleep(100);
+    }
+    return dialogs.slice(previousCount, previousCount + expected);
+  }
+
+  const clickText = (selector, text) =>
+    page.evaluate((selector, text) => {
+      const el = [...document.querySelectorAll(selector)].find((node) => node.textContent.includes(text));
+      if (!el) return false;
+      el.click();
+      return true;
+    }, selector, text);
+  const openPuantaj = async () => {
+    await page.waitForSelector("aside nav button");
+    assert.ok(await clickText("aside nav button", "Puantaj"), "Puantaj menü maddesi bulunmalı");
+    await page.waitForSelector('[aria-label="Personel grubu"]');
+  };
+  // Sekme çubuğu masaüstünde ve mobil menüde iki kez basılır; görünür olanla çalışılır.
+  const visibleList = () => `[...document.querySelectorAll('[aria-label="Personel grubu"]')].find((list) => list.getBoundingClientRect().width > 0) ?? document.querySelector('[aria-label="Personel grubu"]')`;
+  const tabs = () =>
+    page.evaluate(`(() => {
+      const list = ${visibleList()};
+      return [...(list?.querySelectorAll('[role="tab"]') ?? [])].map((button) => ({
+        text: button.textContent.replace(/\\s+/g, " ").trim(),
+        selected: button.getAttribute("aria-selected") === "true",
+      }));
+    })()`);
+  const actions = () =>
+    page.evaluate(`(() => {
+      const list = ${visibleList()};
+      return {
+        edit: list?.querySelectorAll('button[aria-label="Grubu düzenle"]').length ?? 0,
+        del: list?.querySelectorAll('button[aria-label="Grubu sil"]').length ?? 0,
+      };
+    })()`);
+  const clickInList = async (selector, label) => {
+    const clicked = await page.evaluate(`(() => {
+      const list = ${visibleList()};
+      const node = ${label === undefined
+        ? `list?.querySelector(${JSON.stringify(selector)})`
+        : `[...(list?.querySelectorAll(${JSON.stringify(selector)}) ?? [])].find((el) => el.textContent.includes(${JSON.stringify(label)}))`};
+      if (!node) return false;
+      node.click();
+      return true;
+    })()`);
+    assert.ok(clicked, `Sekme çubuğunda öğe bulunmalı: ${label ?? selector}`);
+  };
+  const clickTab = async (label) => {
+    await clickInList('[role="tab"]', label);
+    await page.waitForFunction(
+      `(() => { const list = ${visibleList()}; return [...(list?.querySelectorAll('[role="tab"]') ?? [])]
+        .some((button) => button.textContent.includes(${JSON.stringify(label)}) && button.getAttribute("aria-selected") === "true"); })()`,
+      { timeout: 8000 },
+    );
+  };
+  const waitTab = async (label, present) =>
+    page.waitForFunction(
+      `(() => { const list = ${visibleList()}; const tabs = [...(list?.querySelectorAll('[role="tab"]') ?? [])];
+        const found = tabs.some((button) => button.textContent.includes(${JSON.stringify(label)}));
+        return ${present ? `found && tabs.find((button) => button.textContent.includes(${JSON.stringify(label)})).getAttribute("aria-selected") === "true"` : `!found`}; })()`,
+      { timeout: 8000 },
+    );
+  const modalTitle = () =>
+    page.evaluate(() => document.querySelector('input[placeholder="örn. Anestezi Teknikerleri"]')?.closest(".fixed")?.querySelector("h2")?.textContent?.trim() ?? "");
+  const fillModal = async (value) => {
+    await page.waitForSelector(INPUT);
+    await page.locator(INPUT).fill(value);
+  };
+  const submitModal = async (label) => {
+    const clicked = await page.evaluate((label) => {
+      const input = document.querySelector('input[placeholder="örn. Anestezi Teknikerleri"]');
+      const root = input?.closest(".fixed");
+      if (!root) return false;
+      const button = [...root.querySelectorAll("button")].find((node) => node.textContent.includes(label));
+      if (!button) return false;
+      button.click();
+      return true;
+    }, label);
+    assert.ok(clicked, `Modal düğmesi bulunmalı: ${label}`);
+  };
+  const waitModalClosed = () => page.waitForFunction(() => !document.querySelector('input[placeholder="örn. Anestezi Teknikerleri"]'), { timeout: 8000 });
+
+  // ── 1) "+ Özel" ile grup ekleme ve ad doğrulaması ──
+  await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
+  await openPuantaj();
+  check("Grup sekmeleri görünüyor", (await tabs()).length >= 3 && (await actions()).edit === 0);
+  check("Sekme çubuğunda ekleme düğmesi var", await page.evaluate(`(() => { const list = ${visibleList()}; return [...(list?.querySelectorAll('button') ?? [])].some((b) => b.textContent.includes("Özel")); })()`));
+  await clickInList("button", "Özel");
+  await page.waitForSelector(INPUT);
+  check("Ekleme paneli açıldı", (await modalTitle()).includes("Özel Nöbet Grubu Ekle"), await modalTitle());
+  await fillModal("A");
+  await submitModal("Ekle");
+  await page.waitForSelector('.fixed [role="alert"]');
+  check("Tek karakterli ad reddedildi", (await page.$eval('.fixed [role="alert"]', (el) => el.textContent)).includes("en az 2 karakter"));
+  check("Geçersiz ad grubu oluşturmadı", !(await savedGroups()).includes("OZEL:A"));
+  await fillModal(GROUP_LABEL);
+  await submitModal("Ekle");
+  await waitModalClosed();
+  await waitTab(GROUP_LABEL, true);
+  check("Yeni grup sekmesi seçili açıldı", (await tabs()).some((tab) => tab.text.includes(GROUP_LABEL) && tab.selected));
+  check("Seçili özel grupta kalem ve çöp kutusu var", (await actions()).edit === 1 && (await actions()).del === 1);
+  check("Yeni grup sunucuya kaydedildi", (await savedGroups()).includes(GROUP));
+
+  // ── 2) Kalem düğmesi: yeniden adlandırma ──
+  const createdDepartment = await request("/api/departments", {
+    method: "POST",
+    body: JSON.stringify({ name: `TEST KALEM SERVİSİ ${stamp}` }),
+  });
+  departmentId = createdDepartment.data?.department?.id;
+  check("Test servisi oluşturuldu", Boolean(departmentId));
+  for (const name of [`TEST KALEM PERSONEL A ${stamp}`, `TEST KALEM PERSONEL B ${stamp}`]) {
+    const created = await request("/api/personnel", {
+      method: "POST",
+      body: JSON.stringify({ name, personnelType: "MEMUR", staffGroup: GROUP, departmentId }),
+    });
+    createdPersonIds.push(created.data?.personnel?.id);
+  }
+  check("Gruba iki personel atandı", (await personnelIn(GROUP)).length === 2);
+
+  await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
+  await openPuantaj();
+  await clickTab(GROUP_LABEL);
+  check("Gruba atanan personel sayacı görünüyor", (await tabs()).find((tab) => tab.text.includes(GROUP_LABEL))?.text.includes("(2)"));
+  await clickInList('button[aria-label="Grubu düzenle"]');
+  await page.waitForSelector(INPUT);
+  check("Kalem düğmesi düzenleme panelini açtı", (await modalTitle()).includes("Düzenle"), await modalTitle());
+  check("Panel mevcut adla dolu açıldı", (await page.$eval(INPUT, (el) => el.value)) === GROUP_LABEL);
+  await fillModal(RENAMED_LABEL);
+  await submitModal("Kaydet");
+  await waitModalClosed();
+  await waitTab(RENAMED_LABEL, true);
+  const renamedTabs = await tabs();
+  check("Sekme yeni adı gösteriyor", renamedTabs.some((tab) => tab.text.includes(RENAMED_LABEL) && tab.selected));
+  check("Eski ad sekmede kalmadı", !renamedTabs.some((tab) => tab.text.includes(GROUP_LABEL)));
+  const renamedGroups = await savedGroups();
+  check("Sunucu listesi yeni adı taşıyor", renamedGroups.includes(RENAMED) && !renamedGroups.includes(GROUP));
+  check("Personel yeni gruba taşındı", (await personnelIn(RENAMED)).length === 2 && (await personnelIn(GROUP)).length === 0);
+  check("Yeniden adlandırmada kalem ve çöp kutusu korundu", (await actions()).edit === 1 && (await actions()).del === 1);
+
+  // ── 3) Personelli grup çöp kutusuyla silinemez ──
+  let dialogCount = dialogs.length;
+  await clickInList('button[aria-label="Grubu sil"]');
+  const refusal = await waitForDialogs(dialogCount, 2);
+  check("Silme onayı grup adını soruyor", refusal[0].type === "confirm" && refusal[0].message.includes(RENAMED_LABEL), refusal[0].message);
+  check("Personelli grup reddi uyarıyla gösterildi", refusal[1].type === "alert" && refusal[1].message.includes("2 personel"), refusal[1].message);
+  await sleep(400);
+  check("Reddedilen silmede sekme yerinde", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
+  check("Reddedilen silmede sunucu listesi değişmedi", (await savedGroups()).includes(RENAMED));
+
+  // ── 4) Personel boşalınca çöp kutusu siler, sekme geçerli gruba döner ──
+  for (const id of createdPersonIds.splice(0)) {
+    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id, hard: true }) });
+  }
+  check("Personel boşaltıldı", (await personnelIn(RENAMED)).length === 0);
+
+  await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
+  await openPuantaj();
+  await clickTab(RENAMED_LABEL);
+  dialogCount = dialogs.length;
+  await clickInList('button[aria-label="Grubu sil"]');
+  const deletion = await waitForDialogs(dialogCount, 1);
+  check("Çöp kutusu silme onayı istiyor", deletion[0].type === "confirm" && deletion[0].message.includes(RENAMED_LABEL));
+  await waitTab(RENAMED_LABEL, false);
+  check("Silinen grubun sekmesi kalktı", !(await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
+  check("Sunucu listesinden de silindi", !(await savedGroups()).includes(RENAMED));
+  const fallback = await tabs();
+  const active = fallback.find((tab) => tab.selected);
+  check("Silinen grup seçiliyken sekme geçerli gruba döndü", Boolean(active) && active.text.includes("Hemşire / Sağlık"), JSON.stringify(active));
+  check("Geri dönüşte kalem/çöp kutusu yalnızca özel grupta görünür", (await actions()).edit === 0 && (await actions()).del === 0);
+
+  // ── 5) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
+  await clickInList("button", "Özel");
+  await page.waitForSelector(INPUT);
+  await fillModal(SPARE_LABEL);
+  await submitModal("Ekle");
+  await waitModalClosed();
+  await waitTab(SPARE_LABEL, true);
+  check("İkinci özel grup eklendi", (await savedGroups()).includes(SPARE) && (await actions()).del === 1);
+  dialogCount = dialogs.length;
+  await clickInList('button[aria-label="Grubu sil"]');
+  await waitForDialogs(dialogCount, 1);
+  await waitTab(SPARE_LABEL, false);
+  check("İkinci grup silindi", !(await savedGroups()).includes(SPARE));
+  const spareFallback = (await tabs()).find((tab) => tab.selected);
+  check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
+
+  check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
+} finally {
+  // ── Temizlik: personel, servis ve grup listesi eski hâline döner ──
+  for (const id of createdPersonIds) {
+    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id, hard: true }) }).catch(() => {});
+  }
+  if (departmentId) {
+    await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
+  }
+  await request("/api/custom-groups", { method: "PUT", body: JSON.stringify({ groups: originalGroups }) }).catch(() => {});
+  await browser?.close().catch(() => {});
+}
+
+console.log(`\n${passed} özel grup sekmesi tarayıcı kontrolü geçti.`);

@@ -275,7 +275,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     try {
       const res = await fetch("/api/custom-groups", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "rename", from, to }),
+        // Sunucu yeni adı "OZEL:" önekiyle kendisi kurar; buraya yalnızca görünen ad gider.
+        body: JSON.stringify({ action: "rename", from, to: staffGroupMeta(to).label }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Grup güncellenemedi.");

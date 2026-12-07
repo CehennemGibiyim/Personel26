@@ -67,6 +67,11 @@ jobs:
       # run-with-server.sh sunucu hazır olduktan sonra verir.
       - name: Özel nöbet grubu düzenleme ve silme testi
         run: bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"
+      # Sekme kalem/çöp kutusu düğmeleri gerçek tarayıcıda: ekleme, yeniden
+      # adlandırma, personelli grubu silememe ve silinen grubun sekmesinden
+      # geçerli gruba dönüş.
+      - name: Özel grup sekmesi düğmeleri tarayıcı testi
+        run: bash scripts/run-with-server.sh "node scripts/test-custom-groups-browser.mjs"
       # Ayrı, her koşuda sıfırdan kurulan veritabanı; kendi verisini kendisi tohumlar.
       - name: Postgres duman testi (yalitilmis bos veritabani)
         run: npm run smoke
