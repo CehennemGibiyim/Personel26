@@ -11,9 +11,11 @@ import puppeteer from "puppeteer";
  *      yeni ada taşınır.
  *   3. Personelli grupta çöp kutusu sunucunun 409 reddini uyarı olarak gösterir,
  *      sekme yerinde kalır.
- *   4. Personel boşaltılınca çöp kutusu grubu siler; silinen grup seçiliyse
- *      sekme geçerli bir gruba (Hemşire/Sağlık) döner.
- *   5. Personelsiz ikinci grup da aynı yoldan silinir ve sekme geri döner.
+ *   4. Düzenleme panelindeki "Personeli taşı" tüm personeli hedef gruba geçirir;
+ *      kaynak grup boş kalır ve artık silinebilir.
+ *   5. Boşalan grup çöp kutusuyla silinir; silinen grup seçiliyse sekme geçerli
+ *      bir gruba (Hemşire/Sağlık) döner.
+ *   6. Personelsiz ikinci grup da aynı yoldan silinir ve sekme geri döner.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik yalnızca HTTP kullanır.
  *
@@ -339,12 +341,46 @@ try {
   check("Reddedilen silmede sekme yerinde", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
   check("Reddedilen silmede sunucu listesi değişmedi", (await savedGroups()).includes(RENAMED));
 
-  // ── 4) Personel boşalınca çöp kutusu siler, sekme geçerli gruba döner ──
-  for (const id of createdPersonIds.splice(0)) {
-    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id, hard: true }) });
-  }
-  check("Personel boşaltıldı", (await personnelIn(RENAMED)).length === 0);
+  // ── 4) Toplu taşıma: personel hedef gruba geçer, kaynak grup boş kalır ──
+  const TARGET_LABEL = `TEST HEDEF ${stamp}`;
+  const TARGET = `OZEL:${TARGET_LABEL}`;
+  await clickInList("button", "Özel");
+  await page.waitForSelector(INPUT);
+  await fillModal(TARGET_LABEL);
+  await submitModal("Ekle");
+  await waitModalClosed();
+  await waitTab(TARGET_LABEL, true);
+  await clickTab(RENAMED_LABEL);
+  await clickInList('button[aria-label="Grubu düzenle"]');
+  await page.waitForSelector('select[aria-label="Hedef grup"]');
+  const chosen = await page.evaluate(`(() => {
+    const select = document.querySelector('.fixed select[aria-label="Hedef grup"]');
+    if (!select) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
+    setter.call(select, ${JSON.stringify(TARGET)});
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  check("Toplu taşıma panelinde hedef seçildi", chosen);
+  const transferDialogs = dialogs.length;
+  const transferClicked = await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".fixed button")].find((node) => node.textContent.includes("Personeli taşı"));
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Personeli taşı düğmesi bulundu", transferClicked);
+  const transferConfirm = await waitForDialogs(transferDialogs, 1);
+  check("Taşıma onayı iki grubu adıyla soruyor", transferConfirm[0].type === "confirm"
+    && transferConfirm[0].message.includes(RENAMED_LABEL) && transferConfirm[0].message.includes(TARGET_LABEL), transferConfirm[0].message);
+  await waitModalClosed();
+  await waitTab(TARGET_LABEL, true);
+  check("Taşıma sonrası hedef sekme seçildi", (await tabs()).some((tab) => tab.text.includes(TARGET_LABEL) && tab.selected));
+  check("Personel hedefe taşındı", (await personnelIn(TARGET)).length === 2 && (await personnelIn(RENAMED)).length === 0);
+  check("Hedef sekme sayacı 2 gösteriyor", (await tabs()).find((tab) => tab.text.includes(TARGET_LABEL))?.text.includes("(2)"));
+  check("Kaynak grup sekmede boş kaldı", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL) && tab.text.includes("(0)")));
 
+  // ── 5) Boşalan grup çöp kutusuyla silinir, sekme geçerli gruba döner ──
   await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
   await openPuantaj();
   await clickTab(RENAMED_LABEL);
@@ -360,7 +396,7 @@ try {
   check("Silinen grup seçiliyken sekme geçerli gruba döndü", Boolean(active) && active.text.includes("Hemşire / Sağlık"), JSON.stringify(active));
   check("Geri dönüşte sağlık grubunda kalem var, çöp kutusu yok", (await actions()).edit === 1 && (await actions()).del === 0);
 
-  // ── 5) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
+  // ── 6) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
   await clickInList("button", "Özel");
   await page.waitForSelector(INPUT);
   await fillModal(SPARE_LABEL);
@@ -376,7 +412,7 @@ try {
   const spareFallback = (await tabs()).find((tab) => tab.selected);
   check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
 
-  // ── 6) Yerleşik grup: ad değiştirme, gizleme ve geri açma ──
+  // ── 7) Yerleşik grup: ad değiştirme, gizleme ve geri açma ──
   const BUILTIN_RENAMED = `TEST TEKNİSYEN ${stamp}`;
   if (!(await tabs()).some((tab) => tab.text.includes("Teknisyen"))) {
     await request("/api/custom-groups", { method: "PATCH", body: JSON.stringify({ action: "show", group: "TEKNISYEN" }) });

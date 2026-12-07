@@ -335,6 +335,22 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
     }
   }
+  /**
+   * Grubun tüm personelini hedefe taşır (transfer) veya personelle birlikte
+   * nöbet sütunlarını taşıyıp kaynak grubu siler (merge). Sunucu tek
+   * transaction'da yazar; başarıda personel listesi tazelenir.
+   */
+  async function moveGroupPersonnel(action: "transfer" | "merge", from: StaffGroup, to: StaffGroup) {
+    const res = await fetch("/api/custom-groups", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, from, to: isBuiltinStaffGroup(to) ? to : staffGroupMeta(to).label }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Grup taşınamadı.");
+    applyGroupState(data);
+    await loadBootstrap();
+    setStaffGroup(to);
+  }
   /** Gizlenen yerleşik grubu sekmelere geri getirir. */
   async function restoreStaffGroup(g: StaffGroup) {
     try {
@@ -665,6 +681,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
           onAdd={addCustomGroup}
           onRename={renameCustomGroup}
           onRestore={restoreStaffGroup}
+          onTransfer={(from, to) => moveGroupPersonnel("transfer", from, to)}
+          onMerge={(from, to) => moveGroupPersonnel("merge", from, to)}
           onClose={() => setGroupModal(null)}
         />
       )}

@@ -10,8 +10,12 @@ import { Client } from "pg";
  *   2. Personelli grubu yeniden adlandırır: personel ve nöbet sütunları yeni ada
  *      taşınmalı, ayarlardaki liste sırası korunmalı.
  *   3. Eski ad 404, yinelenen ad 409, tek karakterli ad 400 dönmeli.
- *   4. Personelli grup silinememeli (409) ve hiçbir kayıt değişmemeli.
- *   5. Personelsiz grup, nöbet sütunlarıyla birlikte silinmeli; diğer gruplar
+ *   4. Toplu taşıma personeli hedefe geçirmeli, grup tanımını ve sütunları
+ *      yerinde bırakmalı; aynı gruba taşıma reddedilmeli.
+ *   5. Birleştirme personeli ve nöbet sütunlarını taşımalı, kaynak grubu
+ *      silmeli, çizelge kayıtlarının sütun bağını korumalı.
+ *   6. Personelli grup silinememeli (409) ve hiçbir kayıt değişmemeli.
+ *   7. Personelsiz grup, nöbet sütunlarıyla birlikte silinmeli; diğer gruplar
  *      etkilenmemeli.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır. Test kendi verisini oluşturup
@@ -35,6 +39,13 @@ const SPARE = `OZEL:${SPARE_LABEL}`;
 const ORPHAN = `OZEL:TEST YETİM ${stamp}`;
 const ORPHAN_RENAMED = `OZEL:TEST YETİM YENİ ${stamp}`;
 const ORPHAN_COLUMN = `OZEL:TEST SÜTUN ${stamp}`;
+// Toplu taşıma ve birleştirme hedefleri.
+const TRANSFER_LABEL = `TEST HEDEF ${stamp}`;
+const TRANSFER = `OZEL:${TRANSFER_LABEL}`;
+const MERGE_TO_LABEL = `TEST BIRLEŞEN ${stamp}`;
+const MERGE_TO = `OZEL:${MERGE_TO_LABEL}`;
+const MERGE_FROM_LABEL = `TEST KAYNAK ${stamp}`;
+const MERGE_FROM = `OZEL:${MERGE_FROM_LABEL}`;
 
 let passed = 0;
 function check(name, condition, detail = "") {
@@ -86,9 +97,10 @@ try {
 
   const listed = await request("/api/custom-groups", {
     method: "PUT",
-    body: JSON.stringify({ groups: [...originalGroups, GROUP, SPARE] }),
+    body: JSON.stringify({ groups: [...originalGroups, GROUP, SPARE, TRANSFER, MERGE_TO, MERGE_FROM] }),
   });
-  check("Test grupları ayarlara eklendi", listed.response.ok && listed.data.groups.includes(GROUP) && listed.data.groups.includes(SPARE));
+  check("Test grupları ayarlara eklendi", listed.response.ok && listed.data.groups.includes(GROUP) && listed.data.groups.includes(SPARE)
+    && listed.data.groups.includes(TRANSFER) && listed.data.groups.includes(MERGE_TO) && listed.data.groups.includes(MERGE_FROM));
 
   const createdDepartment = await request("/api/departments", {
     method: "POST",
@@ -137,7 +149,51 @@ try {
   check("Yinelenen ad reddedilince personel yerinde", (await peopleIn(RENAMED)).length === 2);
   check("Tek karakterli ad 400", (await groupAction({ action: "rename", from: RENAMED, to: "A" })).status === 400);
 
-  // ── 3) Personelli grup silinemez ──
+  // ── 3) Toplu taşıma: personel hedefe geçer, sütunlar yerinde kalır ──
+  const transferred = await groupAction({ action: "transfer", from: RENAMED, to: TRANSFER_LABEL });
+  check("Toplu taşıma 200 döndü", transferred.status === 200, JSON.stringify(transferred.data));
+  check("Taşınan personel sayısı bildirildi", transferred.data?.personnelMoved === 2);
+  check("Personel hedef gruba geçti", (await peopleIn(TRANSFER)).length === 2);
+  check("Kaynak grupta personel kalmadı", (await peopleIn(RENAMED)).length === 0);
+  check("Taşıma nöbet sütunlarını taşımadı", (await columnsIn(RENAMED)).length === 2 && (await columnsIn(TRANSFER)).length === 0);
+  check("Taşımada iki grup da listede kaldı", (await savedGroups()).includes(RENAMED) && (await savedGroups()).includes(TRANSFER));
+  check("Aynı gruba taşıma 400", (await groupAction({ action: "transfer", from: RENAMED, to: RENAMED_LABEL })).status === 400);
+  check("Olmayan hedefe taşıma 404", (await groupAction({ action: "transfer", from: RENAMED, to: `OLMAYAN ${stamp}` })).status === 404);
+  const transferredBack = await groupAction({ action: "transfer", from: TRANSFER, to: RENAMED_LABEL });
+  check("Personel geri taşındı", transferredBack.status === 200 && (await peopleIn(RENAMED)).length === 2);
+
+  // ── 4) Birleştirme: personel + sütunlar hedefe, kaynak grup silinir ──
+  const mergePerson = await request("/api/personnel", {
+    method: "POST",
+    body: JSON.stringify({ name: `TEST BİRLEŞEN PERSONEL ${stamp}`, personnelType: "MEMUR", staffGroup: MERGE_FROM, departmentId }),
+  });
+  check("Birleştirme personeli oluşturuldu", Boolean(mergePerson.data?.personnel?.id));
+  createdPersonIds.push(mergePerson.data.personnel.id);
+  await db.query(
+    `INSERT INTO duty_columns (department_id, period_year, period_month, staff_group, key, service, shift_label, start_time, end_time, position)
+     VALUES ($1, 2026, 12, $2, $3, 'Birleşen', '08:00–16:00', '08:00', '16:00', 0)`,
+    [departmentId, MERGE_FROM, `${MERGE_FROM}¦08:00–16:00`],
+  );
+  await db.query(
+    `INSERT INTO shift_schedules (department_id, schedule_date, personnel_id, shift_slot, shift_label, column_key)
+     VALUES ($1, '2026-12-05', $2, 'CUSTOM', '08:00–16:00', $3)`,
+    [departmentId, mergePerson.data.personnel.id, `${MERGE_FROM}¦08:00–16:00`],
+  );
+  const merged = await groupAction({ action: "merge", from: MERGE_FROM, to: MERGE_TO_LABEL });
+  check("Birleştirme 200 döndü", merged.status === 200, JSON.stringify(merged.data));
+  check("Birleştirme taşınan personeli bildirdi", merged.data?.personnelMoved === 1 && merged.data?.merged === true);
+  check("Birleştirmede taşınan sütun sayısı bildirildi", merged.data?.columnsMoved === 1);
+  check("Personel hedefe geçti", (await peopleIn(MERGE_TO)).length === 1 && (await peopleIn(MERGE_FROM)).length === 0);
+  check("Nöbet sütunu hedefe geçti", (await columnsIn(MERGE_TO)).length === 1 && (await columnsIn(MERGE_FROM)).length === 0);
+  check("Kaynak grup listeden silindi", !(await savedGroups()).includes(MERGE_FROM) && (await savedGroups()).includes(MERGE_TO));
+  const schedule = (await db.query(
+    "SELECT column_key FROM shift_schedules WHERE personnel_id = $1",
+    [mergePerson.data.personnel.id],
+  )).rows[0];
+  check("Çizelge kaydı sütun bağını korudu", schedule?.column_key === `${MERGE_FROM}¦08:00–16:00`, schedule?.column_key);
+  check("Yerleşik grup birleştirilemez", (await groupAction({ action: "merge", from: "TEKNISYEN", to: MERGE_TO_LABEL })).status === 400);
+
+  // ── 5) Personelli grup silinemez ──
   const refused = await groupAction({ action: "delete", from: RENAMED });
   check("Personelli grup silme 409", refused.status === 409);
   check("Red mesajı personel sayısını söylüyor", /2 personel/.test(refused.data?.error ?? ""), refused.data?.error);
@@ -145,14 +201,14 @@ try {
   check("Reddedilen silme sütunları korudu", (await columnsIn(RENAMED)).length === 2);
   check("Reddedilen silme grubu listede bıraktı", (await savedGroups()).includes(RENAMED));
 
-  // ── 4) Personelsiz grup sütunlarıyla silinir ──
+  // ── 6) Personelsiz grup sütunlarıyla silinir ──
   const deleted = await groupAction({ action: "delete", from: SPARE });
   check("Personelsiz grup silme 200", deleted.status === 200, JSON.stringify(deleted.data));
   check("Grup listeden çıktı", !(await savedGroups()).includes(SPARE));
   check("Silinen grubun sütunları temizlendi", (await columnsIn(SPARE)).length === 0);
   check("Diğer grubun sütunları korundu", (await columnsIn(RENAMED)).length === 2);
 
-  // ── 5) Ayarlarda olmayan (personelde/sütunda geçen) gruplar ──
+  // ── 7) Ayarlarda olmayan (personelde/sütunda geçen) gruplar ──
   const orphanPerson = await request("/api/personnel", {
     method: "POST",
     body: JSON.stringify({ name: `TEST YETİM PERSONEL ${stamp}`, personnelType: "MEMUR", staffGroup: ORPHAN, departmentId }),
@@ -177,12 +233,14 @@ try {
   check("Yalnızca sütunda geçen grup silinerek temizlendi", orphanDelete.status === 200, JSON.stringify(orphanDelete.data));
   check("Yetim grubun sütunu silindi", (await columnsIn(ORPHAN_COLUMN)).length === 0);
 
-  // ── 6) Günlük ve hatalı istekler ──
+  // ── 8) Günlük ve hatalı istekler ──
   const logs = (await db.query(
     "SELECT description FROM activity_logs WHERE action = 'STAFF_GROUP' AND description LIKE $1 ORDER BY id",
     [`%${stamp}%`],
   )).rows;
-  check("İşlem günlüğüne dört kayıt yazıldı", logs.length === 4, logs.map((row) => row.description).join(" | "));
+  check("İşlem günlüğüne yedi kayıt yazıldı", logs.length === 7, logs.map((row) => row.description).join(" | "));
+  check("Toplu taşıma günlüğe yazıldı", logs.some((row) => row.description.includes("toplu taşındı")), logs.map((row) => row.description).join(" | "));
+  check("Birleştirme günlüğe yazıldı", logs.some((row) => row.description.includes("birleştirildi")), logs.map((row) => row.description).join(" | "));
   check("Olmayan grup 404", (await groupAction({ action: "delete", from: "OZEL:OLMAYAN" })).status === 404);
   check("Geçersiz işlem 400", (await groupAction({ action: "baska" })).status === 400);
 } finally {
@@ -194,7 +252,7 @@ try {
     await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
   }
   await db
-    .query("DELETE FROM duty_columns WHERE staff_group = ANY($1)", [[GROUP, RENAMED, SPARE, ORPHAN, ORPHAN_RENAMED, ORPHAN_COLUMN]])
+    .query("DELETE FROM duty_columns WHERE staff_group = ANY($1)", [[GROUP, RENAMED, SPARE, ORPHAN, ORPHAN_RENAMED, ORPHAN_COLUMN, TRANSFER, MERGE_TO, MERGE_FROM]])
     .catch(() => {});
   await request("/api/custom-groups", { method: "PUT", body: JSON.stringify({ groups: originalGroups }) }).catch(() => {});
   await db.end().catch(() => {});

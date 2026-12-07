@@ -58,13 +58,16 @@ export async function PUT(request: Request) {
  * - delete: özel grubu siler (personeli varsa 409). Yerleşik grupta "hide" gibi çalışır.
  * - hide: yerleşik grubu sekme çubuğundan gizler; sağlık grubu gizlenemez.
  * - show: gizlenen yerleşik grubu geri getirir.
+ * - transfer: grubun tüm personelini hedef gruba taşır; iki tanım da kalır.
+ * - merge: personeli ve nöbet sütunlarını hedefe taşır, kaynak özel grubu siler.
+ *   Taşıma ve birleştirme tek transaction'da yapılır; yarım kalmış taşıma olmaz.
  */
 export async function PATCH(request: Request) {
   try {
     requireSameOrigin(request);
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     const action = body?.action;
-    if (!body || !["rename", "delete", "hide", "show"].includes(String(action))) {
+    if (!body || !["rename", "delete", "hide", "show", "transfer", "merge"].includes(String(action))) {
       return Response.json({ error: "Geçersiz grup işlemi." }, { status: 400 });
     }
     const settings = await getSettings();
@@ -73,6 +76,74 @@ export async function PATCH(request: Request) {
     const fromCode = typeof rawFrom === "string" ? rawFrom : "";
     const builtin = isBuiltinStaffGroup(fromCode) ? fromCode : "";
     const from = builtin || parseStaffGroup(fromCode);
+
+    if (action === "transfer" || action === "merge") {
+      if (!builtin && !isCustomGroup(from)) {
+        return Response.json({ error: "Nöbet grubu bulunamadı." }, { status: 404 });
+      }
+      if (action === "merge" && builtin) {
+        return Response.json({ error: "Yerleşik gruplar birleştirilmez; personelini taşıyın veya grubu gizleyin." }, { status: 400 });
+      }
+      const rawTo = body.to;
+      const toBuiltin = isBuiltinStaffGroup(typeof rawTo === "string" ? rawTo : "") ? String(rawTo) : "";
+      const to = toBuiltin || makeCustomGroup(typeof rawTo === "string" ? rawTo : "");
+      if (!to) return Response.json({ error: "Hedef grup seçin." }, { status: 400 });
+      if (to === from) return Response.json({ error: "Kaynak ve hedef grup aynı olamaz." }, { status: 400 });
+
+      // Kaynak grup gerçekten var mı (listede, personelde veya sütunda)?
+      if (!builtin) {
+        const [sourcePeople, sourceColumns] = await Promise.all([
+          db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, from)),
+          db.select({ id: dutyColumns.id }).from(dutyColumns).where(eq(dutyColumns.staffGroup, from)),
+        ]);
+        if (!groups.includes(from) && !sourcePeople.length && !sourceColumns.length) {
+          return Response.json({ error: "Özel grup bulunamadı." }, { status: 404 });
+        }
+      }
+      // Hedef, yerleşik grup ya da bilinen bir özel grup olmalı (yazım hatası yeni grup açmasın).
+      if (!toBuiltin) {
+        const [targetPeople, targetColumns] = await Promise.all([
+          db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, to)),
+          db.select({ id: dutyColumns.id }).from(dutyColumns).where(eq(dutyColumns.staffGroup, to)),
+        ]);
+        if (!groups.includes(to) && !targetPeople.length && !targetColumns.length) {
+          return Response.json({ error: "Hedef grup bulunamadı." }, { status: 404 });
+        }
+      }
+
+      const fromLabel = staffGroupMeta(from).label;
+      const toLabel = staffGroupMeta(to).label;
+      const nextGroups = action === "merge" ? groups.filter(g => g !== from) : groups;
+      const nextSettings: AppSettings = { ...DEFAULT_SETTINGS, ...settings, customGroups: nextGroups };
+
+      const result = await db.transaction(async tx => {
+        const moved = await tx.update(personnel).set({ staffGroup: to })
+          .where(eq(personnel.staffGroup, from)).returning({ id: personnel.id });
+        let columnsMoved = 0;
+        if (action === "merge") {
+          // Anahtar tekilliği (servis, dönem, anahtar) üzerindedir; aynı dönemde
+          // aynı anahtar iki grupta bulunamaz, bu yüzden taşıma çakışmaz.
+          const columns = await tx.select({ id: dutyColumns.id }).from(dutyColumns).where(eq(dutyColumns.staffGroup, from));
+          if (columns.length) {
+            await tx.update(dutyColumns).set({ staffGroup: to }).where(eq(dutyColumns.staffGroup, from));
+          }
+          columnsMoved = columns.length;
+          await tx.insert(appSettings).values({ id: "global", data: nextSettings, updatedAt: new Date() })
+            .onConflictDoUpdate({ target: appSettings.id, set: { data: nextSettings, updatedAt: new Date() } });
+        }
+        return { personnelMoved: moved.length, columnsMoved };
+      });
+
+      await logActivity("STAFF_GROUP", action === "merge"
+        ? `"${fromLabel}" özel grubu "${toLabel}" ile birleştirildi (${result.personnelMoved} personel, ${result.columnsMoved} nöbet sütunu taşındı).`
+        : `"${fromLabel}" grubundaki ${result.personnelMoved} personel "${toLabel}" grubuna toplu taşındı.`);
+      return Response.json({
+        ...groupState(nextSettings),
+        personnelMoved: result.personnelMoved,
+        columnsMoved: result.columnsMoved,
+        merged: action === "merge",
+      });
+    }
 
     if (builtin) {
       const oldLabel = staffGroupMeta(builtin).label;

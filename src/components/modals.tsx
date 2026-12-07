@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
-import { UserPlus, Check, Users, Pencil, Power, FileSignature, Plus } from "lucide-react";
-import { Modal, Btn, Field, TextInput, cx } from "@/components/ui-kit";
+import { UserPlus, Check, Users, Pencil, Power, FileSignature, Plus, ArrowRightLeft, GitMerge } from "lucide-react";
+import { Modal, Btn, Field, TextInput, SelectInput, cx } from "@/components/ui-kit";
 import type { Department, Personnel, PersonnelType, StaffGroup } from "@/lib/shared";
 import { staffGroupMeta, listStaffGroups, suggestedGroupForTitle, makeCustomGroup, cleanCustomLabel, isBuiltinStaffGroup } from "@/lib/shared";
 import { personnelInDepartment, PERSONNEL_TYPE_META, PERSONNEL_TYPE_ORDER, TITLE_SUGGESTIONS, cyclePersonnelType } from "@/lib/shared";
@@ -285,18 +285,44 @@ const GROUP_SUGGESTIONS = ["Anestezi Teknikerleri", "Laboratuvar", "Güvenlik", 
  * seçili grubun adını düzenler. Özel grupta personel ve nöbet sütunları yeni
  * ada taşınır; yerleşik grupta yalnız görünen ad değişir.
  */
-export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd, onRename, onRestore, onClose }: {
+export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd, onRename, onRestore, onTransfer, onMerge, onClose }: {
   existing: StaffGroup[];
   editing?: StaffGroup | null;
   hidden?: StaffGroup[];
   onAdd: (id: StaffGroup) => void;
   onRename: (from: StaffGroup, to: StaffGroup) => void;
   onRestore?: (id: StaffGroup) => void;
+  onTransfer?: (from: StaffGroup, to: StaffGroup) => Promise<void>;
+  onMerge?: (from: StaffGroup, to: StaffGroup) => Promise<void>;
   onClose: () => void;
 }) {
   const builtin = Boolean(editing && isBuiltinStaffGroup(editing));
   const [name, setName] = useState(() => (editing ? staffGroupMeta(editing).label : ""));
   const [err, setErr] = useState("");
+  const [target, setTarget] = useState<StaffGroup | "">("");
+  const [busy, setBusy] = useState(false);
+  const targets = existing.filter(g => g !== editing);
+
+  /** Personelin tamamını hedef gruba taşır; birleştirmede kaynak grubun tanımı da silinir. */
+  async function move(kind: "transfer" | "merge") {
+    if (!editing || !target || busy) return;
+    const fromLabel = staffGroupMeta(editing).label;
+    const toLabel = staffGroupMeta(target).label;
+    const message = kind === "merge"
+      ? `"${fromLabel}" grubu "${toLabel}" ile birleştirilsin mi?\n\nTüm personel ve nöbet sütunları "${toLabel}" grubuna taşınır; "${fromLabel}" grubu silinir. Bu işlem geri alınamaz.`
+      : `"${fromLabel}" grubundaki tüm personel "${toLabel}" grubuna taşınsın mı?\n\nGrup tanımı ve nöbet sütunları yerinde kalır.`;
+    if (!window.confirm(message)) return;
+    setBusy(true); setErr("");
+    try {
+      if (kind === "merge") await onMerge?.(editing, target);
+      else await onTransfer?.(editing, target);
+      onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Taşıma yapılamadı.");
+    } finally {
+      setBusy(false);
+    }
+  }
   function submit() {
     const preview = cleanCustomLabel(name);
     if (!preview) { setErr("Grup adı en az 2 karakter olmalıdır."); return; }
@@ -346,6 +372,37 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd,
           </div>
         </div>
         {dup && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
+        {editing && (onTransfer || onMerge) && (
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3 space-y-2">
+            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider">Toplu taşıma</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SelectInput
+                aria-label="Hedef grup"
+                className="flex-1 min-w-[170px]"
+                value={target}
+                disabled={busy}
+                onChange={e => { setTarget(e.target.value as StaffGroup | ""); setErr(""); }}
+              >
+                <option value="">Hedef grup seçin</option>
+                {targets.map(g => <option key={g} value={g}>{staffGroupMeta(g).label}</option>)}
+              </SelectInput>
+              {onTransfer && (
+                <Btn variant="primary" onClick={() => move("transfer")} disabled={!target || busy}>
+                  <ArrowRightLeft className="w-3.5 h-3.5" /> Personeli taşı
+                </Btn>
+              )}
+              {!builtin && onMerge && (
+                <Btn variant="danger" onClick={() => move("merge")} disabled={!target || busy}>
+                  <GitMerge className="w-3.5 h-3.5" /> Birleştir
+                </Btn>
+              )}
+            </div>
+            <p className="text-white/35 text-[11px] leading-relaxed">
+              Taşıma, bu gruptaki tüm personeli tek işlemde hedefe geçirir; kaynak grup boş kalır ve silinebilir.
+              {!builtin && onMerge ? " Birleştirme personelle birlikte nöbet sütunlarını da taşır ve bu grubu siler." : ""}
+            </p>
+          </div>
+        )}
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
         {!editing && hidden.length > 0 && onRestore && (
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
