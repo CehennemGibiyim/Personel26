@@ -1,5 +1,14 @@
 import { THEMES, normalizeCustomThemes, type Theme } from "@/lib/themes";
-import { parseStaffGroup, isCustomGroup, isBuiltinStaffGroup, BUILTIN_STAFF_GROUPS, cleanCustomLabel } from "@/lib/shared";
+import { parseStaffGroup, isCustomGroup, isBuiltinStaffGroup, BUILTIN_STAFF_GROUPS, cleanCustomLabel, staffGroupMeta } from "@/lib/shared";
+/** Kısa süreli geri alma kaydındaki nöbet sütunu (sütun silinince yeniden kurulabilsin diye). */
+export type DeletedDutyColumn = {
+  departmentId: string; periodYear: number; periodMonth: number; key: string;
+  service: string; shiftLabel: string; startTime: string; endTime: string; position: number;
+};
+/** Silinen özel grubun geri alma kaydı; pencere dolunca sunucu okurken ayıklar. */
+export type DeletedCustomGroup = {
+  group: string; label: string; deletedAt: string; columns: DeletedDutyColumn[];
+};
 export type AppSettings = {
   institution: string; shortName: string; email: string; phone: string; address: string; logo: string | null;
   theme: string; /** Açıkken tema, işletim sisteminin açık/koyu tercihini izler (yeni kurulumlarda varsayılan). */ themeAuto: boolean; /** Kullanıcının oluşturduğu temalar (en çok 10). */ customThemes: Theme[]; compact: boolean; reducedMotion: boolean; maskTc: boolean;
@@ -11,6 +20,8 @@ export type AppSettings = {
   staffGroupNames: Record<string, string>;
   /** Sekme çubuğundan gizlenen yerleşik gruplar (silmek yerine). Sağlık grubu gizlenemez. */
   hiddenStaffGroups: string[];
+  /** Silinen özel gruplar ve nöbet sütunları: kısa süre içinde "Geri al" ile döner. */
+  deletedCustomGroups: DeletedCustomGroup[];
 };
 export const DEFAULT_SETTINGS: AppSettings = {
   institution: "Personel26 Sağlık Kurumu", shortName: "Personel26", email: "", phone: "", address: "", logo: null,
@@ -20,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customGroups: [],
   staffGroupNames: {},
   hiddenStaffGroups: [],
+  deletedCustomGroups: [],
 };
 export function validateSettings(input: unknown): AppSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Geçersiz ayar verisi.");
@@ -51,6 +63,7 @@ export function validateSettings(input: unknown): AppSettings {
   result.customGroups = cleanCustomGroups(value.customGroups);
   result.staffGroupNames = cleanStaffGroupNames(value.staffGroupNames);
   result.hiddenStaffGroups = cleanHiddenStaffGroups(value.hiddenStaffGroups);
+  result.deletedCustomGroups = cleanDeletedCustomGroups(value.deletedCustomGroups);
   return result;
 }
 /** Geçersiz/yinelenen kayıtları ayıklar; en çok 50 özel grup. */
@@ -61,6 +74,45 @@ export function cleanCustomGroups(input: unknown): string[] {
     const g = parseStaffGroup(item);
     if (isCustomGroup(g) && !out.includes(g)) out.push(g);
     if (out.length >= 50) break;
+  }
+  return out;
+}
+/**
+ * Geri alma kayıtları: yalnız özel gruplar, geçerli tarih, en çok 10 kayıt ve
+ * kayıt başına 200 sütun. Bozuk alanlar sessizce atılır (ayar dosyası bozulmasın).
+ */
+export function cleanDeletedCustomGroups(input: unknown): DeletedCustomGroup[] {
+  if (!Array.isArray(input)) return [];
+  const out: DeletedCustomGroup[] = [];
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  for (const item of input) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const group = parseStaffGroup(row.group);
+    if (!isCustomGroup(group) || out.some(x => x.group === group)) continue;
+    const deletedAt = typeof row.deletedAt === "string" && Number.isFinite(Date.parse(row.deletedAt)) ? row.deletedAt : "";
+    if (!deletedAt) continue;
+    const columns: DeletedDutyColumn[] = [];
+    if (Array.isArray(row.columns)) {
+      for (const entry of row.columns) {
+        if (!entry || typeof entry !== "object") continue;
+        const col = entry as Record<string, unknown>;
+        const departmentId = typeof col.departmentId === "string" ? col.departmentId : "";
+        const key = text(col.key, 120);
+        const periodYear = Number(col.periodYear);
+        const periodMonth = Number(col.periodMonth);
+        if (!departmentId || !key || !Number.isInteger(periodYear) || !Number.isInteger(periodMonth) || periodMonth < 1 || periodMonth > 12) continue;
+        columns.push({
+          departmentId, periodYear, periodMonth, key,
+          service: text(col.service, 120), shiftLabel: text(col.shiftLabel, 120),
+          startTime: text(col.startTime, 8), endTime: text(col.endTime, 8),
+          position: Number.isInteger(Number(col.position)) ? Number(col.position) : 0,
+        });
+        if (columns.length >= 200) break;
+      }
+    }
+    out.push({ group, label: staffGroupMeta(group).label, deletedAt, columns });
+    if (out.length >= 10) break;
   }
   return out;
 }

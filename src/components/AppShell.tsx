@@ -105,6 +105,13 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   // Yerleşik grupların görünen adları ve sekmeden gizlenenler de ayarlarda saklanır.
   const [groupNames, setGroupNames] = useState<Record<string, string>>({});
   const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  // Silinen özel grup kısa süre "Geri al" bildirimiyle geri getirilebilir.
+  const [undoDelete, setUndoDelete] = useState<{ group: StaffGroup; label: string; columns: number } | null>(null);
+  useEffect(() => {
+    if (!undoDelete) return;
+    const timer = setTimeout(() => setUndoDelete(null), 20000);
+    return () => clearTimeout(timer);
+  }, [undoDelete]);
   // Sekme/pencere kapanırken kurulum klasörüne otomatik SQL yedeği istenir.
   // Sunucu 15 dakikada en fazla bir kapanış yedeği alır; hangi sayfa açık
   // olursa olsun çalışması için dinleyici burada tutulur.
@@ -320,7 +327,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     const builtin = isBuiltinStaffGroup(g);
     const message = builtin
       ? `"${staffGroupMeta(g).label}" grubu sekmelerden gizlensin mi?\n\nPersonel ve çizelgeler silinmez; grubu "+ Özel" panelinden geri açabilirsiniz.`
-      : `"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.`;
+      : `"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.\n\nYanlışsa silme sonrası 5 dakika içinde "Geri al" ile geri yükleyebilirsiniz.`;
     if (!window.confirm(message)) return;
     try {
       const res = await fetch("/api/custom-groups", {
@@ -331,8 +338,31 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       if (!res.ok) throw new Error(data.error || (builtin ? "Grup gizlenemedi." : "Grup silinemedi."));
       applyGroupState(data);
       if (activeGroup === g) setStaffGroup("SAGLIK");
+      if (!builtin) {
+        setUndoDelete({
+          group: g,
+          label: staffGroupMeta(g).label,
+          columns: Number(data.undo?.columns ?? 0),
+        });
+      }
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
+    }
+  }
+  /** Silinen özel grubu ve nöbet sütunlarını geri yükler (5 dakikalık pencere). */
+  async function restoreDeletedGroup(g: StaffGroup) {
+    setUndoDelete(null);
+    try {
+      const res = await fetch("/api/custom-groups", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore-deleted", from: g }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Grup geri alınamadı.");
+      applyGroupState(data);
+      setStaffGroup(g);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Grup geri alınamadı.");
     }
   }
   /**
@@ -685,6 +715,21 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
           onMerge={(from, to) => moveGroupPersonnel("merge", from, to)}
           onClose={() => setGroupModal(null)}
         />
+      )}
+
+      {undoDelete && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] w-[min(92vw,460px)] rounded-xl border border-white/15 bg-[#0f172a]/95 backdrop-blur shadow-2xl shadow-black/70 px-4 py-3 flex items-center gap-3" role="status" aria-live="polite">
+          <Trash2 className="w-4 h-4 text-rose-300 shrink-0" />
+          <span className="text-white/85 text-xs flex-1 leading-snug">
+            &quot;{undoDelete.label}&quot; grubu silindi{undoDelete.columns ? ` (${undoDelete.columns} nöbet sütunu)` : ""}.
+          </span>
+          <button
+            type="button"
+            onClick={() => restoreDeletedGroup(undoDelete.group)}
+            className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 text-xs font-bold transition cursor-pointer shrink-0"
+          >Geri al</button>
+          <button type="button" aria-label="Bildirimi kapat" onClick={() => setUndoDelete(null)} className="p-1 rounded text-white/40 hover:text-white transition cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
+        </div>
       )}
 
       {showDeptModal && (

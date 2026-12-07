@@ -14,8 +14,10 @@ import puppeteer from "puppeteer";
  *   4. Düzenleme panelindeki "Personeli taşı" tüm personeli hedef gruba geçirir;
  *      kaynak grup boş kalır ve artık silinebilir.
  *   5. Boşalan grup çöp kutusuyla silinir; silinen grup seçiliyse sekme geçerli
- *      bir gruba (Hemşire/Sağlık) döner.
- *   6. Personelsiz ikinci grup da aynı yoldan silinir ve sekme geri döner.
+ *      bir gruba (Hemşire/Sağlık) döner; "Geri al" bildirimi grubu ve sekmesini
+ *      geri getirir.
+ *   6. Personelsiz ikinci grup da aynı yoldan silinir, sekme geri döner ve
+ *      bildirim kapatıldığında grup geri gelmez (silmeyi geri almaz).
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik yalnızca HTTP kullanır.
  *
@@ -396,6 +398,28 @@ try {
   check("Silinen grup seçiliyken sekme geçerli gruba döndü", Boolean(active) && active.text.includes("Hemşire / Sağlık"), JSON.stringify(active));
   check("Geri dönüşte sağlık grubunda kalem var, çöp kutusu yok", (await actions()).edit === 1 && (await actions()).del === 0);
 
+  // ── 5b) Silme sonrası "Geri al" bildirimi grubu ve sekmesini geri getirir ──
+  await page.waitForFunction(
+    `[...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    { timeout: 8000 },
+  );
+  const undoText = await page.evaluate(() => [...document.querySelectorAll('[role="status"]')].map((bar) => bar.textContent).join(" | "));
+  check("Silme sonrası geri al bildirimi göründü", undoText.includes(RENAMED_LABEL) && undoText.includes("Geri al"), undoText);
+  const undoClicked = await page.evaluate(() => {
+    const bar = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent.includes("Geri al"));
+    const button = bar && [...bar.querySelectorAll("button")].find((node) => node.textContent.includes("Geri al"));
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Geri al düğmesine basıldı", undoClicked);
+  await waitTab(RENAMED_LABEL, true);
+  check("Geri alınan grup sekmesi yeniden seçildi", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL) && tab.selected));
+  check("Geri alınan grup sunucu listesine döndü", (await savedGroups()).includes(RENAMED));
+  check("Geri alma bildirimi kapandı", await page.evaluate(
+    `![...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+  ));
+
   // ── 6) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
   await clickInList("button", "Özel");
   await page.waitForSelector(INPUT);
@@ -411,6 +435,22 @@ try {
   check("İkinci grup silindi", !(await savedGroups()).includes(SPARE));
   const spareFallback = (await tabs()).find((tab) => tab.selected);
   check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
+  await page.waitForFunction(
+    `[...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    { timeout: 8000 },
+  );
+  const closeUndo = await page.evaluate(() => {
+    const bar = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent.includes("Geri al"));
+    const button = bar?.querySelector('button[aria-label="Bildirimi kapat"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Geri al bildirimi kapatılabildi", closeUndo);
+  check("Kapatınca bildirim kalktı", await page.evaluate(
+    `![...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+  ));
+  check("Kapatılan bildirim grubu geri getirmedi", !(await savedGroups()).includes(SPARE));
 
   // ── 7) Yerleşik grup: ad değiştirme, gizleme ve geri açma ──
   const BUILTIN_RENAMED = `TEST TEKNİSYEN ${stamp}`;

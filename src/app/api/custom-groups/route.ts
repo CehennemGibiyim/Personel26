@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { appSettings, dutyColumns, personnel } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSettings, logActivity, requireSameOrigin } from "@/lib/server/settings";
-import { cleanCustomGroups, cleanHiddenStaffGroups, cleanStaffGroupNames, DEFAULT_SETTINGS, type AppSettings } from "@/lib/settings";
+import { cleanCustomGroups, cleanDeletedCustomGroups, cleanHiddenStaffGroups, cleanStaffGroupNames, DEFAULT_SETTINGS, type AppSettings, type DeletedCustomGroup } from "@/lib/settings";
 import {
   BUILTIN_STAFF_GROUPS, STAFF_GROUP_META, cleanCustomLabel, isBuiltinStaffGroup,
   isCustomGroup, makeCustomGroup, parseStaffGroup, staffGroupMeta,
@@ -16,6 +16,18 @@ async function saveSettingsFields(patch: Partial<AppSettings>) {
   await db.insert(appSettings).values({ id: "global", data, updatedAt: new Date() })
     .onConflictDoUpdate({ target: appSettings.id, set: { data, updatedAt: new Date() } });
   return data;
+}
+
+/** Silinen özel grubun geri alınabildiği süre (5 dakika). */
+const UNDO_WINDOW_MS = 5 * 60 * 1000;
+
+/** Geçerlilik süresi dolmamış geri alma kayıtları. */
+function activeDeleted(settings: AppSettings): DeletedCustomGroup[] {
+  const now = Date.now();
+  return cleanDeletedCustomGroups(settings.deletedCustomGroups).filter(row => {
+    const age = now - Date.parse(row.deletedAt);
+    return age >= 0 && age <= UNDO_WINDOW_MS;
+  });
 }
 
 /** Arayüzün tek istekte eşitlemesi için grupların tam durumu. */
@@ -61,17 +73,49 @@ export async function PUT(request: Request) {
  * - transfer: grubun tüm personelini hedef gruba taşır; iki tanım da kalır.
  * - merge: personeli ve nöbet sütunlarını hedefe taşır, kaynak özel grubu siler.
  *   Taşıma ve birleştirme tek transaction'da yapılır; yarım kalmış taşıma olmaz.
+ * - restore-deleted: silinen özel grubu nöbet sütunlarıyla geri getirir (5 dakika).
  */
 export async function PATCH(request: Request) {
   try {
     requireSameOrigin(request);
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     const action = body?.action;
-    if (!body || !["rename", "delete", "hide", "show", "transfer", "merge"].includes(String(action))) {
+    if (!body || !["rename", "delete", "hide", "show", "transfer", "merge", "restore-deleted"].includes(String(action))) {
       return Response.json({ error: "Geçersiz grup işlemi." }, { status: 400 });
     }
     const settings = await getSettings();
     const groups = cleanCustomGroups(settings.customGroups ?? []);
+
+    // Silmeyi geri al: grup ve nöbet sütunları kayıttan yeniden kurulur.
+    if (action === "restore-deleted") {
+      const archive = cleanDeletedCustomGroups(settings.deletedCustomGroups);
+      const rawRestore = body.from ?? body.group;
+      const target = parseStaffGroup(typeof rawRestore === "string" ? rawRestore : "");
+      const entry = archive.find(row => row.group === target);
+      if (!entry) {
+        return Response.json({ error: "Geri alınacak grup bulunamadı; kayıt zaten geri alınmış olabilir." }, { status: 404 });
+      }
+      if (!activeDeleted(settings).some(row => row.group === target)) {
+        return Response.json({ error: "Geri alma süresi doldu; grup silinmiş sayılır." }, { status: 410 });
+      }
+      const nextGroups = groups.includes(entry.group) ? groups : [...groups, entry.group];
+      const nextSettings: AppSettings = {
+        ...DEFAULT_SETTINGS, ...settings,
+        customGroups: nextGroups,
+        deletedCustomGroups: archive.filter(row => row.group !== entry.group),
+      };
+      await db.transaction(async tx => {
+        if (entry.columns.length) {
+          // Aynı sütun arada yeniden eklenmiş olabilir; çakışanlar korunur.
+          await tx.insert(dutyColumns).values(entry.columns.map(col => ({ ...col, staffGroup: entry.group }))).onConflictDoNothing();
+        }
+        await tx.insert(appSettings).values({ id: "global", data: nextSettings, updatedAt: new Date() })
+          .onConflictDoUpdate({ target: appSettings.id, set: { data: nextSettings, updatedAt: new Date() } });
+      });
+      await logActivity("STAFF_GROUP", `"${entry.label}" özel grubu geri alındı (${entry.columns.length} nöbet sütunu geri yüklendi).`);
+      return Response.json({ ...groupState(nextSettings), restored: true, restoredColumns: entry.columns.length });
+    }
+
     const rawFrom = body.from ?? body.group;
     const fromCode = typeof rawFrom === "string" ? rawFrom : "";
     const builtin = isBuiltinStaffGroup(fromCode) ? fromCode : "";
@@ -198,7 +242,7 @@ export async function PATCH(request: Request) {
     // Grup ayarlarda olmayabilir: personelde veya nöbet sütunlarında geçiyorsa
     // (eski yedek, içe aktarma) arayüzde görünür ve düzenlenebilir olmalıdır.
     const assigned = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.staffGroup, from));
-    const columns = await db.select({ id: dutyColumns.id }).from(dutyColumns).where(eq(dutyColumns.staffGroup, from));
+    const columns = await db.select().from(dutyColumns).where(eq(dutyColumns.staffGroup, from));
     const listed = groups.includes(from);
     if (!listed && !assigned.length && !columns.length) {
       return Response.json({ error: "Özel grup bulunamadı." }, { status: 404 });
@@ -210,10 +254,34 @@ export async function PATCH(request: Request) {
         return Response.json({ error: `"${label}" grubunda ${assigned.length} personel var. Önce personeli başka bir gruba taşıyın.` }, { status: 409 });
       }
       const next = groups.filter(g => g !== from);
-      await db.delete(dutyColumns).where(eq(dutyColumns.staffGroup, from));
-      const saved = await saveSettingsFields({ customGroups: next });
-      await logActivity("STAFF_GROUP", `"${label}" özel nöbet grubu silindi.`);
-      return Response.json(groupState(saved));
+      const deletedAt = new Date().toISOString();
+      // Grup ve sütunlar önce kayda alınır; "Geri al" bu kayıttan yeniden kurar.
+      const snapshot: DeletedCustomGroup = {
+        group: from, label, deletedAt,
+        columns: columns.map(col => ({
+          departmentId: col.departmentId, periodYear: col.periodYear, periodMonth: col.periodMonth,
+          key: col.key, service: col.service, shiftLabel: col.shiftLabel,
+          startTime: col.startTime, endTime: col.endTime, position: col.position,
+        })),
+      };
+      const nextSettings: AppSettings = {
+        ...DEFAULT_SETTINGS, ...settings,
+        customGroups: next,
+        deletedCustomGroups: [snapshot, ...activeDeleted(settings).filter(row => row.group !== from)].slice(0, 10),
+      };
+      await db.transaction(async tx => {
+        await tx.delete(dutyColumns).where(eq(dutyColumns.staffGroup, from));
+        await tx.insert(appSettings).values({ id: "global", data: nextSettings, updatedAt: new Date() })
+          .onConflictDoUpdate({ target: appSettings.id, set: { data: nextSettings, updatedAt: new Date() } });
+      });
+      await logActivity("STAFF_GROUP", `"${label}" özel nöbet grubu silindi; ${UNDO_WINDOW_MS / 60000} dakika içinde geri alınabilir.`);
+      return Response.json({
+        ...groupState(nextSettings),
+        undo: {
+          group: from, label, columns: columns.length,
+          expiresAt: new Date(Date.parse(deletedAt) + UNDO_WINDOW_MS).toISOString(),
+        },
+      });
     }
 
     if (action === "show") {

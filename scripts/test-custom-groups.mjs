@@ -15,8 +15,9 @@ import { Client } from "pg";
  *   5. Birleştirme personeli ve nöbet sütunlarını taşımalı, kaynak grubu
  *      silmeli, çizelge kayıtlarının sütun bağını korumalı.
  *   6. Personelli grup silinememeli (409) ve hiçbir kayıt değişmemeli.
- *   7. Personelsiz grup, nöbet sütunlarıyla birlikte silinmeli; diğer gruplar
- *      etkilenmemeli.
+ *   7. Personelsiz grup, nöbet sütunlarıyla birlikte silinmeli; silme "Geri al"
+ *      kaydı bırakmalı, geri alma grubu ve sütunu aynı bilgilerle döndürmeli,
+ *      ikinci geri alma 404, süresi dolmuş kayıt 410 dönmeli.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır. Test kendi verisini oluşturup
  * sonunda temizler; mevcut gruplara ve personele dokunmaz.
@@ -81,6 +82,8 @@ const columnsIn = async (group) =>
   (await db.query("SELECT key FROM duty_columns WHERE staff_group = $1 ORDER BY key", [group])).rows.map((row) => row.key);
 const savedGroups = async () =>
   (await db.query("SELECT data->'customGroups' AS groups FROM app_settings WHERE id = 'global'")).rows[0]?.groups ?? [];
+const savedDeleted = async () =>
+  (await db.query("SELECT data->'deletedCustomGroups' AS rows FROM app_settings WHERE id = 'global'")).rows[0]?.rows ?? [];
 
 const createdPersonIds = [];
 let departmentId = null;
@@ -201,12 +204,37 @@ try {
   check("Reddedilen silme sütunları korudu", (await columnsIn(RENAMED)).length === 2);
   check("Reddedilen silme grubu listede bıraktı", (await savedGroups()).includes(RENAMED));
 
-  // ── 6) Personelsiz grup sütunlarıyla silinir ──
+  // ── 6) Personelsiz grup sütunlarıyla silinir, kısa süre "Geri al" ile döner ──
   const deleted = await groupAction({ action: "delete", from: SPARE });
   check("Personelsiz grup silme 200", deleted.status === 200, JSON.stringify(deleted.data));
   check("Grup listeden çıktı", !(await savedGroups()).includes(SPARE));
   check("Silinen grubun sütunları temizlendi", (await columnsIn(SPARE)).length === 0);
   check("Diğer grubun sütunları korundu", (await columnsIn(RENAMED)).length === 2);
+  check("Silme yanıtı geri alma bilgisi verdi", deleted.data?.undo?.group === SPARE && deleted.data?.undo?.columns === 1, JSON.stringify(deleted.data?.undo));
+  check("Geri alma süresi gelecekte", Date.parse(deleted.data?.undo?.expiresAt ?? "") > Date.now(), deleted.data?.undo?.expiresAt);
+  check("Silinen grup geri alma kaydına girdi", (await savedDeleted()).some((row) => row.group === SPARE));
+
+  const undone = await groupAction({ action: "restore-deleted", from: SPARE });
+  check("Geri alma 200 döndü", undone.status === 200, JSON.stringify(undone.data));
+  check("Grup listeye döndü", (await savedGroups()).includes(SPARE));
+  const restoredColumn = (await db.query(
+    "SELECT service, shift_label, position FROM duty_columns WHERE staff_group = $1",
+    [SPARE],
+  )).rows[0];
+  check("Nöbet sütunu aynı bilgilerle geri yüklendi", Boolean(restoredColumn)
+    && restoredColumn.service === "Silinecek" && restoredColumn.shift_label === "08:00–16:00" && restoredColumn.position === 2,
+    JSON.stringify(restoredColumn));
+  check("Geri alma kaydı temizlendi", !(await savedDeleted()).some((row) => row.group === SPARE));
+  check("İkinci geri alma 404", (await groupAction({ action: "restore-deleted", from: SPARE })).status === 404);
+
+  const deletedAgain = await groupAction({ action: "delete", from: SPARE });
+  check("Grup yeniden silinebildi", deletedAgain.status === 200 && !(await savedGroups()).includes(SPARE));
+  check("Yeniden silmede sütunlar temizlendi", (await columnsIn(SPARE)).length === 0);
+  // Süresi dolmuş kayıt geri alınamaz: kaydın tarihini geçmişe çekip dener.
+  await db.query("UPDATE app_settings SET data = jsonb_set(data, '{deletedCustomGroups,0,deletedAt}', '\"2000-01-01T00:00:00.000Z\"') WHERE id = 'global'");
+  const expired = await groupAction({ action: "restore-deleted", from: SPARE });
+  check("Süresi dolan geri alma 410 döndü", expired.status === 410, JSON.stringify(expired.data));
+  check("Süresi dolan grup listede kalmadı", !(await savedGroups()).includes(SPARE));
 
   // ── 7) Ayarlarda olmayan (personelde/sütunda geçen) gruplar ──
   const orphanPerson = await request("/api/personnel", {
@@ -238,7 +266,8 @@ try {
     "SELECT description FROM activity_logs WHERE action = 'STAFF_GROUP' AND description LIKE $1 ORDER BY id",
     [`%${stamp}%`],
   )).rows;
-  check("İşlem günlüğüne yedi kayıt yazıldı", logs.length === 7, logs.map((row) => row.description).join(" | "));
+  check("İşlem günlüğüne dokuz kayıt yazıldı", logs.length === 9, logs.map((row) => row.description).join(" | "));
+  check("Geri alma günlüğe yazıldı", logs.some((row) => row.description.includes("geri alındı")), logs.map((row) => row.description).join(" | "));
   check("Toplu taşıma günlüğe yazıldı", logs.some((row) => row.description.includes("toplu taşındı")), logs.map((row) => row.description).join(" | "));
   check("Birleştirme günlüğe yazıldı", logs.some((row) => row.description.includes("birleştirildi")), logs.map((row) => row.description).join(" | "));
   check("Olmayan grup 404", (await groupAction({ action: "delete", from: "OZEL:OLMAYAN" })).status === 404);
