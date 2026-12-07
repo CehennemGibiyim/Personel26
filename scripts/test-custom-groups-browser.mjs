@@ -462,6 +462,33 @@ try {
   ));
   check("Kapatılan bildirim grubu geri getirmedi", !(await savedGroups()).includes(SPARE));
 
+  // ── 6b) Sayfa yenilendikten sonra "+ Özel" paneli silinen grubu 5 dakika listeler ──
+  await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
+  await openPuantaj();
+  await clickInList("button", "Özel");
+  await page.waitForSelector(INPUT);
+  await page.waitForFunction(
+    () => [...document.querySelectorAll(".fixed button")].some((b) => b.textContent.includes("geri yükle")),
+    { timeout: 8000 },
+  );
+  const deletedRowText = await page.evaluate(() => [...document.querySelectorAll(".fixed button")]
+    .map((b) => b.textContent.trim()).filter((t) => t.includes("geri yükle")).join(" | "));
+  check("Sayfa yenilendikten sonra silinen grup panelde listelendi", deletedRowText.includes(SPARE_LABEL), deletedRowText);
+  check("Panel geri yükleme süresini ve sütunu gösteriyor", deletedRowText.includes("dk") && deletedRowText.includes("sütun"), deletedRowText);
+  const restoredFromPanel = await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".fixed button")].find((b) => b.textContent.includes("geri yükle"));
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Paneldeki geri yükle düğmesine basıldı", restoredFromPanel);
+  await waitModalClosed();
+  await waitTab(SPARE_LABEL, true);
+  check("Panelden geri yüklenen grup sekmesi seçildi", (await tabs()).some((tab) => tab.text.includes(SPARE_LABEL) && tab.selected));
+  check("Panelden geri yüklenen grup sunucu listesine döndü", (await waitSavedGroup(SPARE, true)).includes(SPARE));
+  check("Geri yüklenen grup panel listesinden kalktı", !((await request("/api/custom-groups")).data?.deleted ?? [])
+    .some((row) => row.group === SPARE));
+
   // ── 7) Yerleşik grup: ad değiştirme, gizleme ve geri açma ──
   const BUILTIN_RENAMED = `TEST TEKNİSYEN ${stamp}`;
   if (!(await tabs()).some((tab) => tab.text.includes("Teknisyen"))) {

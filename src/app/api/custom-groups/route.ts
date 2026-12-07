@@ -30,6 +30,19 @@ function activeDeleted(settings: AppSettings): DeletedCustomGroup[] {
   });
 }
 
+/** Silinmiş ama geri alınabilir gruplar: "+ Özel" panelinde 5 dakika listelenir. */
+function deletedState(settings: AppSettings) {
+  const now = Date.now();
+  return activeDeleted(settings).map(row => ({
+    group: row.group,
+    label: row.label,
+    columns: row.columns.length,
+    deletedAt: row.deletedAt,
+    expiresAt: new Date(Date.parse(row.deletedAt) + UNDO_WINDOW_MS).toISOString(),
+    remainingMs: Math.max(0, Date.parse(row.deletedAt) + UNDO_WINDOW_MS - now),
+  }));
+}
+
 /** Arayüzün tek istekte eşitlemesi için grupların tam durumu. */
 function groupState(settings: AppSettings) {
   const groups = cleanCustomGroups(settings.customGroups);
@@ -37,6 +50,8 @@ function groupState(settings: AppSettings) {
     groups,
     names: cleanStaffGroupNames(settings.staffGroupNames),
     hidden: cleanHiddenStaffGroups(settings.hiddenStaffGroups),
+    // Sayfa yenilense de silinen gruplar kaybolmaz: panel bu listeden geri yükler.
+    deleted: deletedState(settings),
   };
 }
 

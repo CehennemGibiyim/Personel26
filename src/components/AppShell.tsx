@@ -8,7 +8,7 @@ import {
 import type { Department, Personnel, Holiday, ShiftTemplate, StaffGroup } from "@/lib/shared";
 import { staffGroupMeta, staffGroupOf, personnelInDepartment, listStaffGroups, setExtraGroups, makeCustomGroup, isCustomGroup, isBuiltinStaffGroup, parseStaffGroup, setStaffGroupNames, setHiddenStaffGroups, hiddenBuiltinGroups } from "@/lib/shared";
 import { MonthNav, Btn, Modal, Field, TextInput, cx } from "@/components/ui-kit";
-import { CustomGroupModal } from "@/components/modals";
+import { CustomGroupModal, type DeletedGroupRow } from "@/components/modals";
 import { downloadPanelPreview } from "@/lib/download-preview";
 import PuantajPage from "@/components/PuantajPage";
 import MaasBordroPage from "@/components/MaasBordroPage";
@@ -112,6 +112,20 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     const timer = setTimeout(() => setUndoDelete(null), 20000);
     return () => clearTimeout(timer);
   }, [undoDelete]);
+  // Silinen gruplar sunucuda 5 dakika durur; "+ Özel" paneli bu listeden geri yükler.
+  // Bildirim kapansa ya da sayfa yenilense de liste kaybolmaz.
+  const [deletedGroups, setDeletedGroups] = useState<DeletedGroupRow[]>([]);
+  useEffect(() => {
+    if (!deletedGroups.length) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setDeletedGroups(prev => {
+        const next = prev.filter(row => Date.parse(row.expiresAt) > now);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [deletedGroups]);
   // Sekme/pencere kapanırken kurulum klasörüne otomatik SQL yedeği istenir.
   // Sunucu 15 dakikada en fazla bir kapanış yedeği alır; hangi sayfa açık
   // olursa olsun çalışması için dinleyici burada tutulur.
@@ -144,6 +158,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         let list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : [];
         if (data.names && typeof data.names === "object") setGroupNames(data.names as Record<string, string>);
         if (Array.isArray(data.hidden)) setHiddenGroups(data.hidden as StaffGroup[]);
+        if (Array.isArray(data.deleted)) setDeletedGroups(data.deleted as DeletedGroupRow[]);
         // Eski sürümde yalnız tarayıcıda tutulan gruplar varsa veritabanına taşı.
         let legacy: StaffGroup[] = [];
         try {
@@ -170,10 +185,11 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   /** Sunucunun döndürdüğü grup durumunu (liste + adlar + gizliler) uygular. */
   function applyGroupState(data: unknown) {
     if (!data || typeof data !== "object") return;
-    const payload = data as { groups?: unknown; names?: unknown; hidden?: unknown };
+    const payload = data as { groups?: unknown; names?: unknown; hidden?: unknown; deleted?: unknown };
     if (Array.isArray(payload.groups)) setCustomGroups(payload.groups as StaffGroup[]);
     if (payload.names && typeof payload.names === "object") setGroupNames(payload.names as Record<string, string>);
     if (Array.isArray(payload.hidden)) setHiddenGroups(payload.hidden as string[]);
+    if (Array.isArray(payload.deleted)) setDeletedGroups(payload.deleted as DeletedGroupRow[]);
   }
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -360,6 +376,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Grup geri alınamadı.");
       applyGroupState(data);
+      setDeletedGroups(prev => prev.filter(row => row.group !== g));
       setStaffGroup(g);
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Grup geri alınamadı.");
@@ -708,9 +725,11 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
           existing={allGroups}
           editing={groupModal.mode === "edit" ? groupModal.group : null}
           hidden={hiddenBuiltinGroups()}
+          deleted={deletedGroups}
           onAdd={addCustomGroup}
           onRename={renameCustomGroup}
           onRestore={restoreStaffGroup}
+          onRestoreDeleted={restoreDeletedGroup}
           onTransfer={(from, to) => moveGroupPersonnel("transfer", from, to)}
           onMerge={(from, to) => moveGroupPersonnel("merge", from, to)}
           onClose={() => setGroupModal(null)}

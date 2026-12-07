@@ -280,18 +280,26 @@ export function SignatureModal({ department, onSaved, onClose }: {
 
 const GROUP_SUGGESTIONS = ["Anestezi Teknikerleri", "Laboratuvar", "Güvenlik", "Radyoloji", "Hasta Karşılama", "Sekreter"];
 
+/** Silinmiş ama geri alınabilir grup: "+ Özel" panelinde 5 dakika boyunca listelenir. */
+export type DeletedGroupRow = {
+  group: StaffGroup; label: string; columns: number; deletedAt: string; expiresAt: string; remainingMs: number;
+};
+
 /**
  * "+ Özel" düğmesiyle yeni nöbet grubu ekler; kalem düğmesiyle açıldığında
  * seçili grubun adını düzenler. Özel grupta personel ve nöbet sütunları yeni
  * ada taşınır; yerleşik grupta yalnız görünen ad değişir.
  */
-export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd, onRename, onRestore, onTransfer, onMerge, onClose }: {
+export function CustomGroupModal({ existing, editing = null, hidden = [], deleted = [], onAdd, onRename, onRestore, onRestoreDeleted, onTransfer, onMerge, onClose }: {
   existing: StaffGroup[];
   editing?: StaffGroup | null;
   hidden?: StaffGroup[];
+  /** Son 5 dakikada silinen gruplar (sayfa yenilense de sunucudan gelir). */
+  deleted?: DeletedGroupRow[];
   onAdd: (id: StaffGroup) => void;
   onRename: (from: StaffGroup, to: StaffGroup) => void;
   onRestore?: (id: StaffGroup) => void;
+  onRestoreDeleted?: (id: StaffGroup) => void;
   onTransfer?: (from: StaffGroup, to: StaffGroup) => Promise<void>;
   onMerge?: (from: StaffGroup, to: StaffGroup) => Promise<void>;
   onClose: () => void;
@@ -404,6 +412,31 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd,
           </div>
         )}
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
+        {!editing && deleted.length > 0 && (
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
+            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-2">Son silinen gruplar</div>
+            <div className="flex flex-wrap gap-1.5">
+              {deleted.map(row => {
+                const minutes = Math.max(1, Math.ceil(row.remainingMs / 60000));
+                return (
+                  <button
+                    key={row.group}
+                    type="button"
+                    disabled={!onRestoreDeleted}
+                    onClick={() => { onRestoreDeleted?.(row.group); onClose(); }}
+                    title={`${minutes} dakika içinde geri yüklenebilir${row.columns ? `; ${row.columns} nöbet sütunu geri gelir` : ""}`}
+                    className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/[.05] text-white/70 hover:text-white hover:border-white/30 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                  >
+                    {row.label} — geri yükle ({minutes} dk{row.columns ? `, ${row.columns} sütun` : ""})
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-white/35 text-[10px] mt-2 leading-relaxed">
+              Silinen gruplar ve nöbet sütunları 5 dakika boyunca burada durur; süre dolunca listeden kendiliğinden kalkar.
+            </p>
+          </div>
+        )}
         {!editing && hidden.length > 0 && onRestore && (
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
             <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-2">Gizlenen gruplar</div>

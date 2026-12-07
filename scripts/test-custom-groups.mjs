@@ -213,6 +213,13 @@ try {
   check("Silme yanıtı geri alma bilgisi verdi", deleted.data?.undo?.group === SPARE && deleted.data?.undo?.columns === 1, JSON.stringify(deleted.data?.undo));
   check("Geri alma süresi gelecekte", Date.parse(deleted.data?.undo?.expiresAt ?? "") > Date.now(), deleted.data?.undo?.expiresAt);
   check("Silinen grup geri alma kaydına girdi", (await savedDeleted()).some((row) => row.group === SPARE));
+  // Sayfa yenilense de bildirim kaybolmasın diye liste GET yanıtında gelir.
+  const listedDeleted = (await request("/api/custom-groups")).data?.deleted ?? [];
+  const listedSpare = listedDeleted.find((row) => row.group === SPARE);
+  check("GET silinen grubu geri yüklenebilir listeliyor", Boolean(listedSpare)
+    && listedSpare.label === deleted.data?.undo?.label && listedSpare.columns === 1, JSON.stringify(listedDeleted));
+  check("Liste kaydı kalan süreyi bildiriyor", listedSpare?.remainingMs > 0
+    && Date.parse(listedSpare.expiresAt ?? "") > Date.now(), JSON.stringify(listedSpare));
 
   const undone = await groupAction({ action: "restore-deleted", from: SPARE });
   check("Geri alma 200 döndü", undone.status === 200, JSON.stringify(undone.data));
@@ -225,6 +232,8 @@ try {
     && restoredColumn.service === "Silinecek" && restoredColumn.shift_label === "08:00–16:00" && restoredColumn.position === 2,
     JSON.stringify(restoredColumn));
   check("Geri alma kaydı temizlendi", !(await savedDeleted()).some((row) => row.group === SPARE));
+  check("Geri alınan grup liste kaldırıldı", !((await request("/api/custom-groups")).data?.deleted ?? [])
+    .some((row) => row.group === SPARE));
   check("İkinci geri alma 404", (await groupAction({ action: "restore-deleted", from: SPARE })).status === 404);
 
   const deletedAgain = await groupAction({ action: "delete", from: SPARE });
@@ -235,6 +244,8 @@ try {
   const expired = await groupAction({ action: "restore-deleted", from: SPARE });
   check("Süresi dolan geri alma 410 döndü", expired.status === 410, JSON.stringify(expired.data));
   check("Süresi dolan grup listede kalmadı", !(await savedGroups()).includes(SPARE));
+  check("Süresi dolan kayıt geri yüklenebilir listede yok", !((await request("/api/custom-groups")).data?.deleted ?? [])
+    .some((row) => row.group === SPARE));
 
   // ── 7) Ayarlarda olmayan (personelde/sütunda geçen) gruplar ──
   const orphanPerson = await request("/api/personnel", {
