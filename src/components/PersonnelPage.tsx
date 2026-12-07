@@ -569,7 +569,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
                 key={g} type="button" onClick={() => { setGroup(g); setGroupTouched(true); }}
                 className={cx(
                   "py-2.5 rounded-xl border text-xs font-medium transition",
-                  group === g ? staffGroupMeta(g).tab : "bg-white/5 border-white/15 text-white/50 hover:border-white/30"
+                  group === g ? staffGroupMeta(g).tab : "bg-white/5 border-white/15 sg-tab-off hover:border-white/30"
                 )}
               >
                 <div className="text-xs font-bold mb-0.5">{staffGroupMeta(g).short}</div>

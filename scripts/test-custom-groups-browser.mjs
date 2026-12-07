@@ -53,6 +53,8 @@ const personnelIn = async (group) =>
 
 const DEPARTMENT_NAME = `TEST KALEM SERVİSİ ${stamp}`;
 const originalGroups = [];
+let originalNames = {};
+let originalHidden = [];
 const createdPersonIds = [];
 let departmentId = null;
 let browser = null;
@@ -62,8 +64,13 @@ try {
   const health = await request("/api/health");
   check("Sunucu ve veritabanı hazır", health.data?.ok === true);
 
-  originalGroups.push(...(await savedGroups()));
+  const initialState = (await request("/api/custom-groups")).data ?? {};
+  originalGroups.push(...(initialState.groups ?? []));
+  originalNames = initialState.names ?? {};
+  originalHidden = initialState.hidden ?? [];
   check("Test grubu başlangıçta listede yok", !originalGroups.includes(GROUP) && !originalGroups.includes(SPARE));
+  // Yerleşik grubun varsayılan adı; önceki bir koşuldan kalan ad varsa o kullanılır.
+  const BUILTIN_DEFAULT = originalNames.TEKNISYEN ?? "Teknisyen Personeli";
 
   browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
   const page = await browser.newPage();
@@ -196,7 +203,7 @@ try {
   // ── 1) "+ Özel" ile grup ekleme ve ad doğrulaması ──
   await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
   await openPuantaj();
-  check("Grup sekmeleri görünüyor", (await tabs()).length >= 3 && (await actions()).edit === 0);
+  check("Grup sekmeleri görünüyor", (await tabs()).length >= 3 && (await actions()).edit === 1 && (await actions()).del === 0);
   check("Sekme çubuğunda ekleme düğmesi var", await page.evaluate(`(() => { const list = ${visibleList()}; return [...(list?.querySelectorAll('button') ?? [])].some((b) => b.textContent.includes("Özel")); })()`));
   await clickInList("button", "Özel");
   await page.waitForSelector(INPUT);
@@ -280,7 +287,7 @@ try {
   const fallback = await tabs();
   const active = fallback.find((tab) => tab.selected);
   check("Silinen grup seçiliyken sekme geçerli gruba döndü", Boolean(active) && active.text.includes("Hemşire / Sağlık"), JSON.stringify(active));
-  check("Geri dönüşte kalem/çöp kutusu yalnızca özel grupta görünür", (await actions()).edit === 0 && (await actions()).del === 0);
+  check("Geri dönüşte sağlık grubunda kalem var, çöp kutusu yok", (await actions()).edit === 1 && (await actions()).del === 0);
 
   // ── 5) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
   await clickInList("button", "Özel");
@@ -298,6 +305,50 @@ try {
   const spareFallback = (await tabs()).find((tab) => tab.selected);
   check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
 
+  // ── 6) Yerleşik grup: ad değiştirme, gizleme ve geri açma ──
+  const BUILTIN_RENAMED = `TEST TEKNİSYEN ${stamp}`;
+  if (!(await tabs()).some((tab) => tab.text.includes("Teknisyen"))) {
+    await request("/api/custom-groups", { method: "PATCH", body: JSON.stringify({ action: "show", group: "TEKNISYEN" }) });
+    await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
+    await openPuantaj();
+  }
+  await clickTab("Teknisyen");
+  check("Yerleşik grupta kalem görünüyor", (await actions()).edit === 1);
+  await clickInList('button[aria-label="Grubu düzenle"]');
+  await page.waitForSelector(INPUT);
+  check("Yerleşik grup düzenleme paneli açıldı", (await modalTitle()).includes("Nöbet Grubunu Düzenle"), await modalTitle());
+  check("Panel grup adıyla dolu açıldı", (await page.$eval(INPUT, (el) => el.value)) === BUILTIN_DEFAULT);
+  await fillModal(BUILTIN_RENAMED);
+  await submitModal("Kaydet");
+  await waitModalClosed();
+  await waitTab(BUILTIN_RENAMED, true);
+  check("Yerleşik grubun adı değişti", (await tabs()).some((tab) => tab.text.includes(BUILTIN_RENAMED) && tab.selected));
+  check("Yeni ad sunucuda saklandı", ((await request("/api/custom-groups")).data?.names ?? {}).TEKNISYEN === BUILTIN_RENAMED);
+
+  dialogCount = dialogs.length;
+  await clickInList('button[aria-label="Grubu sil"]');
+  const hideDialogs = await waitForDialogs(dialogCount, 1);
+  check("Gizleme onayı grup adıyla soruldu", hideDialogs[0].type === "confirm" && hideDialogs[0].message.includes(BUILTIN_RENAMED), hideDialogs[0].message);
+  await waitTab(BUILTIN_RENAMED, false);
+  check("Gizlenen grubun sekmesi kalktı", !(await tabs()).some((tab) => tab.text.includes(BUILTIN_RENAMED)));
+  check("Gizleme sunucuda saklandı", ((await request("/api/custom-groups")).data?.hidden ?? []).includes("TEKNISYEN"));
+  check("Gizlenen grubun ardından sağlık grubu seçildi", Boolean((await tabs()).find((tab) => tab.selected)?.text.includes("Hemşire / Sağlık")));
+
+  await clickInList("button", "Özel");
+  await page.waitForSelector(INPUT);
+  await page.waitForFunction(() => [...document.querySelectorAll(".fixed button")].some((b) => b.textContent.includes("geri aç")), { timeout: 8000 });
+  const restored = await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".fixed button")].find((b) => b.textContent.includes("geri aç"));
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Gizlenen grup ekleme panelinde listelendi", restored);
+  await waitModalClosed();
+  await waitTab(BUILTIN_RENAMED, true);
+  check("Geri açılan grup sekmesi seçildi", (await tabs()).some((tab) => tab.text.includes(BUILTIN_RENAMED) && tab.selected));
+  check("Geri açılınca gizli listesi boşaldı", !((await request("/api/custom-groups")).data?.hidden ?? []).includes("TEKNISYEN"));
+
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
 } finally {
   // ── Temizlik: personel, servis ve grup listesi eski hâline döner ──
@@ -308,6 +359,14 @@ try {
     await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
   }
   await request("/api/custom-groups", { method: "PUT", body: JSON.stringify({ groups: originalGroups }) }).catch(() => {});
+  // Yerleşik grup adı ve görünürlüğü de başlangıç hâline döner.
+  await request("/api/custom-groups", {
+    method: "PATCH",
+    body: JSON.stringify({ action: "rename", from: "TEKNISYEN", to: originalNames.TEKNISYEN ?? "Teknisyen Personeli" }),
+  }).catch(() => {});
+  if (!originalHidden.includes("TEKNISYEN")) {
+    await request("/api/custom-groups", { method: "PATCH", body: JSON.stringify({ action: "show", group: "TEKNISYEN" }) }).catch(() => {});
+  }
   await browser?.close().catch(() => {});
 }
 

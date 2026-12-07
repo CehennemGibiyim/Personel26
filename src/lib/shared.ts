@@ -20,26 +20,56 @@ export const CUSTOM_GROUP_PREFIX = 'OZEL:';
 export interface StaffGroupMeta {
   label: string; short: string; print: string; file: string; desc: string; badge: string; tab: string;
 }
+// Grup rozetleri/sekemeleri tema duyarlı CSS sınıflarıyla çizilir (sg-chip).
+// Sabit pastel renkler açık temada okunaksız kalıyordu; renk tonu yalnız --sg-hue ile verilir.
 export const STAFF_GROUP_META: Record<string, StaffGroupMeta> = {
   SAGLIK: {
     label: 'Hemşire / Sağlık Personeli', short: 'Hemşire / Sağlık', print: 'HEMŞİRE / SAĞLIK PERSONELİ',
     file: 'hemsire', desc: 'Hemşire, ebe, ATT, sekreter…',
-    badge: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
-    tab: 'bg-sky-500/25 text-sky-100 border-sky-400/60',
+    badge: 'sg-chip sg-sky',
+    tab: 'sg-chip sg-sky is-on',
   },
   DESTEK: {
     label: 'Temizlik / Destek Personeli', short: 'Temizlik / Destek', print: 'TEMİZLİK / DESTEK PERSONELİ',
     file: 'temizlik', desc: 'Temizlik, hasta bakım, güvenlik, mutfak…',
-    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-    tab: 'bg-amber-500/25 text-amber-100 border-amber-400/60',
+    badge: 'sg-chip sg-amber',
+    tab: 'sg-chip sg-amber is-on',
   },
   TEKNISYEN: {
     label: 'Teknisyen Personeli', short: 'Teknisyen', print: 'TEKNİSYEN PERSONELİ',
     file: 'teknisyen', desc: 'Teknisyen, teknikerler, bakım-onarım…',
-    badge: 'bg-violet-500/15 text-violet-300 border-violet-500/35',
-    tab: 'bg-violet-500/25 text-violet-100 border-violet-400/60',
+    badge: 'sg-chip sg-violet',
+    tab: 'sg-chip sg-violet is-on',
   },
 };
+
+export function isBuiltinStaffGroup(g: string | null | undefined): boolean {
+  return typeof g === 'string' && (BUILTIN_STAFF_GROUPS as readonly string[]).includes(g);
+}
+
+// Yerleşik grupların görünen adları ve sekmeden gizlenenleri ayarlardan gelir.
+// Sunucu tarafında getSettings(), istemcide AppShell bu listeyi yükler.
+let staffGroupNames: Record<string, string> = {};
+let hiddenStaffGroups: string[] = [];
+/** Yerleşik grup adlarını ("SAGLIK" → "Hemşire") uygular; geçersiz kayıtlar yok sayılır. */
+export function setStaffGroupNames(map: Record<string, string> | null | undefined) {
+  staffGroupNames = {};
+  if (!map || typeof map !== 'object') return;
+  for (const group of BUILTIN_STAFF_GROUPS) {
+    const label = cleanCustomLabel(map[group]);
+    if (label) staffGroupNames[group] = label;
+  }
+}
+/** Sekme çubuğundan gizlenen yerleşik gruplar; sağlık grubu her zaman görünür kalır. */
+export function setHiddenStaffGroups(list: string[] | null | undefined) {
+  hiddenStaffGroups = Array.isArray(list)
+    ? list.filter(g => isBuiltinStaffGroup(g) && g !== 'SAGLIK')
+    : [];
+}
+export function hiddenBuiltinGroups(): string[] { return [...hiddenStaffGroups]; }
+export function isHiddenStaffGroup(g: string | null | undefined): boolean {
+  return typeof g === 'string' && hiddenStaffGroups.includes(g);
+}
 
 export function isCustomGroup(g: string | null | undefined): boolean {
   return typeof g === 'string' && g.startsWith(CUSTOM_GROUP_PREFIX) && g.length > CUSTOM_GROUP_PREFIX.length;
@@ -59,14 +89,26 @@ function asciiSlug(t: string): string {
 }
 /** Yerleşik veya elle eklenmiş grubun görünüm bilgileri (hiçbir zaman undefined dönmez). */
 export function staffGroupMeta(g: string | null | undefined): StaffGroupMeta {
-  if (g && STAFF_GROUP_META[g]) return STAFF_GROUP_META[g];
+  if (g && STAFF_GROUP_META[g]) {
+    const base = STAFF_GROUP_META[g];
+    // Yerleşik grubun kimliği (SAGLIK vb.) değişmez; yalnız görünen adı değişir.
+    const name = cleanCustomLabel(staffGroupNames[g]);
+    if (!name || name === base.label) return base;
+    return {
+      ...base,
+      label: name,
+      short: name,
+      print: name.toLocaleUpperCase('tr'),
+      file: asciiSlug(name),
+    };
+  }
   if (isCustomGroup(g)) {
     const label = cleanCustomLabel((g as string).slice(CUSTOM_GROUP_PREFIX.length)) || 'Özel Nöbet';
     return {
       label, short: label, print: label.toLocaleUpperCase('tr'), file: asciiSlug(label),
       desc: 'Elle tanımlanan nöbet grubu',
-      badge: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
-      tab: 'bg-rose-500/25 text-rose-100 border-rose-400/60',
+      badge: 'sg-chip sg-rose',
+      tab: 'sg-chip sg-rose is-on',
     };
   }
   return STAFF_GROUP_META.SAGLIK;
@@ -98,7 +140,7 @@ export function setExtraGroups(list: StaffGroup[]) { extraGroups = list.map(pars
 export function listStaffGroups(people: { staffGroup?: string | null }[] = []): StaffGroup[] {
   const custom = new Set<StaffGroup>(extraGroups);
   for (const p of people) { const g = parseStaffGroup(p.staffGroup); if (isCustomGroup(g)) custom.add(g); }
-  return [...BUILTIN_STAFF_GROUPS, ...[...custom].sort((a, b) => a.localeCompare(b, 'tr'))];
+  return [...BUILTIN_STAFF_GROUPS.filter(g => !hiddenStaffGroups.includes(g)), ...[...custom].sort((a, b) => a.localeCompare(b, 'tr'))];
 }
 
 /** Personel sınıfı kartları: İşçi / Memur / Hemşire. */

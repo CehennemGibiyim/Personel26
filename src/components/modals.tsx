@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { UserPlus, Check, Users, Pencil, Power, FileSignature, Plus } from "lucide-react";
 import { Modal, Btn, Field, TextInput, cx } from "@/components/ui-kit";
 import type { Department, Personnel, PersonnelType, StaffGroup } from "@/lib/shared";
-import { staffGroupMeta, listStaffGroups, suggestedGroupForTitle, makeCustomGroup, cleanCustomLabel } from "@/lib/shared";
+import { staffGroupMeta, listStaffGroups, suggestedGroupForTitle, makeCustomGroup, cleanCustomLabel, isBuiltinStaffGroup } from "@/lib/shared";
 import { personnelInDepartment, PERSONNEL_TYPE_META, PERSONNEL_TYPE_ORDER, TITLE_SUGGESTIONS, cyclePersonnelType } from "@/lib/shared";
 
 async function api(path: string, method: string, body: unknown) {
@@ -94,7 +94,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
                 key={g} type="button" onClick={() => { setGroup(g); setGroupTouched(true); }}
                 className={cx(
                   "py-2.5 rounded-xl border text-xs font-medium transition",
-                  group === g ? staffGroupMeta(g).tab : "bg-white/5 border-white/15 text-white/50 hover:border-white/30"
+                  group === g ? staffGroupMeta(g).tab : "bg-white/5 border-white/15 sg-tab-off hover:border-white/30"
                 )}
               >
                 <div className="text-xs font-bold mb-0.5">{staffGroupMeta(g).short}</div>
@@ -282,35 +282,47 @@ const GROUP_SUGGESTIONS = ["Anestezi Teknikerleri", "Laboratuvar", "Güvenlik", 
 
 /**
  * "+ Özel" düğmesiyle yeni nöbet grubu ekler; kalem düğmesiyle açıldığında
- * var olan özel grubun adını düzenler (personel ve nöbet sütunları yeni ada taşınır).
+ * seçili grubun adını düzenler. Özel grupta personel ve nöbet sütunları yeni
+ * ada taşınır; yerleşik grupta yalnız görünen ad değişir.
  */
-export function CustomGroupModal({ existing, editing = null, onAdd, onRename, onClose }: {
+export function CustomGroupModal({ existing, editing = null, hidden = [], onAdd, onRename, onRestore, onClose }: {
   existing: StaffGroup[];
   editing?: StaffGroup | null;
+  hidden?: StaffGroup[];
   onAdd: (id: StaffGroup) => void;
   onRename: (from: StaffGroup, to: StaffGroup) => void;
+  onRestore?: (id: StaffGroup) => void;
   onClose: () => void;
 }) {
+  const builtin = Boolean(editing && isBuiltinStaffGroup(editing));
   const [name, setName] = useState(() => (editing ? staffGroupMeta(editing).label : ""));
   const [err, setErr] = useState("");
   function submit() {
-    const id = makeCustomGroup(name);
-    if (!id) { setErr("Grup adı en az 2 karakter olmalıdır."); return; }
+    const preview = cleanCustomLabel(name);
+    if (!preview) { setErr("Grup adı en az 2 karakter olmalıdır."); return; }
+    // Aynı adla başka grup varsa (büyük/küçük harf ve Türkçe duyarsız) reddedilir.
+    const lower = preview.toLocaleLowerCase("tr");
+    if (existing.some(g => g !== editing && staffGroupMeta(g).label.toLocaleLowerCase("tr") === lower)) {
+      setErr("Bu adla başka bir nöbet grubu var. Farklı bir ad seçin.");
+      return;
+    }
     if (editing) {
-      if (id === editing) { onClose(); return; }
-      if (existing.some(g => g !== editing && g === id)) { setErr("Bu adla başka bir özel grup var. Farklı bir ad seçin."); return; }
-      onRename(editing, id);
+      const target = builtin ? preview : makeCustomGroup(preview);
+      if (target === editing || (builtin && preview === staffGroupMeta(editing).label)) { onClose(); return; }
+      onRename(editing, target);
     } else {
+      const id = makeCustomGroup(preview);
+      if (!id) { setErr("Grup adı en az 2 karakter olmalıdır."); return; }
       onAdd(id);
     }
     onClose();
   }
   const preview = cleanCustomLabel(name);
-  const dup = existing.some(g => g !== editing && staffGroupMeta(g).label.toLocaleLowerCase("tr") === preview.toLocaleLowerCase("tr"));
+  const dup = !editing && existing.some(g => staffGroupMeta(g).label.toLocaleLowerCase("tr") === preview.toLocaleLowerCase("tr"));
   return (
     <Modal title={editing
-      ? <><Pencil className="w-4 h-4 text-sky-400" /> Özel Nöbet Grubunu Düzenle</>
-      : <><Plus className="w-4 h-4 text-rose-400" /> Özel Nöbet Grubu Ekle</>} onClose={onClose}>
+      ? <><Pencil className="w-4 h-4 text-sky-300" /> {builtin ? "Nöbet Grubunu Düzenle" : "Özel Nöbet Grubunu Düzenle"}</>
+      : <><Plus className="w-4 h-4 text-rose-300" /> Özel Nöbet Grubu Ekle</>} onClose={onClose}>
       <div className="space-y-4">
         <Field label="Grup adı">
           <TextInput
@@ -333,11 +345,26 @@ export function CustomGroupModal({ existing, editing = null, onAdd, onRename, on
             ))}
           </div>
         </div>
-        {dup && !editing && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
+        {dup && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
+        {!editing && hidden.length > 0 && onRestore && (
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
+            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-2">Gizlenen gruplar</div>
+            <div className="flex flex-wrap gap-1.5">
+              {hidden.map(g => (
+                <button key={g} type="button" onClick={() => { onRestore(g); onClose(); }}
+                  className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/[.05] text-white/70 hover:text-white hover:border-white/30 text-[11px] font-semibold transition cursor-pointer">
+                  {staffGroupMeta(g).label} — geri aç
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="text-white/35 text-[11px] leading-relaxed">
           {editing
-            ? "Ad değişince personel, nöbet sütunları ve puantaj aynı grubu izlemeye devam eder; yeni ad her yerde görünür."
+            ? builtin
+              ? "Yerleşik grubun görünen adı değişir; personel, nöbet sütunları ve puantaj aynı grupta kalır."
+              : "Ad değişince personel, nöbet sütunları ve puantaj aynı grubu izlemeye devam eder; yeni ad her yerde görünür."
             : "Grup, sekmelerin yanında kendi nöbet çizelgesi ve puantajıyla açılır. Personeli Personel Yönetimi'nden bu gruba atarsınız."}
         </p>
         <div className="flex justify-end gap-2">

@@ -1,5 +1,5 @@
 import { THEMES, normalizeCustomThemes, type Theme } from "@/lib/themes";
-import { parseStaffGroup, isCustomGroup } from "@/lib/shared";
+import { parseStaffGroup, isCustomGroup, isBuiltinStaffGroup, BUILTIN_STAFF_GROUPS, cleanCustomLabel } from "@/lib/shared";
 export type AppSettings = {
   institution: string; shortName: string; email: string; phone: string; address: string; logo: string | null;
   theme: string; /** Açıkken tema, işletim sisteminin açık/koyu tercihini izler (yeni kurulumlarda varsayılan). */ themeAuto: boolean; /** Kullanıcının oluşturduğu temalar (en çok 10). */ customThemes: Theme[]; compact: boolean; reducedMotion: boolean; maskTc: boolean;
@@ -7,6 +7,10 @@ export type AppSettings = {
   notifyImports: boolean; notifySystem: boolean; notifyBackups: boolean;
   /** Elle eklenen nöbet grupları ("OZEL:<ad>"); personeli olmayanlar da yedeğe girsin diye veritabanında saklanır. */
   customGroups: string[];
+  /** Yerleşik grupların görünen adları ("SAGLIK" → "Hemşire"); kimlikleri değişmez. */
+  staffGroupNames: Record<string, string>;
+  /** Sekme çubuğundan gizlenen yerleşik gruplar (silmek yerine). Sağlık grubu gizlenemez. */
+  hiddenStaffGroups: string[];
 };
 export const DEFAULT_SETTINGS: AppSettings = {
   institution: "Personel26 Sağlık Kurumu", shortName: "Personel26", email: "", phone: "", address: "", logo: null,
@@ -14,6 +18,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoBackup: true, backupRetention: 30,
   notifyImports: true, notifySystem: true, notifyBackups: true,
   customGroups: [],
+  staffGroupNames: {},
+  hiddenStaffGroups: [],
 };
 export function validateSettings(input: unknown): AppSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Geçersiz ayar verisi.");
@@ -43,6 +49,8 @@ export function validateSettings(input: unknown): AppSettings {
   if (!Number.isInteger(retention) || retention < 5 || retention > 365) throw new Error("Yedek saklama adedi 5–365 arasında olmalıdır.");
   result.backupRetention = retention;
   result.customGroups = cleanCustomGroups(value.customGroups);
+  result.staffGroupNames = cleanStaffGroupNames(value.staffGroupNames);
+  result.hiddenStaffGroups = cleanHiddenStaffGroups(value.hiddenStaffGroups);
   return result;
 }
 /** Geçersiz/yinelenen kayıtları ayıklar; en çok 50 özel grup. */
@@ -53,6 +61,26 @@ export function cleanCustomGroups(input: unknown): string[] {
     const g = parseStaffGroup(item);
     if (isCustomGroup(g) && !out.includes(g)) out.push(g);
     if (out.length >= 50) break;
+  }
+  return out;
+}
+/** Yerleşik grup adları: yalnız bilinen gruplar, 2–30 karakter, tekrar yok. */
+export function cleanStaffGroupNames(input: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) return out;
+  for (const group of BUILTIN_STAFF_GROUPS) {
+    const label = cleanCustomLabel((input as Record<string, unknown>)[group]);
+    if (label) out[group] = label;
+  }
+  return out;
+}
+/** Gizlenen yerleşik gruplar: sağlık grubu (varsayılan) asla gizlenmez. */
+export function cleanHiddenStaffGroups(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const item of input) {
+    if (!isBuiltinStaffGroup(item) || item === "SAGLIK" || out.includes(item)) continue;
+    out.push(item);
   }
   return out;
 }

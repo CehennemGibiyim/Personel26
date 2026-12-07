@@ -6,7 +6,7 @@ import {
   ChevronDown, ClipboardList, CalendarClock, LayoutTemplate, CalendarDays, Repeat, Users, Scale, ShieldAlert, Megaphone, DatabaseBackup, Menu, X, Building2, Plus, Fingerprint, HeartPulse, MonitorDown, Stethoscope, SprayCan, Wrench, Pencil, Trash2, Check, Settings2, Ellipsis, Database, LockKeyhole, Banknote, CircleHelp, Maximize2, Minimize2,
 } from "lucide-react";
 import type { Department, Personnel, Holiday, ShiftTemplate, StaffGroup } from "@/lib/shared";
-import { staffGroupMeta, staffGroupOf, personnelInDepartment, listStaffGroups, setExtraGroups, makeCustomGroup, isCustomGroup, parseStaffGroup } from "@/lib/shared";
+import { staffGroupMeta, staffGroupOf, personnelInDepartment, listStaffGroups, setExtraGroups, makeCustomGroup, isCustomGroup, isBuiltinStaffGroup, parseStaffGroup, setStaffGroupNames, setHiddenStaffGroups, hiddenBuiltinGroups } from "@/lib/shared";
 import { MonthNav, Btn, Modal, Field, TextInput, cx } from "@/components/ui-kit";
 import { CustomGroupModal } from "@/components/modals";
 import { downloadPanelPreview } from "@/lib/download-preview";
@@ -102,6 +102,9 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   });
   // Elle eklenen nöbet grupları veritabanında (ayarlar tablosu) saklanır; böylece yedeğe girer.
   const [customGroups, setCustomGroups] = useState<StaffGroup[]>([]);
+  // Yerleşik grupların görünen adları ve sekmeden gizlenenler de ayarlarda saklanır.
+  const [groupNames, setGroupNames] = useState<Record<string, string>>({});
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
   // Sekme/pencere kapanırken kurulum klasörüne otomatik SQL yedeği istenir.
   // Sunucu 15 dakikada en fazla bir kapanış yedeği alır; hangi sayfa açık
   // olursa olsun çalışması için dinleyici burada tutulur.
@@ -132,6 +135,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         const res = await fetch("/api/custom-groups", { cache: "no-store" });
         const data = await res.json();
         let list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : [];
+        if (data.names && typeof data.names === "object") setGroupNames(data.names as Record<string, string>);
+        if (Array.isArray(data.hidden)) setHiddenGroups(data.hidden as StaffGroup[]);
         // Eski sürümde yalnız tarayıcıda tutulan gruplar varsa veritabanına taşı.
         let legacy: StaffGroup[] = [];
         try {
@@ -154,6 +159,14 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     try {
       await fetch("/api/custom-groups", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups: list }) });
     } catch {}
+  }
+  /** Sunucunun döndürdüğü grup durumunu (liste + adlar + gizliler) uygular. */
+  function applyGroupState(data: unknown) {
+    if (!data || typeof data !== "object") return;
+    const payload = data as { groups?: unknown; names?: unknown; hidden?: unknown };
+    if (Array.isArray(payload.groups)) setCustomGroups(payload.groups as StaffGroup[]);
+    if (payload.names && typeof payload.names === "object") setGroupNames(payload.names as Record<string, string>);
+    if (Array.isArray(payload.hidden)) setHiddenGroups(payload.hidden as string[]);
   }
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -254,6 +267,10 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   }, [deptOpen]);
 
   const deptName = departments.find(d => d.id === selectedDept)?.name ?? "";
+  // Ayarlardaki adlar/gizliler listeye girmeden önce uygulanır (liste ve
+  // meta bilgileri aynı render'da tutarlı olsun).
+  setStaffGroupNames(groupNames);
+  setHiddenStaffGroups(hiddenGroups);
   setExtraGroups(customGroups);
   const allGroups = listStaffGroups(personnel);
   setExtraGroups(allGroups);
@@ -270,16 +287,23 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     if (!allGroups.includes(id)) saveCustomGroups([...customGroups, id]);
     setStaffGroup(id);
   }
-  /** Özel grubu yeniden adlandırır; personel ve nöbet sütunları yeni ada taşınır. */
+  /**
+   * Grubu yeniden adlandırır. Özel grupta personel ve nöbet sütunları yeni ada
+   * taşınır; yerleşik grupta yalnız görünen ad değişir (kimlik aynı kalır).
+   */
   async function renameCustomGroup(from: StaffGroup, to: StaffGroup) {
+    const builtin = isBuiltinStaffGroup(from);
     try {
       const res = await fetch("/api/custom-groups", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        // Sunucu yeni adı "OZEL:" önekiyle kendisi kurar; buraya yalnızca görünen ad gider.
-        body: JSON.stringify({ action: "rename", from, to: staffGroupMeta(to).label }),
+        // Sunucu özel grupta "OZEL:" önekini kendisi kurar; yerleşik grupta
+        // yalnızca görünen ad gider.
+        body: JSON.stringify({ action: "rename", from, to: builtin ? to : staffGroupMeta(to).label }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Grup güncellenemedi.");
+      applyGroupState(data);
+      if (builtin) return;
       const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.map(x => (x === from ? to : x));
       setCustomGroups(list);
       setPersonnel(prev => prev.map(p => (staffGroupOf(p) === from ? { ...p, staffGroup: to } : p)));
@@ -288,21 +312,42 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       window.alert(e instanceof Error ? e.message : "Grup güncellenemedi.");
     }
   }
-  /** Özel grubu ve nöbet sütunlarını siler; personeli olan grubu sunucu silmez. */
+  /**
+   * Özel grubu ve nöbet sütunlarını siler; personeli olan grubu sunucu silmez.
+   * Yerleşik grupta silme yerine gizleme yapılır; veri korunur.
+   */
   async function removeCustomGroup(g: StaffGroup) {
-    if (!window.confirm(`"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.`)) return;
+    const builtin = isBuiltinStaffGroup(g);
+    const message = builtin
+      ? `"${staffGroupMeta(g).label}" grubu sekmelerden gizlensin mi?\n\nPersonel ve çizelgeler silinmez; grubu "+ Özel" panelinden geri açabilirsiniz.`
+      : `"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.`;
+    if (!window.confirm(message)) return;
     try {
       const res = await fetch("/api/custom-groups", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete", group: g }),
+        body: JSON.stringify({ action: builtin ? "hide" : "delete", group: g }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Grup silinemedi.");
-      const list: StaffGroup[] = Array.isArray(data.groups) ? data.groups : customGroups.filter(x => x !== g);
-      setCustomGroups(list);
+      if (!res.ok) throw new Error(data.error || (builtin ? "Grup gizlenemedi." : "Grup silinemedi."));
+      applyGroupState(data);
       if (activeGroup === g) setStaffGroup("SAGLIK");
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
+    }
+  }
+  /** Gizlenen yerleşik grubu sekmelere geri getirir. */
+  async function restoreStaffGroup(g: StaffGroup) {
+    try {
+      const res = await fetch("/api/custom-groups", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "show", group: g }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Grup geri açılamadı.");
+      applyGroupState(data);
+      setStaffGroup(g);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Grup geri açılamadı.");
     }
   }
   const groupIcon = (g: StaffGroup) => g === "SAGLIK" ? Stethoscope : g === "DESTEK" ? SprayCan : g === "TEKNISYEN" ? Wrench : ClipboardList;
@@ -321,16 +366,19 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               title={`${meta.label} — ${meta.desc}`}
               className={cx(
                 "px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer whitespace-nowrap",
-                activeGroup === g ? meta.tab : "border-transparent text-white/45 hover:text-white"
+                activeGroup === g ? meta.tab : "border-transparent sg-tab-off"
               )}
             >
               <Icon className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />{compact ? meta.short.split(" ")[0] : meta.short}
-              <span className="ml-1 opacity-60">({groupCount(g)})</span>
+              <span className="ml-1 opacity-75">({groupCount(g)})</span>
             </button>
-            {isCustomGroup(g) && activeGroup === g && (
+            {/* Yerleşik gruplar da düzenlenebilir; sağlık grubu varsayılan olduğu için gizlenemez. */}
+            {activeGroup === g && (
               <span className="inline-flex items-center ml-0.5 shrink-0">
-                <button type="button" aria-label="Grubu düzenle" title="Grubu düzenle (adını değiştir)" onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/40 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
-                <button type="button" aria-label="Grubu sil" title="Grubu sil (personeli yoksa)" onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                <button type="button" aria-label="Grubu düzenle" title={isBuiltinStaffGroup(g) ? "Grubun görünen adını değiştir" : "Grubu düzenle (adını değiştir)"} onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/40 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
+                {g !== "SAGLIK" && (
+                  <button type="button" aria-label="Grubu sil" title={isBuiltinStaffGroup(g) ? "Grubu sekmelerden gizle (veri silinmez)" : "Grubu sil (personeli yoksa)"} onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                )}
               </span>
             )}
           </span>
@@ -613,8 +661,10 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         <CustomGroupModal
           existing={allGroups}
           editing={groupModal.mode === "edit" ? groupModal.group : null}
+          hidden={hiddenBuiltinGroups()}
           onAdd={addCustomGroup}
           onRename={renameCustomGroup}
+          onRestore={restoreStaffGroup}
           onClose={() => setGroupModal(null)}
         />
       )}

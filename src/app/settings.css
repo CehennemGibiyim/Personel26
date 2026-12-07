@@ -654,3 +654,123 @@ html[data-p26-theme]:not([data-p26-theme="original"]) .settings-toggle-row p { c
 .theme-card { cursor:pointer; text-align:left; }
 .theme-card:focus-visible { outline:2px solid var(--theme-accent,#4aa8f5); outline-offset:3px; }
 .theme-card-main { display:block; width:100%; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Nöbet grubu rozetleri ve sekmeleri — tema duyarlı (sg-chip)
+   Sabit pastel renkler açık temada okunaksız kalıyordu; renk yalnızca
+   --sg-hue ile verilir, açıklık/kontrast temaya göre hesaplanır.
+   ═══════════════════════════════════════════════════════════════════════ */
+.sg-chip {
+  --sg-hue: 200;
+  --sg-fg: hsl(var(--sg-hue) 90% 82%);
+  --sg-bg: hsl(var(--sg-hue) 78% 55% / .18);
+  --sg-line: hsl(var(--sg-hue) 70% 62% / .42);
+  color: var(--sg-fg);
+  background-color: var(--sg-bg);
+  border-color: var(--sg-line);
+}
+.sg-sky { --sg-hue: 199; }
+.sg-amber { --sg-hue: 38; }
+.sg-violet { --sg-hue: 262; }
+.sg-rose { --sg-hue: 345; }
+
+html[data-p26-light="true"] .sg-chip {
+  --sg-fg: hsl(var(--sg-hue) 68% 30%);
+  --sg-bg: hsl(var(--sg-hue) 70% 50% / .15);
+  --sg-line: hsl(var(--sg-hue) 55% 45% / .34);
+}
+html[data-p26-light="true"] .sg-chip.is-on {
+  --sg-fg: hsl(var(--sg-hue) 75% 22%);
+  --sg-bg: hsl(var(--sg-hue) 72% 50% / .24);
+  --sg-line: hsl(var(--sg-hue) 60% 45% / .52);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Açık temada soluk kalan renkli yazılar
+   Tailwind'in sabit 100/200/300 tonları beyaz zeminde okunmuyordu;
+   aynı aile içinde koyu tonlara indirilir. Koyu temalar etkilenmez.
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-p26-light="true"] :is([class^="text-sky-1"],[class*=" text-sky-1"],[class^="text-sky-2"],[class*=" text-sky-2"],[class^="text-sky-3"],[class*=" text-sky-3"]) { color: #0369a1; }
+html[data-p26-light="true"] :is([class^="text-blue-1"],[class*=" text-blue-1"],[class^="text-blue-2"],[class*=" text-blue-2"],[class^="text-blue-3"],[class*=" text-blue-3"]) { color: #1d4ed8; }
+html[data-p26-light="true"] :is([class^="text-cyan-1"],[class*=" text-cyan-1"],[class^="text-cyan-2"],[class*=" text-cyan-2"],[class^="text-cyan-3"],[class*=" text-cyan-3"]) { color: #0e7490; }
+html[data-p26-light="true"] :is([class^="text-indigo-1"],[class*=" text-indigo-1"],[class^="text-indigo-2"],[class*=" text-indigo-2"],[class^="text-indigo-3"],[class*=" text-indigo-3"]) { color: #4338ca; }
+html[data-p26-light="true"] :is([class^="text-violet-1"],[class*=" text-violet-1"],[class^="text-violet-2"],[class*=" text-violet-2"],[class^="text-violet-3"],[class*=" text-violet-3"]) { color: #6d28d9; }
+html[data-p26-light="true"] :is([class^="text-purple-1"],[class*=" text-purple-1"],[class^="text-purple-2"],[class*=" text-purple-2"],[class^="text-purple-3"],[class*=" text-purple-3"]) { color: #7e22ce; }
+html[data-p26-light="true"] :is([class^="text-fuchsia-1"],[class*=" text-fuchsia-1"],[class^="text-fuchsia-2"],[class*=" text-fuchsia-2"],[class^="text-fuchsia-3"],[class*=" text-fuchsia-3"]) { color: #a21caf; }
+html[data-p26-light="true"] :is([class^="text-pink-1"],[class*=" text-pink-1"],[class^="text-pink-2"],[class*=" text-pink-2"],[class^="text-pink-3"],[class*=" text-pink-3"]) { color: #be185d; }
+html[data-p26-light="true"] :is([class^="text-rose-1"],[class*=" text-rose-1"],[class^="text-rose-2"],[class*=" text-rose-2"],[class^="text-rose-3"],[class*=" text-rose-3"]) { color: #be123c; }
+html[data-p26-light="true"] :is([class^="text-red-1"],[class*=" text-red-1"],[class^="text-red-2"],[class*=" text-red-2"],[class^="text-red-3"],[class*=" text-red-3"]) { color: #b91c1c; }
+html[data-p26-light="true"] :is([class^="text-orange-1"],[class*=" text-orange-1"],[class^="text-orange-2"],[class*=" text-orange-2"],[class^="text-orange-3"],[class*=" text-orange-3"]) { color: #c2410c; }
+html[data-p26-light="true"] :is([class^="text-amber-1"],[class*=" text-amber-1"],[class^="text-amber-2"],[class*=" text-amber-2"],[class^="text-amber-3"],[class*=" text-amber-3"]) { color: #92400e; }
+html[data-p26-light="true"] :is([class^="text-yellow-1"],[class*=" text-yellow-1"],[class^="text-yellow-2"],[class*=" text-yellow-2"],[class^="text-yellow-3"],[class*=" text-yellow-3"]) { color: #854d0e; }
+html[data-p26-light="true"] :is([class^="text-lime-1"],[class*=" text-lime-1"],[class^="text-lime-2"],[class*=" text-lime-2"],[class^="text-lime-3"],[class*=" text-lime-3"]) { color: #4d7c0f; }
+html[data-p26-light="true"] :is([class^="text-emerald-1"],[class*=" text-emerald-1"],[class^="text-emerald-2"],[class*=" text-emerald-2"],[class^="text-emerald-3"],[class*=" text-emerald-3"]) { color: #047857; }
+html[data-p26-light="true"] :is([class^="text-teal-1"],[class*=" text-teal-1"],[class^="text-teal-2"],[class*=" text-teal-2"],[class^="text-teal-3"],[class*=" text-teal-3"]) { color: #0f766e; }
+html[data-p26-light="true"] :is([class^="text-green-1"],[class*=" text-green-1"],[class^="text-green-2"],[class*=" text-green-2"],[class^="text-green-3"],[class*=" text-green-3"]) { color: #15803d; }
+html[data-p26-light="true"] ::placeholder { color: color-mix(in srgb, var(--theme-text, #1e293b) 45%, transparent); }
+
+/* Açık tema: nöbet ızgarasındaki seçim kutuları (metin sabit beyazdı) */
+html[data-p26-light="true"] .roster-select {
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-text) 7%, transparent);
+  border-color: color-mix(in srgb, var(--theme-text) 22%, transparent);
+}
+html[data-p26-light="true"] .roster-select:hover { border-color: color-mix(in srgb, var(--theme-accent) 55%, transparent); }
+html[data-p26-light="true"] .roster-select option { background: var(--theme-panel); color: var(--theme-text); }
+html[data-p26-light="true"] .roster-select option:disabled { color: var(--theme-muted); }
+html[data-p26-light="true"] .roster-select.is-filled {
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--theme-accent) 48%, transparent);
+}
+html[data-p26-light="true"] .roster-row.is-saturday .roster-select {
+  background: color-mix(in srgb, #1e81a6 14%, transparent);
+  border-color: color-mix(in srgb, #1e81a6 42%, transparent);
+}
+html[data-p26-light="true"] .roster-row.is-sunday .roster-select {
+  background: color-mix(in srgb, #b45309 14%, transparent);
+  border-color: color-mix(in srgb, #b45309 42%, transparent);
+}
+html[data-p26-light="true"] .roster-row.is-holiday .roster-select {
+  background: color-mix(in srgb, #b91c1c 12%, transparent);
+  border-color: color-mix(in srgb, #b91c1c 42%, transparent);
+}
+html[data-p26-light="true"] .roster-select.has-warning {
+  color: #7c2d12;
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(180, 83, 9, 0.75) !important;
+}
+
+/* Açık tema: puantaj tablosu ve hafta sekmeleri */
+html[data-p26-light="true"] .pui .p-head { color: var(--theme-muted); }
+html[data-p26-light="true"] .pui .p-name { color: var(--theme-text); background: var(--theme-panel); }
+html[data-p26-light="true"] .pui .day-inp {
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--theme-text) 18%, transparent);
+}
+html[data-p26-light="true"] .pui .day-inp.holiday { background: rgba(244, 63, 94, 0.12); border-color: rgba(190, 18, 60, 0.35); color: #9f1239; }
+html[data-p26-light="true"] .pui .day-inp.weekend { background: rgba(245, 158, 11, 0.14); border-color: rgba(180, 83, 9, 0.3); color: #92400e; }
+html[data-p26-light="true"] .pui .day-inp.leave { background: rgba(16, 185, 129, 0.16); border-color: rgba(4, 120, 87, 0.35); color: #047857; }
+html[data-p26-light="true"] .pui .c-req { color: #0369a1; }
+html[data-p26-light="true"] .pui .c-wrk, html[data-p26-light="true"] .pui .c-diff-pos { color: #047857; }
+html[data-p26-light="true"] .pui .c-diff-neg { color: #be123c; }
+html[data-p26-light="true"] .pui .c-extra { color: #be185d; }
+html[data-p26-light="true"] .pui .c-night { color: #6d28d9; }
+html[data-p26-light="true"] .pui .c-hol { color: #92400e; }
+html[data-p26-light="true"] .week-tab {
+  color: var(--theme-muted);
+  border-color: var(--s-line);
+  background: color-mix(in srgb, var(--theme-text) 5%, transparent);
+}
+html[data-p26-light="true"] .week-tab:hover { color: var(--theme-text); }
+html[data-p26-light="true"] .week-tab.is-active {
+  color: color-mix(in srgb, var(--theme-accent) 80%, #000);
+  border-color: color-mix(in srgb, var(--theme-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--theme-accent) 12%, transparent);
+  box-shadow: none;
+}
+
+/* Seçili olmayan grup sekmeleri: tema metnine bağlı, okunaklı bir ton */
+.sg-tab-off { color: color-mix(in srgb, var(--theme-text, #e2e8f0) 72%, transparent); }
+.sg-tab-off:hover { color: var(--theme-text, #ffffff); }
