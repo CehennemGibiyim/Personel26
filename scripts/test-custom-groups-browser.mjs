@@ -159,6 +159,16 @@ try {
   });
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Grup listesi arayüzde değişirken sunucuya PUT isteği asenkron gider;
+  // kayıt/görünürlük kontrolü bu yüzden kısa süre beklenerek doğrulanır.
+  async function waitSavedGroup(group, present, timeout = 8000) {
+    const started = Date.now();
+    for (;;) {
+      const list = await savedGroups();
+      if (list.includes(group) === present || Date.now() - started > timeout) return list;
+      await sleep(150);
+    }
+  }
   async function waitForDialogs(previousCount, expected, timeout = 15000) {
     const start = Date.now();
     while (dialogs.length < previousCount + expected) {
@@ -294,7 +304,7 @@ try {
   await waitTab(GROUP_LABEL, true);
   check("Yeni grup sekmesi seçili açıldı", (await tabs()).some((tab) => tab.text.includes(GROUP_LABEL) && tab.selected));
   check("Seçili özel grupta kalem ve çöp kutusu var", (await actions()).edit === 1 && (await actions()).del === 1);
-  check("Yeni grup sunucuya kaydedildi", (await savedGroups()).includes(GROUP));
+  check("Yeni grup sunucuya kaydedildi", (await waitSavedGroup(GROUP, true)).includes(GROUP));
 
   // ── 2) Kalem düğmesi: yeniden adlandırma ──
   const createdDepartment = await request("/api/departments", {
@@ -427,12 +437,12 @@ try {
   await submitModal("Ekle");
   await waitModalClosed();
   await waitTab(SPARE_LABEL, true);
-  check("İkinci özel grup eklendi", (await savedGroups()).includes(SPARE) && (await actions()).del === 1);
+  check("İkinci özel grup eklendi", (await waitSavedGroup(SPARE, true)).includes(SPARE) && (await actions()).del === 1);
   dialogCount = dialogs.length;
   await clickInList('button[aria-label="Grubu sil"]');
   await waitForDialogs(dialogCount, 1);
   await waitTab(SPARE_LABEL, false);
-  check("İkinci grup silindi", !(await savedGroups()).includes(SPARE));
+  check("İkinci grup silindi", !(await waitSavedGroup(SPARE, false)).includes(SPARE));
   const spareFallback = (await tabs()).find((tab) => tab.selected);
   check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
   await page.waitForFunction(
