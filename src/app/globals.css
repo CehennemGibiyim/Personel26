@@ -28,6 +28,15 @@ body {
 
 ::selection { background: rgba(56, 189, 248, 0.35); }
 
+/* Form alanlarında klavye odağı: yalnızca kenarlık rengi zayıf kalıyordu.
+   Alanlardaki `outline-none` sınıfını bağımsız (katmansız) kural ile ezer. */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+/* Tablo hücrelerinde çizgi komşu hücrelere taşmasın. */
+.pui .day-inp:focus-visible, .pui .o-inp:focus-visible { outline-offset: 1px; }
+
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

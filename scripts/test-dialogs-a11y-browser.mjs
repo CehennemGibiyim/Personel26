@@ -15,8 +15,9 @@ import puppeteer from "puppeteer";
  *      aria-modal, açılışta odak, Tab tuzağı, Esc ve odak iadesi.
  *   5. Yedekleme ekranının şema onay paneli: aynı davranışlar.
  *   6. Yardım sayfasında pano yazamadığında açılan girdi penceresi (kopyalama
- *      uyarısı): role="dialog", önceden dolu metin, odak, Tab tuzağı, Esc ve
- *      odak iadesi.
+ *      uyarısı): role="dialog", önceden dolu metnin tamamını gösteren çok
+ *      satırlı alan, odak ve odak çizgisi, Tab tuzağı, Ctrl+Enter ile gönderme,
+ *      Esc ve odak iadesi.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik HTTP kullanır.
  *
@@ -366,6 +367,11 @@ try {
       focusOnInput: Boolean(input && document.activeElement === input),
       inputLabelled: Boolean(input?.labels?.[0]?.textContent?.includes("Geri bildirim metni")),
       prefilled: Boolean(input?.value.includes("Kategori:") && input.value.includes("Personel26 v")),
+      tag: input?.tagName ?? "",
+      // Metnin tamamı kaydırmadan görünüyor mu?
+      fullyVisible: Boolean(input && input.scrollHeight <= input.clientHeight + 2),
+      outlineWidth: input ? getComputedStyle(input).outlineWidth : "",
+      outlineStyle: input ? getComputedStyle(input).outlineStyle : "",
     };
   });
   check("Kopyalama uyarısı tarayıcı prompt'u değil uygulama içi pencere", copyDialog.kind === "prompt", JSON.stringify(copyDialog));
@@ -373,11 +379,34 @@ try {
     copyDialog.role === "dialog" && copyDialog.modal === "true", JSON.stringify(copyDialog));
   check("Kopyalama penceresinde metin önceden dolu, etiketli ve odak alanda",
     copyDialog.prefilled && copyDialog.inputLabelled && copyDialog.focusOnInput, JSON.stringify(copyDialog));
+  check("Kopyalama penceresi çok satırlı alan kullanıyor", copyDialog.tag === "TEXTAREA", JSON.stringify(copyDialog));
+  check("Metnin tamamı kaydırmadan görünüyor", copyDialog.fullyVisible, JSON.stringify(copyDialog));
+  check("Odaklanan alan belirgin bir odak çizgisi çiziyor",
+    copyDialog.outlineStyle !== "none" && parseFloat(copyDialog.outlineWidth) >= 2, JSON.stringify(copyDialog));
   check("Kopyalama penceresinde Tab tuzağı çalışıyor", await tabStaysInside('[data-dialog="prompt"]', 4));
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
   check("Esc kopyalama penceresini kapatıyor", true);
   check("Kopyalama penceresi kapanınca odak \"Kopyala\" düğmesine döndü", await page.evaluate(
+    () => document.activeElement?.textContent?.includes("Kopyala") === true));
+
+  // Tekrar açıp Ctrl+Enter ile göndermeyi dene; tek Enter yeni satır açmalı.
+  await clickByText(".help-root button", "Kopyala");
+  await page.waitForSelector('[data-dialog="prompt"] textarea[data-dialog-input]', { timeout: 8000 });
+  const beforeEnter = await page.evaluate(() => document.querySelector("[data-dialog-input]")?.value ?? "");
+  await page.keyboard.press("Enter");
+  const afterEnter = await page.evaluate(() => ({
+    open: Boolean(document.querySelector("[data-dialog]")),
+    value: document.querySelector("[data-dialog-input]")?.value ?? "",
+  }));
+  check("Tek Enter çok satırlı alanda pencereyi kapatmıyor", afterEnter.open);
+  check("Tek Enter yeni satır ekliyor", afterEnter.value !== beforeEnter, afterEnter.value.slice(-20));
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Enter");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
+  check("Ctrl+Enter kopyalama penceresini kapatıyor", true);
+  check("Ctrl+Enter sonrası odak \"Kopyala\" düğmesine döndü", await page.evaluate(
     () => document.activeElement?.textContent?.includes("Kopyala") === true));
 
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));

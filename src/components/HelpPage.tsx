@@ -184,6 +184,8 @@ export default function HelpPage() {
         message: "Tarayıcı panoya yazamadı. Aşağıdaki metni seçip kopyalayın.",
         inputLabel: "Geri bildirim metni",
         defaultValue: fullMessage,
+        // Metnin tamamı tek bakışta görünsün diye çok satırlı alan.
+        multiline: true,
         confirmLabel: "Tamam",
       });
     }

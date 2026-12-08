@@ -18,6 +18,8 @@ export type DialogRequest = {
   defaultValue?: string;
   /** prompt: boş alan için ipucu metni. */
   placeholder?: string;
+  /** prompt: uzun metinler için çok satırlı alan; metnin tamamı görünür. */
+  multiline?: boolean;
 };
 
 /** Onay/bilgi penceresi boolean, girdi penceresi metin ya da vazgeç (null) döner. */

@@ -47,6 +47,7 @@ export function DialogHost() {
   const [draft, setDraft] = useState<{ source: DialogEntry; value: string } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const sync = () => setEntry(getCurrentDialog());
@@ -70,6 +71,16 @@ export function DialogHost() {
   const text = draft && draft.source === entry ? draft.value : (entry?.defaultValue ?? "");
   const cancel = () => closeDialog(entry?.kind === "prompt" ? null : false);
   const submit = () => closeDialog(entry?.kind === "prompt" ? text : true);
+
+  // Çok satırlı alan içeriğe göre büyür; uzun metnin tamamı kaydırmadan görünür,
+  // pencere sınırı aşılırsa panelin kendisi kaydırılır.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    area.style.height = "auto";
+    // +2: kenarlık payı; böylece içerik alanın içine tam sığar.
+    area.style.height = `${area.scrollHeight + 2}px`;
+  }, [text, entry]);
 
   useEffect(() => {
     if (!entry) return;
@@ -103,8 +114,12 @@ export function DialogHost() {
   const confirmOnFocus = prompt || !entry.danger || alert;
   const title = entry.title ?? (alert ? "Bilgi" : prompt ? "Girdi gerekli" : "Onay gerekli");
 
-  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") { event.preventDefault(); submit(); }
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (event.key !== "Enter") return;
+    // Çok satırlı alanda Enter yeni satır açar; göndermek için Ctrl/Cmd+Enter.
+    if (event.currentTarget instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    submit();
   }
 
   return (
@@ -119,7 +134,10 @@ export function DialogHost() {
         aria-modal="true"
         aria-labelledby="p26-dialog-title"
         aria-describedby="p26-dialog-message"
-        className="panel w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl shadow-black/50 animate-[popIn_.18s_ease]"
+        className={cx(
+          "panel w-full max-h-[90vh] overflow-y-auto shadow-2xl shadow-black/50 animate-[popIn_.18s_ease]",
+          prompt && entry.multiline ? "max-w-2xl" : "max-w-md"
+        )}
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
           <h2 id="p26-dialog-title" className="text-white font-semibold text-xs flex items-center gap-2">
@@ -144,17 +162,33 @@ export function DialogHost() {
               <label htmlFor="p26-dialog-input" className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">
                 {entry.inputLabel ?? "Metin"}
               </label>
-              <input
-                id="p26-dialog-input"
-                data-dialog-input=""
-                data-autofocus=""
-                type="text"
-                value={text}
-                placeholder={entry.placeholder}
-                onChange={(event) => setDraft({ source: entry, value: event.target.value })}
-                onKeyDown={onInputKeyDown}
-                className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
-              />
+              {entry.multiline ? (
+                <textarea
+                  id="p26-dialog-input"
+                  ref={areaRef}
+                  data-dialog-input=""
+                  data-autofocus=""
+                  rows={6}
+                  spellCheck={false}
+                  value={text}
+                  placeholder={entry.placeholder}
+                  onChange={(event) => setDraft({ source: entry, value: event.target.value })}
+                  onKeyDown={onInputKeyDown}
+                  className="w-full min-h-[9rem] resize-y overflow-hidden bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs leading-relaxed outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
+                />
+              ) : (
+                <input
+                  id="p26-dialog-input"
+                  data-dialog-input=""
+                  data-autofocus=""
+                  type="text"
+                  value={text}
+                  placeholder={entry.placeholder}
+                  onChange={(event) => setDraft({ source: entry, value: event.target.value })}
+                  onKeyDown={onInputKeyDown}
+                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
+                />
+              )}
             </div>
           )}
           <div className="flex justify-end gap-2">
