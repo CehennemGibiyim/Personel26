@@ -6,6 +6,7 @@ import {
   closeDialog, getCurrentDialog, openDialog, subscribeDialogs,
   type DialogEntry, type DialogRequest,
 } from "@/lib/dialog-store";
+import { lockBodyScroll, unlockBodyScroll } from "@/lib/scroll-lock";
 
 /**
  * window.confirm yerine: uygulama içinde, odak tuzağı ve Esc desteğiyle açılan
@@ -54,6 +55,15 @@ export function DialogHost() {
     sync();
     return subscribeDialogs(sync);
   }, []);
+
+  // Pencere açıkken arkadaki sayfa kaydırılmaz; kapanınca kaydırma geri gelir.
+  // Kuyruktaki pencere devralırken kilit kapanıp açılmaz (open sabit kalır).
+  const open = entry !== null;
+  useEffect(() => {
+    if (!open) return;
+    lockBodyScroll();
+    return unlockBodyScroll;
+  }, [open]);
 
   useEffect(() => {
     if (!entry) return;

@@ -5,6 +5,7 @@ import { X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { MONTHS } from "@/lib/shared";
 import { useAvatarSrc } from "@/components/avatar-src";
 import { isDialogOpen } from "@/lib/dialog-store";
+import { lockBodyScroll, unlockBodyScroll } from "@/lib/scroll-lock";
 
 export function cx(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -19,11 +20,19 @@ export const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disab
  *
  * Panel `data-modal-panel` taşımalıdır; böylece üst üste açılan panellerde
  * tuşları yalnızca en üstteki (sonuncu) işler. `active` false iken panel
- * kapalıdır: dinleyiciler ve odak taşıma devre dışı kalır.
+ * kapalıdır: dinleyiciler ve odak taşıma devre dışı kalır. Panel açıkken
+ * gövde kaydırması da kilitlenir.
  */
 export function useModalPanel(onClose: () => void, active = true) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+
+  // Panel açıkken arkadaki sayfa kaydırılmaz; kapanınca kaydırma geri gelir.
+  useEffect(() => {
+    if (!active) return;
+    lockBodyScroll();
+    return unlockBodyScroll;
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;

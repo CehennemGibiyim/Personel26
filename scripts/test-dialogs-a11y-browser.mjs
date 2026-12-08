@@ -47,6 +47,67 @@ function check(name, condition, detail = "") {
   console.log(`PASS ${name}`);
 }
 
+// ── Arka sayfa kaydırma kilidi (pencere açıkken arkadaki sayfa kaydırılmamalı) ──
+const SPACER_TOP = "p26-scroll-test-top";
+const SPACER_BOTTOM = "p26-scroll-test-bottom";
+
+/**
+ * Sayfayı 300 px kaydırır. Üste 300 px boşluk konur: tetikleyici düğme kaydırma
+ * sonrası da görünür kalır (gerçek kullanımdaki gibi), alta uzun boşluk konur:
+ * kaydırma kilidi açılınca tekerlekle ilerlemek mümkün olur.
+ */
+async function prepareScroll() {
+  await page.evaluate((topId, bottomId) => {
+    if (!document.getElementById(topId)) {
+      const top = document.createElement("div");
+      top.id = topId;
+      top.style.height = "300px";
+      document.body.prepend(top);
+    }
+    if (!document.getElementById(bottomId)) {
+      const bottom = document.createElement("div");
+      bottom.id = bottomId;
+      bottom.style.height = "2000px";
+      document.body.appendChild(bottom);
+    }
+    window.scrollTo(0, 300);
+  }, SPACER_TOP, SPACER_BOTTOM);
+  return page.evaluate(() => ({
+    y: window.scrollY,
+    mainTop: Math.round(document.querySelector("main")?.getBoundingClientRect().top ?? 0),
+  }));
+}
+
+/** Pencere açıkken tekerlek ve PageDown sayfayı kaydırıyor mu? */
+async function scrollAttempt() {
+  await page.mouse.move(720, 520);
+  await page.mouse.wheel({ deltaY: 800 });
+  await page.keyboard.press("PageDown");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return page.evaluate(() => ({
+    y: window.scrollY,
+    locked: document.body.dataset.scrollLocked ?? "",
+    mainTop: Math.round(document.querySelector("main")?.getBoundingClientRect().top ?? 0),
+  }));
+}
+
+/** Pencere kapandıktan sonra kaydırma eski konumdan geri geliyor mu? */
+async function scrollReleased(start) {
+  const afterClose = await page.evaluate(() => ({
+    y: window.scrollY,
+    locked: document.body.dataset.scrollLocked ?? "",
+  }));
+  await page.mouse.move(720, 520);
+  await page.mouse.wheel({ deltaY: 400 });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const afterScroll = await page.evaluate(() => window.scrollY);
+  await page.evaluate((topId, bottomId) => {
+    document.getElementById(topId)?.remove();
+    document.getElementById(bottomId)?.remove();
+  }, SPACER_TOP, SPACER_BOTTOM);
+  return { ...afterClose, afterScroll, start };
+}
+
 function writeStepSummary(ok, detail = {}) {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath) return;
@@ -184,6 +245,13 @@ try {
   await page.waitForFunction((name) => document.body.textContent.includes(name), { timeout: 10000 }, PERSON_A);
 
   // ── 1) ui-kit Modal: rol, aria-modal, başlık bağlantısı, odak, Tab tuzağı ──
+  // Önce düğmeye odaklan (tarayıcı görünür alana kaydırabilir), sonra kaydır,
+  // en son tıkla: böylece kilit gerçekten 300 px'lik konumda sınanır.
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")].find((el) => el.textContent.includes("Yeni İzin Talebi"))?.focus();
+  });
+  const modalStart = await prepareScroll();
+  check("Pencere açılmadan önce sayfa kaydırılabiliyor", modalStart.y > 0, JSON.stringify(modalStart));
   await clickByText("button", "Yeni İzin Talebi");
   await page.waitForSelector("[data-modal-panel]", { timeout: 8000 });
   const modal = await page.evaluate(() => {
@@ -201,6 +269,13 @@ try {
   check("Modal role=\"dialog\" ve aria-modal bildiriyor", modal.role === "dialog" && modal.modal === "true", JSON.stringify(modal));
   check("Modal başlığı aria-labelledby ile bağlı", modal.titleLinked, JSON.stringify(modal));
   check("Modal açılışta odağı içine taşıyor", modal.focusInside && modal.focusTag !== "BODY", JSON.stringify(modal));
+
+  // Kilitliyken gövde sabit olduğu için window.scrollY 0 okunur; görsel konum
+  // `main` öğesinin ekran konumuyla ölçülür (kaymadıysa değişmez).
+  const modalLock = await scrollAttempt();
+  check("Modal açıkken arkadaki sayfa kaydırılmıyor",
+    modalLock.locked === "true" && modalLock.mainTop === modalStart.mainTop,
+    JSON.stringify({ ...modalLock, start: modalStart }));
 
   const tabStaysInside = async (selector, presses) => {
     const results = [];
@@ -220,19 +295,30 @@ try {
   check("Kapanınca odak açan düğmeye döndü", await page.evaluate(
     () => document.activeElement?.textContent?.includes("Yeni İzin Talebi") === true,
   ));
+  const modalRelease = await scrollReleased(modalStart);
+  check("Modal kapanınca kaydırma eski konumdan geri geldi",
+    modalRelease.locked === "" && modalRelease.y === modalStart.y && modalRelease.afterScroll > modalStart.y,
+    JSON.stringify(modalRelease));
 
   // ── 2) İzin reddi: uygulama içi girdi penceresi ──
-  const openReject = async (personName) => {
+  const openReject = async (personName, scrollSetup = false) => {
+    const findButton = (name) => page.evaluate((name) => {
+      const row = [...document.querySelectorAll(".panel")].find((el) => el.textContent.includes(name));
+      const button = row && [...row.querySelectorAll("button")].find((node) => node.textContent.trim() === "Reddet");
+      return button ? (button.focus(), true) : false;
+    }, name);
+    assert.ok(await findButton(personName), `"Reddet" düğmesi bulunmalı: ${personName}`);
+    const start = scrollSetup ? await prepareScroll() : null;
     const clicked = await page.evaluate((name) => {
       const row = [...document.querySelectorAll(".panel")].find((el) => el.textContent.includes(name));
       const button = row && [...row.querySelectorAll("button")].find((node) => node.textContent.trim() === "Reddet");
       if (!button) return false;
-      button.focus();
       button.click();
       return true;
     }, personName);
     assert.ok(clicked, `"Reddet" düğmesi bulunmalı: ${personName}`);
     await page.waitForSelector('[data-dialog="prompt"]', { timeout: 8000 });
+    return start;
   };
   const dialogInfo = () => page.evaluate(() => {
     const root = document.querySelector("[data-dialog]");
@@ -251,7 +337,8 @@ try {
     };
   });
 
-  await openReject(PERSON_A);
+  const promptStart = await openReject(PERSON_A, true);
+  check("Girdi penceresi açılmadan önce sayfa kaydırılabiliyor", promptStart?.y > 0, JSON.stringify(promptStart));
   const prompt = await dialogInfo();
   check("Red gerekçesi tarayıcı prompt'u değil uygulama içi pencere", prompt.kind === "prompt", JSON.stringify(prompt));
   check("Girdi penceresi role=\"dialog\" ve aria-modal bildiriyor", prompt.role === "dialog" && prompt.modal === "true", JSON.stringify(prompt));
@@ -260,6 +347,10 @@ try {
   check("Girdi penceresinde Reddet ve Vazgeç düğmeleri var",
     prompt.buttons.includes("Reddet") && prompt.buttons.includes("Vazgeç"), JSON.stringify(prompt.buttons));
   check("Girdi penceresinde Tab tuzağı çalışıyor", await tabStaysInside('[data-dialog="prompt"]', 5));
+  const promptLock = await scrollAttempt();
+  check("Girdi penceresi açıkken arkadaki sayfa kaydırılmıyor",
+    promptLock.locked === "true" && promptLock.mainTop === promptStart.mainTop,
+    JSON.stringify({ ...promptLock, start: promptStart }));
 
   await page.locator("[data-dialog-input]").fill(NOTE);
   await page.keyboard.press("Enter");
@@ -267,6 +358,10 @@ try {
   const rejected = await waitLeave(createdPersonIds[0], leaveA, (leave) => leave?.status === "REJECTED");
   check("Enter gerekçeyi gönderdi ve izin reddedildi", rejected?.status === "REJECTED", JSON.stringify(rejected?.status));
   check("Girilen gerekçe kayda yazıldı", rejected?.decisionNote === NOTE, String(rejected?.decisionNote));
+  const promptRelease = await scrollReleased(promptStart);
+  check("Girdi penceresi kapanınca kaydırma eski konumdan geri geldi",
+    promptRelease.locked === "" && promptRelease.y === promptStart.y && promptRelease.afterScroll > promptStart.y,
+    JSON.stringify(promptRelease));
   await page.waitForFunction((name) => {
     const row = [...document.querySelectorAll(".panel")].find((el) => el.textContent.includes(name));
     return Boolean(row?.textContent.includes("Reddedildi"));
