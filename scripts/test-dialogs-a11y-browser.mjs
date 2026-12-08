@@ -11,6 +11,9 @@ import puppeteer from "puppeteer";
  *      alan odağı, Tab tuzağı, Enter ile gönderme ve kaydedilen gerekçe.
  *   3. Aynı pencerede Esc: istek gönderilmez, izin "Bekliyor" kalır ve odak
  *      "Reddet" düğmesine geri döner.
+ *   4. Ayarlar ekranının kendi panelleri (arama ve yardım): role="dialog",
+ *      aria-modal, açılışta odak, Tab tuzağı, Esc ve odak iadesi.
+ *   5. Yedekleme ekranının şema onay paneli: aynı davranışlar.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik HTTP kullanır.
  *
@@ -279,6 +282,61 @@ try {
   const stillPending = await leaveById(createdPersonIds[1], leaveB);
   check("Vazgeçilen reddetmede izin bekliyor kaldı", stillPending?.status === "PENDING", String(stillPending?.status));
   check("Vazgeçilen reddetmede gerekçe yazılmadı", stillPending?.decisionNote == null, String(stillPending?.decisionNote));
+
+  // ── 4) Ayarlar: kendi arama ve yardım panelleri ──
+  const settingsPanelInfo = () => page.evaluate(() => {
+    const panel = document.querySelector(".settings-modal");
+    return {
+      role: panel?.getAttribute("role"),
+      modal: panel?.getAttribute("aria-modal"),
+      labelled: Boolean(panel?.getAttribute("aria-label")),
+      focusInside: Boolean(panel?.contains(document.activeElement)),
+      focusTag: document.activeElement?.tagName ?? "",
+    };
+  });
+  await clickByText("aside nav button", "Ayarlar");
+  await page.waitForSelector(".settings-root", { timeout: 10000 });
+
+  await clickByText("button", "Panelde ara");
+  await page.waitForSelector(".settings-modal[data-modal-panel]", { timeout: 8000 });
+  const searchPanel = await settingsPanelInfo();
+  check("Ayarlar arama paneli role=\"dialog\" ve aria-modal bildiriyor",
+    searchPanel.role === "dialog" && searchPanel.modal === "true" && searchPanel.labelled, JSON.stringify(searchPanel));
+  check("Ayarlar arama paneli odağı arama alanına taşıyor",
+    searchPanel.focusInside && searchPanel.focusTag === "INPUT", JSON.stringify(searchPanel));
+  check("Ayarlar arama panelinde Tab tuzağı çalışıyor", await tabStaysInside(".settings-modal[data-modal-panel]", 4));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-modal"), { timeout: 8000 });
+  check("Esc Ayarlar arama panelini kapatıyor", true);
+  check("Arama paneli kapanınca odak arama düğmesine döndü", await page.evaluate(
+    () => document.activeElement?.textContent?.includes("Panelde ara") === true));
+
+  await page.click('button[aria-label="Yardım ve ipuçları"]');
+  await page.waitForSelector(".settings-modal[data-modal-panel]", { timeout: 8000 });
+  const helpPanel = await settingsPanelInfo();
+  check("Ayarlar yardım paneli role=\"dialog\", aria-modal ve odak içinde",
+    helpPanel.role === "dialog" && helpPanel.modal === "true" && helpPanel.focusInside, JSON.stringify(helpPanel));
+  check("Yardım panelinde Tab tuzağı çalışıyor", await tabStaysInside(".settings-modal[data-modal-panel]", 4));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-modal"), { timeout: 8000 });
+  check("Esc yardım panelini kapatıyor ve odak yardım düğmesine dönüyor", await page.evaluate(
+    () => !document.querySelector(".settings-modal")
+      && document.activeElement?.getAttribute("aria-label") === "Yardım ve ipuçları"));
+
+  // ── 5) Yedekleme: şema onay paneli ──
+  await page.click("#tab-backup");
+  await page.waitForSelector(".schema-actions", { timeout: 10000 });
+  await clickByText(".schema-actions button", "Şemayı güncelle");
+  await page.waitForSelector(".settings-modal[data-modal-panel]", { timeout: 8000 });
+  const backupPanel = await settingsPanelInfo();
+  check("Yedekleme onay paneli role=\"dialog\", aria-modal ve odak içinde",
+    backupPanel.role === "dialog" && backupPanel.modal === "true" && backupPanel.focusInside, JSON.stringify(backupPanel));
+  check("Yedekleme onay panelinde Tab tuzağı çalışıyor", await tabStaysInside(".settings-modal[data-modal-panel]", 4));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-modal"), { timeout: 8000 });
+  check("Esc Yedekleme onay panelini kapatıyor", true);
+  check("Yedekleme paneli kapanınca odak açan düğmeye döndü", await page.evaluate(
+    () => document.activeElement?.textContent?.includes("Şemayı güncelle") === true));
 
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (error) {

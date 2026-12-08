@@ -11,35 +11,36 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 }
 
 // ─── Modal ───
-const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Panel biçimindeki modal.
+ * Modal paneli davranışı: açılışta odağı panele taşır, Tab/Shift+Tab tuzağı
+ * kurar, Esc ile kapatır ve kapanışta odağı açan öğeye geri verir.
  *
- * Erişilebilirlik: role="dialog" + aria-modal, başlık bağlantısı (aria-labelledby),
- * açılışta odağın panele taşınması, Tab/Shift+Tab tuzağı, Esc ile kapatma ve
- * kapanışta odağın açan öğeye geri verilmesi.
+ * Panel `data-modal-panel` taşımalıdır; böylece üst üste açılan panellerde
+ * tuşları yalnızca en üstteki (sonuncu) işler. `active` false iken panel
+ * kapalıdır: dinleyiciler ve odak taşıma devre dışı kalır.
  */
-export function Modal({ title, icon, onClose, children, wide }: {
-  title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
-}) {
+export function useModalPanel(onClose: () => void, active = true) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
 
-  // Açılışta odak panele (varsa ilk alana) taşınır, kapanışta açan öğeye döner.
   useEffect(() => {
+    if (!active) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = panelRef.current;
     const target = panel?.querySelector<HTMLElement>("[data-autofocus]")
       ?? panel?.querySelector<HTMLElement>(`[data-modal-body] ${MODAL_FOCUSABLE}`)
+      ?? panel?.querySelector<HTMLElement>(MODAL_FOCUSABLE)
       ?? panel;
     target?.focus();
     return () => {
       if (previous && previous.isConnected) previous.focus();
     };
-  }, []);
+  }, [active]);
 
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const panel = panelRef.current;
       // Onay penceresi açıkken Esc/Tab yalnızca onu yönetir; alttaki modal kapanmaz.
@@ -60,7 +61,22 @@ export function Modal({ title, icon, onClose, children, wide }: {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, active]);
+
+  return { panelRef, titleId };
+}
+
+/**
+ * Panel biçimindeki modal.
+ *
+ * Erişilebilirlik: role="dialog" + aria-modal, başlık bağlantısı (aria-labelledby),
+ * açılışta odağın panele taşınması, Tab/Shift+Tab tuzağı, Esc ile kapatma ve
+ * kapanışta odağın açan öğeye geri verilmesi.
+ */
+export function Modal({ title, icon, onClose, children, wide }: {
+  title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
+}) {
+  const { panelRef, titleId } = useModalPanel(onClose);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-[fadeIn_.15s_ease]" onClick={onClose}>
