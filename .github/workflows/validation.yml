@@ -74,7 +74,8 @@ jobs:
         run: bash scripts/run-with-server.sh "node scripts/test-custom-groups-browser.mjs"
       # Erişilebilir pencereler gerçek tarayıcıda: ui-kit Modal (aria-modal, odak
       # tuzağı, Esc, odak iadesi), izin reddi gerekçesinin window.prompt yerine
-      # uygulama içi girdi penceresiyle sorulması ve Ayarlar/Yedekleme
+      # uygulama içi girdi penceresiyle sorulması, Yardım sayfasındaki
+      # kopyalama uyarısının aynı pencereyi kullanması ve Ayarlar/Yedekleme
       # ekranlarının kendi panellerinin aynı davranışları.
       - name: Erişilebilir pencere tarayıcı testi
         run: bash scripts/run-with-server.sh "node scripts/test-dialogs-a11y-browser.mjs"

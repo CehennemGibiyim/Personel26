@@ -14,6 +14,9 @@ import puppeteer from "puppeteer";
  *   4. Ayarlar ekranının kendi panelleri (arama ve yardım): role="dialog",
  *      aria-modal, açılışta odak, Tab tuzağı, Esc ve odak iadesi.
  *   5. Yedekleme ekranının şema onay paneli: aynı davranışlar.
+ *   6. Yardım sayfasında pano yazamadığında açılan girdi penceresi (kopyalama
+ *      uyarısı): role="dialog", önceden dolu metin, odak, Tab tuzağı, Esc ve
+ *      odak iadesi.
  *
  * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik HTTP kullanır.
  *
@@ -337,6 +340,45 @@ try {
   check("Esc Yedekleme onay panelini kapatıyor", true);
   check("Yedekleme paneli kapanınca odak açan düğmeye döndü", await page.evaluate(
     () => document.activeElement?.textContent?.includes("Şemayı güncelle") === true));
+
+  // ── 6) Yardım sayfası: kopyalama uyarısı uygulama içi girdi penceresinde ──
+  await clickByText("aside nav button", "Yardım & Kılavuz");
+  await page.waitForSelector(".help-root textarea", { timeout: 10000 });
+  // Pano kullanılamıyormuş gibi davran; kopyalama hatası pencereye düşmeli.
+  const clipboardBlocked = await page.evaluate(() => {
+    const stub = { writeText: () => Promise.reject(new Error("pano kullanılamıyor")) };
+    try {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: stub });
+      return navigator.clipboard === stub;
+    } catch { return false; }
+  });
+  check("Test için pano yazımı engellendi", clipboardBlocked);
+  await clickByText(".help-root button", "Kopyala");
+  await page.waitForSelector('[data-dialog="prompt"]', { timeout: 8000 });
+  const copyDialog = await page.evaluate(() => {
+    const root = document.querySelector("[data-dialog]");
+    const panel = root?.querySelector('[role="dialog"]');
+    const input = panel?.querySelector("[data-dialog-input]");
+    return {
+      kind: root?.getAttribute("data-dialog"),
+      role: panel?.getAttribute("role"),
+      modal: panel?.getAttribute("aria-modal"),
+      focusOnInput: Boolean(input && document.activeElement === input),
+      inputLabelled: Boolean(input?.labels?.[0]?.textContent?.includes("Geri bildirim metni")),
+      prefilled: Boolean(input?.value.includes("Kategori:") && input.value.includes("Personel26 v")),
+    };
+  });
+  check("Kopyalama uyarısı tarayıcı prompt'u değil uygulama içi pencere", copyDialog.kind === "prompt", JSON.stringify(copyDialog));
+  check("Kopyalama penceresi role=\"dialog\" ve aria-modal bildiriyor",
+    copyDialog.role === "dialog" && copyDialog.modal === "true", JSON.stringify(copyDialog));
+  check("Kopyalama penceresinde metin önceden dolu, etiketli ve odak alanda",
+    copyDialog.prefilled && copyDialog.inputLabelled && copyDialog.focusOnInput, JSON.stringify(copyDialog));
+  check("Kopyalama penceresinde Tab tuzağı çalışıyor", await tabStaysInside('[data-dialog="prompt"]', 4));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
+  check("Esc kopyalama penceresini kapatıyor", true);
+  check("Kopyalama penceresi kapanınca odak \"Kopyala\" düğmesine döndü", await page.evaluate(
+    () => document.activeElement?.textContent?.includes("Kopyala") === true));
 
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (error) {

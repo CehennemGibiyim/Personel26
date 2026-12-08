@@ -7,6 +7,7 @@ import {
   Send, ShieldCheck, Sparkles, Users, Video, WifiOff,
 } from "lucide-react";
 import { APP_VERSION, INSTALLER_URL, WEB_APP_URL } from "@/lib/app-info";
+import { promptDialog } from "@/components/dialogs";
 
 const CONTACT = {
   website: "https://cehennemgibiyim.github.io",
@@ -176,7 +177,15 @@ export default function HelpPage() {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      window.prompt("Geri bildirimi kopyalamak için metni seçin:", fullMessage);
+      // window.prompt yerine: pano kullanılamazsa metin aynı uygulama içi girdi
+      // penceresinde açılır; kullanıcı metni seçip kopyalayabilir.
+      await promptDialog({
+        title: "Geri bildirimi kopyala",
+        message: "Tarayıcı panoya yazamadı. Aşağıdaki metni seçip kopyalayın.",
+        inputLabel: "Geri bildirim metni",
+        defaultValue: fullMessage,
+        confirmLabel: "Tamam",
+      });
     }
   }
 
