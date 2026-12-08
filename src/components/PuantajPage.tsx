@@ -14,6 +14,7 @@ import {
 import { staffGroupMeta, type StaffGroup } from "@/lib/shared";
 import { getShiftMetrics, normalizeShiftCode, isKnownCode, getShiftRangeMetrics } from "@/lib/puantaj-engine";
 import { Btn, Spinner } from "@/components/ui-kit";
+import { alertDialog } from "@/components/dialogs";
 import { downloadFromApi } from "@/lib/download";
 
 import { AddPersonnelModal, PersonnelManageModal, SignatureModal } from "@/components/modals";
@@ -317,14 +318,14 @@ export default function PuantajPage({
     void downloadFromApi(
       `/api/export/puantaj?dept=${selectedDept}&year=${year}&month=${month}&format=xlsx&group=${staffGroup}`,
       "puantaj.xlsx",
-    ).catch(e => alert(e instanceof Error ? e.message : "İndirme başarısız"));
+    ).catch(e => { void alertDialog({ title: "İndirme başarısız", message: e instanceof Error ? e.message : "İndirme başarısız" }); });
   }
 
   function exportCSV() {
     void downloadFromApi(
       `/api/export/puantaj?dept=${selectedDept}&year=${year}&month=${month}&format=csv&group=${staffGroup}`,
       "puantaj.csv",
-    ).catch(e => alert(e instanceof Error ? e.message : "İndirme başarısız"));
+    ).catch(e => { void alertDialog({ title: "İndirme başarısız", message: e instanceof Error ? e.message : "İndirme başarısız" }); });
   }
 
   // ═════ Tablo render ═════

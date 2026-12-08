@@ -10,6 +10,7 @@
  * `useSyncExternalStore` ile okunur. Sunuculu sürümde bu bileşen kullanılmaz.
  */
 import { useSyncExternalStore, useState, type ReactNode } from "react";
+import { confirmDialog } from "@/components/dialogs";
 
 type Phase = "waiting" | "ready" | "error";
 
@@ -170,7 +171,13 @@ function DemoBadge({ stats }: { stats: Record<string, number | string> | null })
   async function reset() {
     const w = window as BridgeWindow;
     if (!w.__p26?.reset) return;
-    if (!window.confirm("Tarayıcıdaki tüm veriler silinip örnek veriler yeniden kurulacak. Devam?")) return;
+    const confirmed = await confirmDialog({
+      title: "Verileri sıfırla",
+      message: "Tarayıcıdaki tüm veriler silinip örnek veriler yeniden kurulacak. Devam?",
+      confirmLabel: "Sıfırla",
+      danger: true,
+    });
+    if (!confirmed) return;
     setBusy(true);
     await w.__p26.reset();
   }

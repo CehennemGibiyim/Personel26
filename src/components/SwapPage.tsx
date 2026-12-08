@@ -6,6 +6,7 @@ import {
   personnelInDepartment, fmtTr,
 } from "@/lib/shared";
 import { Btn, Modal, Field, TextArea, Badge, Spinner, EmptyState, cx } from "@/components/ui-kit";
+import { confirmDialog } from "@/components/dialogs";
 
 async function api(path: string, method: string, body?: unknown) {
   const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -83,7 +84,13 @@ export default function SwapPage({
     await load();
   }
   async function remove(r: SwapRequest) {
-    if (!confirm("Talep silinsin mi?")) return;
+    const confirmed = await confirmDialog({
+      title: "Talebi sil",
+      message: "Talep silinsin mi?",
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/swaps", "DELETE", { id: r.id });
     await load();
   }

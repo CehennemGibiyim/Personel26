@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { BROWSER_ONLY } from "@/lib/app-info";
 import { formatBytes } from "@/lib/version-utils";
+import { confirmDialog } from "@/components/dialogs";
 
 type BackupFile = { name: string; size: number; modifiedAt: string };
 type FolderInfo = {
@@ -117,10 +118,13 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
   }
 
   async function restore(fileName: string) {
-    const ok = window.confirm(
-      `"${fileName}" yedeği geri yüklenecek.\n\n` +
-      "Mevcut veriler bu yedekteki hâline dönecek. Önce otomatik güvenlik yedeği alınır. Devam edilsin mi?",
-    );
+    const ok = await confirmDialog({
+      title: "Yedeği geri yükle",
+      message: `"${fileName}" yedeği geri yüklenecek.\n\n` +
+        "Mevcut veriler bu yedekteki hâline dönecek. Önce otomatik güvenlik yedeği alınır. Devam edilsin mi?",
+      confirmLabel: "Geri yükle",
+      danger: true,
+    });
     if (!ok) return;
     setRestoring(fileName);
     try {

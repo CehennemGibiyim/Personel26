@@ -12,6 +12,7 @@ import {
 } from "@/lib/shared";
 import { staffGroupMeta, listStaffGroups, staffGroupOf, suggestedGroupForTitle, type StaffGroup } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, SelectInput, TextArea, Badge, Spinner, EmptyState, Avatar, cx } from "@/components/ui-kit";
+import { alertDialog, confirmDialog } from "@/components/dialogs";
 import { downloadFromApi } from "@/lib/download";
 import { useAvatarSrc } from "@/components/avatar-src";
 
@@ -129,7 +130,12 @@ export default function PersonnelPage({
     // Gruplar arasında sırayla geçer: Hemşire → Temizlik → Teknisyen → (özel gruplar) → Hemşire
     const groups = listStaffGroups(list);
     const next: StaffGroup = groups[(Math.max(0, groups.indexOf(staffGroupOf(p))) + 1) % groups.length];
-    if (!confirm(`"${p.name}" ${staffGroupMeta(next).label} grubuna taşınsın mı?\n\nBundan sonra bu grubun nöbet çizelgesi ve puantajında yer alır.`)) return;
+    const confirmed = await confirmDialog({
+      title: "Personeli gruba taşı",
+      message: `"${p.name}" ${staffGroupMeta(next).label} grubuna taşınsın mı?\n\nBundan sonra bu grubun nöbet çizelgesi ve puantajında yer alır.`,
+      confirmLabel: "Taşı",
+    });
+    if (!confirmed) return;
     await api("/api/personnel", "PATCH", { id: p.id, staffGroup: next });
     await refreshAll();
   }
@@ -139,7 +145,13 @@ export default function PersonnelPage({
     await refreshAll();
   }
   async function hardDelete(p: Personnel) {
-    if (!confirm(`"${p.name}" kalıcı olarak silinsin mi?\n\nBu işlem geri alınamaz; personelin nöbet, puantaj ve izin kayıtları da silinir.\n\nGeçmişi korumak için bunun yerine "Pasife al" kullanmanız önerilir.`)) return;
+    const confirmed = await confirmDialog({
+      title: "Personeli kalıcı olarak sil",
+      message: `"${p.name}" kalıcı olarak silinsin mi?\n\nBu işlem geri alınamaz; personelin nöbet, puantaj ve izin kayıtları da silinir.\n\nGeçmişi korumak için bunun yerine "Pasife al" kullanmanız önerilir.`,
+      confirmLabel: "Kalıcı sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/personnel", "DELETE", { id: p.id, hard: true });
     await refreshAll();
   }
@@ -148,7 +160,7 @@ export default function PersonnelPage({
     const params = new URLSearchParams({ dept: deptFilter, type: typeFilter, status: statusFilter, q: query.trim() });
     // Statik (GitHub Pages) sürümde de çalışması için fetch + blob ile indirilir.
     void downloadFromApi(`/api/export/personel?${params.toString()}`, "personel_listesi.xlsx")
-      .catch(e => alert(e instanceof Error ? e.message : "İndirme başarısız"));
+      .catch(e => { void alertDialog({ title: "İndirme başarısız", message: e instanceof Error ? e.message : "İndirme başarısız" }); });
   }
 
   const hasFilter = query.trim() !== "" || deptFilter !== "ALL" || typeFilter !== "ALL" || groupFilter !== "ALL" || statusFilter !== "ALL";

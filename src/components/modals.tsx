@@ -4,6 +4,7 @@ import { UserPlus, Check, Users, Pencil, Power, FileSignature, Plus, ArrowRightL
 import { Modal, Btn, Field, TextInput, SelectInput, cx } from "@/components/ui-kit";
 import type { Department, Personnel, PersonnelType, StaffGroup } from "@/lib/shared";
 import { staffGroupMeta, listStaffGroups, suggestedGroupForTitle, makeCustomGroup, cleanCustomLabel, isBuiltinStaffGroup } from "@/lib/shared";
+import { confirmDialog } from "@/components/dialogs";
 import { personnelInDepartment, PERSONNEL_TYPE_META, PERSONNEL_TYPE_ORDER, TITLE_SUGGESTIONS, cyclePersonnelType } from "@/lib/shared";
 
 async function api(path: string, method: string, body: unknown) {
@@ -319,7 +320,13 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
     const message = kind === "merge"
       ? `"${fromLabel}" grubu "${toLabel}" ile birleştirilsin mi?\n\nTüm personel ve nöbet sütunları "${toLabel}" grubuna taşınır; "${fromLabel}" grubu silinir. Bu işlem geri alınamaz.`
       : `"${fromLabel}" grubundaki tüm personel "${toLabel}" grubuna taşınsın mı?\n\nGrup tanımı ve nöbet sütunları yerinde kalır.`;
-    if (!window.confirm(message)) return;
+    const confirmed = await confirmDialog({
+      title: kind === "merge" ? "Grupları birleştir" : "Personeli taşı",
+      message,
+      confirmLabel: kind === "merge" ? "Birleştir" : "Taşı",
+      danger: kind === "merge",
+    });
+    if (!confirmed) return;
     setBusy(true); setErr("");
     try {
       if (kind === "merge") await onMerge?.(editing, target);

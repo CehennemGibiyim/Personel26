@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Plus, Trash2, Info, AlertTriangle, Siren } from "lucide-react";
 import type { Announcement, Department } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, TextArea, Badge, Spinner, EmptyState, SelectInput, cx } from "@/components/ui-kit";
+import { confirmDialog } from "@/components/dialogs";
 
 async function api(path: string, method: string, body?: unknown) {
   const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -52,7 +53,13 @@ export default function NotesPage({ departments, selectedDept }: {
   }, []);
 
   async function remove(id: string) {
-    if (!confirm("Duyuru silinsin mi?")) return;
+    const confirmed = await confirmDialog({
+      title: "Duyuruyu sil",
+      message: "Duyuru silinsin mi?",
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/announcements", "DELETE", { id });
     await load();
   }

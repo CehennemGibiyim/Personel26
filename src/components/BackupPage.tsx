@@ -5,6 +5,7 @@ import {
   AlertTriangle, FileJson, ShieldCheck, Upload, Loader2, X,
 } from "lucide-react";
 import { Btn, Spinner, EmptyState, Badge, Modal, cx } from "@/components/ui-kit";
+import { confirmDialog } from "@/components/dialogs";
 import { downloadFromApi, lastBackupDownload } from "@/lib/download";
 import LocalBackupCard from "@/components/LocalBackupCard";
 
@@ -94,7 +95,13 @@ export default function BackupPage() {
   }
 
   async function restore(b: BackupRow) {
-    if (!window.confirm(`"${b.filename}" geri yüklenecek. Mevcut tüm veriler bu yedekle değiştirilecek (önce otomatik güvenlik yedeği alınır). Devam?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Yedeği geri yükle",
+      message: `"${b.filename}" geri yüklenecek. Mevcut tüm veriler bu yedekle değiştirilecek (önce otomatik güvenlik yedeği alınır). Devam?`,
+      confirmLabel: "Geri yükle",
+      danger: true,
+    });
+    if (!confirmed) return;
     setBusy(true); setMsg(""); setErr("");
     try {
       const res = await fetch(`/api/backup/${b.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "GERİ YÜKLE" }) });

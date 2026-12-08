@@ -9,8 +9,8 @@ import puppeteer from "puppeteer";
  *   1. "+ Özel" ile grup eklenir, kısa ad reddedilir, geçerli ad eklenir.
  *   2. Gruba personel atanır; kalem düğmesiyle ad değiştirilir ve personel
  *      yeni ada taşınır.
- *   3. Personelli grupta çöp kutusu sunucunun 409 reddini uyarı olarak gösterir,
- *      sekme yerinde kalır.
+ *   3. Personelli grupta çöp kutusu önce erişilebilir onay diyaloğu açar;
+ *      sunucunun 409 reddi sayfa içi hata olarak gösterilir, sekme yerinde kalır.
  *   4. Düzenleme panelindeki "Personeli taşı" tüm personeli hedef gruba geçirir;
  *      kaynak grup boş kalır ve artık silinebilir.
  *   5. Boşalan grup çöp kutusuyla silinir; silinen grup seçiliyse sekme geçerli
@@ -153,10 +153,8 @@ try {
   await page.setViewport({ width: 1500, height: 950 });
   page.on("console", (message) => consoleLog.push(`[${message.type()}] ${message.text()}`));
   page.on("pageerror", (error) => pageErrors.push(String(error).slice(0, 200)));
-  page.on("dialog", async (dialog) => {
-    dialogs.push({ type: dialog.type(), message: dialog.message() });
-    await dialog.accept().catch(() => {});
-  });
+  // Onaylar artık tarayıcının yerleşik kutusuyla değil, uygulama içi
+  // erişilebilir diyalogla sorulur; test gerçek düğmeleri tıklar.
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   // Grup listesi arayüzde değişirken sunucuya PUT isteği asenkron gider;
@@ -169,13 +167,37 @@ try {
       await sleep(150);
     }
   }
-  async function waitForDialogs(previousCount, expected, timeout = 15000) {
-    const start = Date.now();
-    while (dialogs.length < previousCount + expected) {
-      if (Date.now() - start > timeout) throw new Error(`Beklenen iletişim penceresi gelmedi (${expected}).`);
-      await sleep(100);
-    }
-    return dialogs.slice(previousCount, previousCount + expected);
+  /** Açık uygulama içi diyaloğun erişilebilirlik bilgilerini ve metnini okur. */
+  const dialogInfo = () => page.evaluate(() => {
+    const root = document.querySelector("[data-dialog]");
+    const panel = root?.querySelector('[role="alertdialog"]');
+    if (!root || !panel) return null;
+    return {
+      kind: root.getAttribute("data-dialog"),
+      role: panel.getAttribute("role"),
+      modal: panel.getAttribute("aria-modal"),
+      title: panel.querySelector("h2")?.textContent?.trim() ?? "",
+      message: panel.querySelector('[id="p26-dialog-message"]')?.textContent?.trim() ?? "",
+      buttons: [...panel.querySelectorAll("[data-dialog-action]")].map((button) => button.textContent.trim()),
+      focusInside: panel.contains(document.activeElement),
+    };
+  });
+  async function waitDialog(kind = "confirm", timeout = 8000) {
+    await page.waitForSelector(`[data-dialog="${kind}"]`, { timeout });
+    const info = await dialogInfo();
+    dialogs.push({ type: kind, message: info?.message ?? "" });
+    return info;
+  }
+  async function answerDialog(action) {
+    const clicked = await page.evaluate((action) => {
+      const panel = document.querySelector('[data-dialog] [role="alertdialog"]');
+      const button = panel?.querySelector(`[data-dialog-action="${action}"]`);
+      if (!button) return false;
+      button.click();
+      return true;
+    }, action);
+    assert.ok(clicked, `Onay penceresinde düğme bulunmalı: ${action}`);
+    await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
   }
 
   const clickText = (selector, text) =>
@@ -215,6 +237,8 @@ try {
         ? `list?.querySelector(${JSON.stringify(selector)})`
         : `[...(list?.querySelectorAll(${JSON.stringify(selector)}) ?? [])].find((el) => el.textContent.includes(${JSON.stringify(label)}))`};
       if (!node) return false;
+      // Gerçek tıklamada odak düğmede olur; onay penceresi kapanınca odak geri döner.
+      node.focus?.();
       node.click();
       return true;
     })()`);
@@ -344,11 +368,27 @@ try {
   check("Yeniden adlandırmada kalem ve çöp kutusu korundu", (await actions()).edit === 1 && (await actions()).del === 1);
 
   // ── 3) Personelli grup çöp kutusuyla silinemez ──
-  let dialogCount = dialogs.length;
   await clickInList('button[aria-label="Grubu sil"]');
-  const refusal = await waitForDialogs(dialogCount, 2);
-  check("Silme onayı grup adını soruyor", refusal[0].type === "confirm" && refusal[0].message.includes(RENAMED_LABEL), refusal[0].message);
-  check("Personelli grup reddi uyarıyla gösterildi", refusal[1].type === "alert" && refusal[1].message.includes("2 personel"), refusal[1].message);
+  const refusal = await waitDialog("confirm");
+  check("Silme onayı grup adını soruyor", refusal.message.includes(RENAMED_LABEL), refusal.message);
+  check("Onay penceresi erişilebilir diyalog", refusal.role === "alertdialog" && refusal.modal === "true", JSON.stringify(refusal));
+  check("Onay penceresi odağı içine alıyor", refusal.focusInside, JSON.stringify(refusal));
+  check("Onay penceresinde Sil ve Vazgeç düğmeleri var",
+    refusal.buttons.includes("Sil") && refusal.buttons.includes("Vazgeç"), JSON.stringify(refusal.buttons));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
+  check("Esc onay penceresini kapatıyor", true);
+  check("Esc sonrası odak silme düğmesine döndü", await page.evaluate(
+    `document.activeElement?.getAttribute("aria-label") === "Grubu sil"`,
+  ));
+  check("Vazgeçilen silmede sekme yerinde", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
+  await clickInList('button[aria-label="Grubu sil"]');
+  const retry = await waitDialog("confirm");
+  check("Silme onayı yeniden açıldı", retry.message.includes(RENAMED_LABEL), retry.message);
+  await answerDialog("confirm");
+  await page.waitForSelector("[data-group-error]");
+  const inlineError = await page.$eval("[data-group-error]", (el) => el.textContent);
+  check("Personelli grup reddi satır içi hatayla gösterildi", inlineError.includes("2 personel"), inlineError);
   await sleep(400);
   check("Reddedilen silmede sekme yerinde", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
   check("Reddedilen silmede sunucu listesi değişmedi", (await savedGroups()).includes(RENAMED));
@@ -374,7 +414,6 @@ try {
     return true;
   })()`);
   check("Toplu taşıma panelinde hedef seçildi", chosen);
-  const transferDialogs = dialogs.length;
   const transferClicked = await page.evaluate(() => {
     const button = [...document.querySelectorAll(".fixed button")].find((node) => node.textContent.includes("Personeli taşı"));
     if (!button) return false;
@@ -382,9 +421,10 @@ try {
     return true;
   });
   check("Personeli taşı düğmesi bulundu", transferClicked);
-  const transferConfirm = await waitForDialogs(transferDialogs, 1);
-  check("Taşıma onayı iki grubu adıyla soruyor", transferConfirm[0].type === "confirm"
-    && transferConfirm[0].message.includes(RENAMED_LABEL) && transferConfirm[0].message.includes(TARGET_LABEL), transferConfirm[0].message);
+  const transferConfirm = await waitDialog("confirm");
+  check("Taşıma onayı iki grubu adıyla soruyor",
+    transferConfirm.message.includes(RENAMED_LABEL) && transferConfirm.message.includes(TARGET_LABEL), transferConfirm.message);
+  await answerDialog("confirm");
   await waitModalClosed();
   await waitTab(TARGET_LABEL, true);
   check("Taşıma sonrası hedef sekme seçildi", (await tabs()).some((tab) => tab.text.includes(TARGET_LABEL) && tab.selected));
@@ -396,10 +436,10 @@ try {
   await page.reload({ waitUntil: "networkidle0", timeout: 45000 });
   await openPuantaj();
   await clickTab(RENAMED_LABEL);
-  dialogCount = dialogs.length;
   await clickInList('button[aria-label="Grubu sil"]');
-  const deletion = await waitForDialogs(dialogCount, 1);
-  check("Çöp kutusu silme onayı istiyor", deletion[0].type === "confirm" && deletion[0].message.includes(RENAMED_LABEL));
+  const deletion = await waitDialog("confirm");
+  check("Çöp kutusu silme onayı istiyor", deletion.message.includes(RENAMED_LABEL), deletion.message);
+  await answerDialog("confirm");
   await waitTab(RENAMED_LABEL, false);
   check("Silinen grubun sekmesi kalktı", !(await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL)));
   check("Sunucu listesinden de silindi", !(await savedGroups()).includes(RENAMED));
@@ -438,9 +478,10 @@ try {
   await waitModalClosed();
   await waitTab(SPARE_LABEL, true);
   check("İkinci özel grup eklendi", (await waitSavedGroup(SPARE, true)).includes(SPARE) && (await actions()).del === 1);
-  dialogCount = dialogs.length;
   await clickInList('button[aria-label="Grubu sil"]');
-  await waitForDialogs(dialogCount, 1);
+  const spareConfirm = await waitDialog("confirm");
+  check("İkinci silme onayı grup adıyla soruldu", spareConfirm.message.includes(SPARE_LABEL), spareConfirm.message);
+  await answerDialog("confirm");
   await waitTab(SPARE_LABEL, false);
   check("İkinci grup silindi", !(await waitSavedGroup(SPARE, false)).includes(SPARE));
   const spareFallback = (await tabs()).find((tab) => tab.selected);
@@ -509,10 +550,10 @@ try {
   check("Yerleşik grubun adı değişti", (await tabs()).some((tab) => tab.text.includes(BUILTIN_RENAMED) && tab.selected));
   check("Yeni ad sunucuda saklandı", ((await request("/api/custom-groups")).data?.names ?? {}).TEKNISYEN === BUILTIN_RENAMED);
 
-  dialogCount = dialogs.length;
   await clickInList('button[aria-label="Grubu sil"]');
-  const hideDialogs = await waitForDialogs(dialogCount, 1);
-  check("Gizleme onayı grup adıyla soruldu", hideDialogs[0].type === "confirm" && hideDialogs[0].message.includes(BUILTIN_RENAMED), hideDialogs[0].message);
+  const hideConfirm = await waitDialog("confirm");
+  check("Gizleme onayı grup adıyla soruldu", hideConfirm.message.includes(BUILTIN_RENAMED), hideConfirm.message);
+  await answerDialog("confirm");
   await waitTab(BUILTIN_RENAMED, false);
   check("Gizlenen grubun sekmesi kalktı", !(await tabs()).some((tab) => tab.text.includes(BUILTIN_RENAMED)));
   check("Gizleme sunucuda saklandı", ((await request("/api/custom-groups")).data?.hidden ?? []).includes("TEKNISYEN"));

@@ -9,6 +9,7 @@ import {
   type Department, type Personnel, type LeaveRequest, personnelInDepartment,
 } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, SelectInput, TextArea, Badge, Spinner, EmptyState, Avatar, cx } from "@/components/ui-kit";
+import { alertDialog, confirmDialog } from "@/components/dialogs";
 import { downloadFromApi } from "@/lib/download";
 
 
@@ -94,12 +95,24 @@ export default function LeavesPage({
     catch (e) { setErr(e instanceof Error ? e.message : "Reddedilemedi"); }
   }
   async function cancelLeave(l: LeaveRequest) {
-    if (!confirm("Onaylanmış izin iptal edilsin mi? Puantajdaki izin kodları geri alınır.")) return;
+    const confirmed = await confirmDialog({
+      title: "İzni iptal et",
+      message: "Onaylanmış izin iptal edilsin mi? Puantajdaki izin kodları geri alınır.",
+      confirmLabel: "İptal et",
+      danger: true,
+    });
+    if (!confirmed) return;
     try { await api("/api/leaves", "PATCH", { id: l.id, action: "cancel" }); await load(); }
     catch (e) { setErr(e instanceof Error ? e.message : "İptal edilemedi"); }
   }
   async function deleteLeave(l: LeaveRequest) {
-    if (!confirm("İzin kaydı kalıcı olarak silinsin mi?")) return;
+    const confirmed = await confirmDialog({
+      title: "İzin kaydını sil",
+      message: "İzin kaydı kalıcı olarak silinsin mi?",
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/leaves", "DELETE", { id: l.id });
     await load();
   }
@@ -122,7 +135,7 @@ export default function LeavesPage({
     void downloadFromApi(
       `/api/export/izinler?dept=${selectedDept}&year=${year}&status=${filter}`,
       "izin_listesi.xlsx",
-    ).catch(e => alert(e instanceof Error ? e.message : "İndirme başarısız"));
+    ).catch(e => { void alertDialog({ title: "İndirme başarısız", message: e instanceof Error ? e.message : "İndirme başarısız" }); });
   }
 
   return (

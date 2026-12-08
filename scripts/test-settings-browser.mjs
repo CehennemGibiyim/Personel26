@@ -19,8 +19,17 @@ async function clickText(selector, text) {
   const clicked = await page.evaluate((selector, text) => { const button = [...document.querySelectorAll(selector)].find(el => el.textContent.includes(text)); if (!button) return false; button.click(); return true; }, selector, text);
   assert.ok(clicked, `Düğme bulunmalı: ${text}`);
 }
+// Onaylar uygulama içi diyalogla sorulur (ör. kaydedilmemiş ayarlar uyarısı).
+async function confirmIfOpen() {
+  const clicked = await page.evaluate(() => {
+    const button = document.querySelector('[data-dialog] [data-dialog-action="confirm"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  if (clicked) await page.waitForFunction(() => !document.querySelector('[data-dialog]'));
+}
 page.on('pageerror', error => pageErrors.push(error.message));
-page.on('dialog', dialog => dialog.accept());
 try {
   await page.setViewport({ width: 1440, height: 1000 });
   await page.goto(base, { waitUntil: 'networkidle0' });
@@ -102,7 +111,6 @@ try {
   await page.close();
   page = await browser.newPage();
   page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('dialog', dialog => dialog.accept());
   const navCdp = await page.createCDPSession();
   await navCdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
   await page.setViewport({ width: 1440, height: 1000 });
@@ -110,6 +118,7 @@ try {
   const names = ['Puantaj', 'Nöbet Çizelgesi', 'Maaş Bordro', 'Vardiya Şablonları', 'İzin Yönetimi', 'Değişim Talepleri', 'Personel Yönetimi', 'Adalet Analizi', 'Mevzuat Uyarıları', 'Duyurular', 'Yedekleme', 'Yardım & Kılavuz', 'Ayarlar'];
   for (const name of names) {
     await clickText('aside nav button', name);
+    await confirmIfOpen();
     await new Promise(resolve => setTimeout(resolve, 600));
     check(`Sol menü: ${name}`, await page.$eval('aside nav button[aria-current="page"]', (el, value) => el.textContent.includes(value), name));
     if (name === 'Personel Yönetimi') { await page.waitForSelector('table tbody tr'); check('TC maskeleme personel listesine uygulandı', await page.$eval('table tbody', el => el.textContent.includes('•••••••'))); }
@@ -136,6 +145,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.screen-root > aside').getBoundingClientRect().left >= -1);
   check('Mobil menü açılıyor', await page.$eval('.screen-root > aside', el => el.getBoundingClientRect().left >= -1));
   await clickText('aside nav button', 'Ayarlar');
+  await confirmIfOpen();
   await page.waitForFunction(() => document.querySelector('.screen-root > aside').getBoundingClientRect().right <= 1);
   await page.screenshot({ path: path.join(dir, 'settings-mobile.png'), fullPage: true });
   if (pageErrors.length) console.log('Tarayıcı sayfa hataları:\n - ' + pageErrors.join('\n - '));

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { MONTHS } from "@/lib/shared";
 import { useAvatarSrc } from "@/components/avatar-src";
+import { isDialogOpen } from "@/lib/dialog-store";
 
 export function cx(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -14,7 +15,8 @@ export function Modal({ title, icon, onClose, children, wide }: {
   title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
 }) {
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Onay penceresi açıkken Esc yalnızca onu kapatır; alttaki modal kapanmaz.
+    const h = (e: KeyboardEvent) => e.key === "Escape" && !isDialogOpen() && onClose();
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);

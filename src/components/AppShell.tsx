@@ -24,6 +24,7 @@ import BackupPage from "@/components/BackupPage";
 import HelpPage from "@/components/HelpPage";
 import SettingsPage from "@/components/SettingsPage";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/settings";
+import { DialogHost, alertDialog, confirmDialog } from "@/components/dialogs";
 import { APP_VERSION, BROWSER_ONLY } from "@/lib/app-info";
 import { fetchUpdateCheck } from "@/lib/update-client";
 import { latestReleaseNotes } from "@/lib/release-notes";
@@ -211,8 +212,19 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   const deptRef = useRef<HTMLDivElement | null>(null);
   const [bootError, setBootError] = useState("");
   const [settingsDirty, setSettingsDirty] = useState(false);
-  function navigate(key: PageKey) {
-    if (page === "ayarlar" && key !== "ayarlar" && settingsDirty && !window.confirm("Kaydedilmemiş ayarlarınız var. Kaydetmeden bu sayfadan ayrılmak istiyor musunuz?")) return;
+  // Grup işlemlerinde sunucu hatası (ör. 409: personelli grup) sayfa içinde gösterilir.
+  const [groupError, setGroupError] = useState("");
+  async function navigate(key: PageKey) {
+    if (page === "ayarlar" && key !== "ayarlar" && settingsDirty) {
+      const leave = await confirmDialog({
+        title: "Kaydedilmemiş ayarlar",
+        message: "Kaydedilmemiş ayarlarınız var. Kaydetmeden bu sayfadan ayrılmak istiyor musunuz?",
+        confirmLabel: "Ayrıl",
+        cancelLabel: "Ayarlarda kal",
+        danger: true,
+      });
+      if (!leave) return;
+    }
     setPage(key); setSidebarOpen(false);
   }
   useEffect(() => {
@@ -332,7 +344,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       setPersonnel(prev => prev.map(p => (staffGroupOf(p) === from ? { ...p, staffGroup: to } : p)));
       if (activeGroup === from) setStaffGroup(to);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Grup güncellenemedi.");
+      void alertDialog({ title: "Grup güncellenemedi", message: e instanceof Error ? e.message : "Grup güncellenemedi." });
     }
   }
   /**
@@ -341,10 +353,17 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
    */
   async function removeCustomGroup(g: StaffGroup) {
     const builtin = isBuiltinStaffGroup(g);
-    const message = builtin
-      ? `"${staffGroupMeta(g).label}" grubu sekmelerden gizlensin mi?\n\nPersonel ve çizelgeler silinmez; grubu "+ Özel" panelinden geri açabilirsiniz.`
-      : `"${staffGroupMeta(g).label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.\n\nYanlışsa silme sonrası 5 dakika içinde "Geri al" ile geri yükleyebilirsiniz.`;
-    if (!window.confirm(message)) return;
+    const label = staffGroupMeta(g).label;
+    setGroupError("");
+    const confirmed = await confirmDialog({
+      title: builtin ? "Grubu sekmelerden gizle" : "Grubu sil",
+      message: builtin
+        ? `"${label}" grubu sekmelerden gizlensin mi?\n\nPersonel ve çizelgeler silinmez; grubu "+ Özel" panelinden geri açabilirsiniz.`
+        : `"${label}" grubu silinsin mi? Grubun nöbet sütunları da silinir; personeli olan gruplar silinemez.\n\nYanlışsa silme sonrası 5 dakika içinde "Geri al" ile geri yükleyebilirsiniz.`,
+      confirmLabel: builtin ? "Gizle" : "Sil",
+      danger: !builtin,
+    });
+    if (!confirmed) return;
     try {
       const res = await fetch("/api/custom-groups", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -362,7 +381,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         });
       }
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Grup silinemedi.");
+      // 409 dahil sunucu reddi sayfa içinde, sekmelerin altında gösterilir.
+      setGroupError(e instanceof Error ? e.message : "Grup silinemedi.");
     }
   }
   /** Silinen özel grubu ve nöbet sütunlarını geri yükler (5 dakikalık pencere). */
@@ -379,7 +399,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       setDeletedGroups(prev => prev.filter(row => row.group !== g));
       setStaffGroup(g);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Grup geri alınamadı.");
+      void alertDialog({ title: "Grup geri alınamadı", message: e instanceof Error ? e.message : "Grup geri alınamadı." });
     }
   }
   /**
@@ -410,7 +430,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       applyGroupState(data);
       setStaffGroup(g);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Grup geri açılamadı.");
+      void alertDialog({ title: "Grup geri açılamadı", message: e instanceof Error ? e.message : "Grup geri açılamadı." });
     }
   }
   const groupIcon = (g: StaffGroup) => g === "SAGLIK" ? Stethoscope : g === "DESTEK" ? SprayCan : g === "TEKNISYEN" ? Wrench : ClipboardList;
@@ -425,7 +445,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               type="button"
               role="tab"
               aria-selected={activeGroup === g}
-              onClick={() => setStaffGroup(g)}
+              onClick={() => { setStaffGroup(g); setGroupError(""); }}
               title={`${meta.label} — ${meta.desc}`}
               className={cx(
                 "px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer whitespace-nowrap",
@@ -684,6 +704,23 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         </div>
         {/* Mobil grup seçimi */}
         {showGroup && <div className="lg:hidden px-3 pt-2">{groupSwitch(true)}</div>}
+        {showGroup && groupError && (
+          <div
+            role="alert"
+            data-group-error=""
+            className="mx-3 sm:mx-5 lg:mx-6 mt-3 flex items-start gap-2 bg-rose-500/10 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-4 py-2.5 anim-slide"
+          >
+            <span className="flex-1 leading-relaxed">{groupError}</span>
+            <button
+              type="button"
+              aria-label="Hatayı kapat"
+              onClick={() => setGroupError("")}
+              className="p-0.5 rounded text-rose-300/70 hover:text-rose-100 transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className={page === "ayarlar" ? "" : "px-3 sm:px-5 lg:px-6 py-4 max-w-[1600px]"}>
           {selectedDept && (
@@ -735,6 +772,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
           onClose={() => setGroupModal(null)}
         />
       )}
+
+      <DialogHost />
 
       {undoDelete && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] w-[min(92vw,460px)] rounded-xl border border-white/15 bg-[#0f172a]/95 backdrop-blur shadow-2xl shadow-black/70 px-4 py-3 flex items-center gap-3" role="status" aria-live="polite">
@@ -884,7 +923,13 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
       "",
       "Bu işlem geri alınamaz. Öncesinde Yedekleme sayfasından yedek almanız önerilir.",
     ];
-    if (!confirm(lines.join("\n"))) return;
+    const confirmed = await confirmDialog({
+      title: "Servisi sil",
+      message: lines.join("\n"),
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     setBusy(true); setMsg(null);
     try {
       await call("DELETE", { id: d.id });

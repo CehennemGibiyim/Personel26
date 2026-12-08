@@ -15,6 +15,7 @@ import { staffGroupMeta, defaultServiceName, type StaffGroup } from "@/lib/share
 import { getShiftRangeMetrics, parseShiftRange } from "@/lib/puantaj-engine";
 import { getDutyWarningSummary, warningText, isWarningFor } from "@/lib/roster-conflicts";
 import { Btn, Spinner, Modal, Field, TextInput, Badge, cx } from "@/components/ui-kit";
+import { confirmDialog } from "@/components/dialogs";
 import PrintArea, { openPrintPreview } from "@/components/PrintArea";
 import PrintOptionsModal from "@/components/PrintOptionsModal";
 import { downloadPanelPreview } from "@/lib/download-preview";
@@ -208,7 +209,13 @@ export default function NobetPage({
   }
   async function removeColumnReq(col: DutyColumn) {
     const linked = schedules.filter(s => String(s.columnKey ?? "") === col.key).length;
-    if (!confirm(`"${formatDutyColumn(col)}" sütunu silinsin mi?${linked ? ` Bu sütundaki ${linked} atama da silinecek!` : ""}`)) return;
+    const confirmed = await confirmDialog({
+      title: "Nöbet sütununu sil",
+      message: `"${formatDutyColumn(col)}" sütunu silinsin mi?${linked ? ` Bu sütundaki ${linked} atama da silinecek!` : ""}`,
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/roster/columns", "DELETE", { id: col.id });
     setColumns(prev => prev.filter(c => c.id !== col.id));
     load();
@@ -234,7 +241,13 @@ export default function NobetPage({
     const cols = normalizeTemplateColumns(t.slots);
     if (!cols.length) return;
     if (schedules.length && clearOnApply) {
-      if (!confirm(`"${t.name}" uygulanacak ve ${MONTHS[month]} ${year} ayındaki ${schedules.length} atama silinecek. Diğer aylar korunur. Devam?`)) return;
+      const confirmed = await confirmDialog({
+        title: "Şablonu uygula",
+        message: `"${t.name}" uygulanacak ve ${MONTHS[month]} ${year} ayındaki ${schedules.length} atama silinecek. Diğer aylar korunur. Devam?`,
+        confirmLabel: "Uygula",
+        danger: true,
+      });
+      if (!confirmed) return;
     }
     setBusy(true); setError(""); setMsg("");
     try {
@@ -245,7 +258,13 @@ export default function NobetPage({
     finally { setBusy(false); }
   }
   async function deleteTemplate(t: ShiftTemplate) {
-    if (!confirm(`"${t.name}" şablonu silinsin mi?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Şablonu sil",
+      message: `"${t.name}" şablonu silinsin mi?`,
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/templates", "DELETE", { id: t.id });
     setTemplates(prev => prev.filter(x => x.id !== t.id));
   }
@@ -253,7 +272,13 @@ export default function NobetPage({
   async function processTemplate(t: ShiftTemplate) {
     const cols = normalizeTemplateColumns(t.slots);
     if (!cols.length) return;
-    if (!confirm(`"${t.name}" şablonu ${deptName} servisinde ${MONTHS[month]} ${year} ayına işlenecek:\n• ${cols.length} sütun kurulacak\n• Ay dengeli taslakla doldurulacak\n• Mevcut ${schedules.length} atama silinecek\n\nDevam?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Şablonu işle",
+      message: `"${t.name}" şablonu ${deptName} servisinde ${MONTHS[month]} ${year} ayına işlenecek:\n• ${cols.length} sütun kurulacak\n• Ay dengeli taslakla doldurulacak\n• Mevcut ${schedules.length} atama silinecek\n\nDevam?`,
+      confirmLabel: "İşle",
+      danger: true,
+    });
+    if (!confirmed) return;
     setBusy(true); setError(""); setMsg("");
     try {
       const res = await api("/api/templates/process", "POST", {
@@ -267,7 +292,12 @@ export default function NobetPage({
   /** Şablonun içeriğini mevcut sütun düzeniyle güncelle. */
   async function updateTemplateFromColumns(t: ShiftTemplate) {
     if (!columns.length) { setError("Güncellemek için önce sütun tanımlayın."); return; }
-    if (!confirm(`"${t.name}" şablonunun içeriği mevcut ${columns.length} sütunla değiştirilsin mi?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Şablonu güncelle",
+      message: `"${t.name}" şablonunun içeriği mevcut ${columns.length} sütunla değiştirilsin mi?`,
+      confirmLabel: "Güncelle",
+    });
+    if (!confirmed) return;
     setError(""); setMsg("");
     try {
       await api("/api/templates", "PATCH", {
@@ -295,7 +325,15 @@ export default function NobetPage({
   async function runDraft() {
     if (!columns.length) { setError("Önce nöbet sütunu tanımlayın."); return; }
     const overwrite = schedules.length > 0;
-    if (overwrite && !confirm(`Mevcut ${schedules.length} atama silinip dengeli taslak oluşturulacak. Devam?`)) return;
+    if (overwrite) {
+      const confirmed = await confirmDialog({
+        title: "Taslağı yeniden oluştur",
+        message: `Mevcut ${schedules.length} atama silinip dengeli taslak oluşturulacak. Devam?`,
+        confirmLabel: "Oluştur",
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
     setBusy(true); setError(""); setMsg("");
     try {
       const res = await api("/api/roster/draft", "POST", { departmentId: selectedDept, year, month, overwrite, staffGroup });

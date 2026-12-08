@@ -7,6 +7,7 @@ import {
 } from "@/lib/shared";
 import { staffGroupMeta, type StaffGroup } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, cx } from "@/components/ui-kit";
+import { confirmDialog } from "@/components/dialogs";
 
 async function api(path: string, method: string, body?: unknown) {
   const res = await fetch(path, {
@@ -83,7 +84,13 @@ export default function TemplatesPage({
   }
 
   async function removeTemplate(id: string) {
-    if (!confirm("Şablon silinsin mi?")) return;
+    const confirmed = await confirmDialog({
+      title: "Şablonu sil",
+      message: "Şablon silinsin mi?",
+      confirmLabel: "Sil",
+      danger: true,
+    });
+    if (!confirmed) return;
     await api("/api/templates", "DELETE", { id });
     await onTemplatesChanged();
   }
@@ -91,7 +98,15 @@ export default function TemplatesPage({
   async function applyTemplate(t: ShiftTemplate) {
     const cols = normalizeTemplateColumns(t.slots);
     if (!cols.length) return;
-    if (clearOnApply && !confirm(`"${t.name}" şablonu ${deptName} servisine uygulanacak ve ${MONTHS[month]} ${year} ayındaki atamalar silinecek. Diğer aylar korunur. Devam?`)) return;
+    if (clearOnApply) {
+      const confirmed = await confirmDialog({
+        title: "Şablonu uygula",
+        message: `"${t.name}" şablonu ${deptName} servisine uygulanacak ve ${MONTHS[month]} ${year} ayındaki atamalar silinecek. Diğer aylar korunur. Devam?`,
+        confirmLabel: "Uygula",
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
     setBusy(true); setErr(""); setMsg("");
     try {
       const res = await api("/api/templates/apply", "POST", {
@@ -106,7 +121,13 @@ export default function TemplatesPage({
   async function processTemplate(t: ShiftTemplate) {
     const cols = normalizeTemplateColumns(t.slots);
     if (!cols.length) return;
-    if (!confirm(`"${t.name}" şablonu ${deptName} servisinde ${MONTHS[month]} ${year} ayına işlenecek:\n• ${cols.length} sütun kurulacak\n• Ay dengeli taslakla doldurulacak\n• Mevcut atamalar silinecek\n\nDevam?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Şablonu işle",
+      message: `"${t.name}" şablonu ${deptName} servisinde ${MONTHS[month]} ${year} ayına işlenecek:\n• ${cols.length} sütun kurulacak\n• Ay dengeli taslakla doldurulacak\n• Mevcut atamalar silinecek\n\nDevam?`,
+      confirmLabel: "İşle",
+      danger: true,
+    });
+    if (!confirmed) return;
     setBusy(true); setErr(""); setMsg("");
     try {
       const res = await api("/api/templates/process", "POST", {
