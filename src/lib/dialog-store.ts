@@ -1,10 +1,10 @@
 /**
- * Uygulama içi onay/bilgi penceresinin durumu. Tarayıcının window.confirm /
- * window.alert kutuları yerine tek bir pencere kullanılır; bu modül React'ten
- * bağımsızdır, böylece ui-kit ve testler de aynı durumu okuyabilir.
+ * Uygulama içi onay/bilgi/girdi penceresinin durumu. Tarayıcının window.confirm /
+ * window.alert / window.prompt kutuları yerine tek bir pencere kullanılır; bu
+ * modül React'ten bağımsızdır, böylece ui-kit ve testler de aynı durumu okuyabilir.
  */
 export type DialogRequest = {
-  kind: "confirm" | "alert";
+  kind: "confirm" | "alert" | "prompt";
   title?: string;
   /** Satır sonları korunur (whitespace-pre-line). */
   message: string;
@@ -12,9 +12,18 @@ export type DialogRequest = {
   cancelLabel?: string;
   /** Yıkıcı işlemlerde onay düğmesi kırmızı, odak "Vazgeç" üzerinde başlar. */
   danger?: boolean;
+  /** prompt: metin alanının etiketi (ekran okuyucu ve görsel etiket). */
+  inputLabel?: string;
+  /** prompt: alanın başlangıç değeri. */
+  defaultValue?: string;
+  /** prompt: boş alan için ipucu metni. */
+  placeholder?: string;
 };
 
-export type DialogEntry = DialogRequest & { resolve: (value: boolean) => void };
+/** Onay/bilgi penceresi boolean, girdi penceresi metin ya da vazgeç (null) döner. */
+export type DialogResult = boolean | string | null;
+
+export type DialogEntry = DialogRequest & { resolve: (value: DialogResult) => void };
 
 let current: DialogEntry | null = null;
 const queue: DialogEntry[] = [];
@@ -39,15 +48,15 @@ export function isDialogOpen() {
 }
 
 /** Pencereyi kapatır; sırada bekleyen istek varsa onu açar. */
-export function closeDialog(value: boolean) {
+export function closeDialog(value: DialogResult) {
   const done = current;
   current = queue.shift() ?? null;
   done?.resolve(value);
   emit();
 }
 
-/** İsteği kuyruğa alır; pencere kapandığında onay (true) / vazgeç (false) döner. */
-export function openDialog(request: DialogRequest): Promise<boolean> {
+/** İsteği kuyruğa alır; pencere kapandığında sonuç değeri döner. */
+export function openDialog(request: DialogRequest): Promise<DialogResult> {
   return new Promise((resolve) => {
     const entry: DialogEntry = { ...request, resolve };
     if (current) queue.push(entry);

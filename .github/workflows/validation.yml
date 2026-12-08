@@ -72,6 +72,11 @@ jobs:
       # geçerli gruba dönüş.
       - name: Özel grup sekmesi düğmeleri tarayıcı testi
         run: bash scripts/run-with-server.sh "node scripts/test-custom-groups-browser.mjs"
+      # Erişilebilir pencereler gerçek tarayıcıda: ui-kit Modal (aria-modal, odak
+      # tuzağı, Esc, odak iadesi) ve izin reddi gerekçesinin window.prompt yerine
+      # uygulama içi girdi penceresiyle sorulması.
+      - name: Erişilebilir pencere tarayıcı testi
+        run: bash scripts/run-with-server.sh "node scripts/test-dialogs-a11y-browser.mjs"
       # Ayrı, her koşuda sıfırdan kurulan veritabanı; kendi verisini kendisi tohumlar.
       - name: Postgres duman testi (yalitilmis bos veritabani)
         run: npm run smoke

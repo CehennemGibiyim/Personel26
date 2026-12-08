@@ -9,7 +9,7 @@ import {
   type Department, type Personnel, type LeaveRequest, personnelInDepartment,
 } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, SelectInput, TextArea, Badge, Spinner, EmptyState, Avatar, cx } from "@/components/ui-kit";
-import { alertDialog, confirmDialog } from "@/components/dialogs";
+import { alertDialog, confirmDialog, promptDialog } from "@/components/dialogs";
 import { downloadFromApi } from "@/lib/download";
 
 
@@ -88,7 +88,15 @@ export default function LeavesPage({
     } catch (e) { setErr(e instanceof Error ? e.message : "Onaylanamadı"); }
   }
   async function rejectLeave(l: LeaveRequest) {
-    const note = prompt("Ret gerekçesi (opsiyonel):") ?? "";
+    // window.prompt yerine: aynı erişilebilir pencere; vazgeçilirse istek gönderilmez.
+    const note = await promptDialog({
+      title: "İzni reddet",
+      message: "Talebi reddetme gerekçesini yazabilirsiniz. Gerekçe opsiyoneldir.",
+      inputLabel: "Ret gerekçesi",
+      placeholder: "örn. Servis yoğunluğu",
+      confirmLabel: "Reddet",
+      danger: true,
+    });
     if (note === null) return;
     setErr("");
     try { await api("/api/leaves", "PATCH", { id: l.id, action: "reject", by: signerFor(l.approvalStage), note }); await load(); }

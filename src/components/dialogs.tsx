@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { cx } from "@/components/ui-kit";
 import {
@@ -13,27 +13,38 @@ import {
  */
 export function confirmDialog(options: Omit<DialogRequest, "kind"> | string): Promise<boolean> {
   const request = typeof options === "string" ? { message: options } : options;
-  return openDialog({ ...request, kind: "confirm" });
+  return openDialog({ ...request, kind: "confirm" }).then((value) => value === true);
 }
 
 /** window.alert yerine: tek düğmeli bilgi penceresi. */
 export function alertDialog(options: Omit<DialogRequest, "kind"> | string): Promise<boolean> {
   const request = typeof options === "string" ? { message: options } : options;
-  return openDialog({ ...request, kind: "alert" });
+  return openDialog({ ...request, kind: "alert" }).then((value) => value === true);
+}
+
+/**
+ * window.prompt yerine: tek satırlık metin isteyen pencere. Metinle onaylanırsa
+ * girilen değer (boş olabilir), vazgeçilirse/Esc ile kapanırsa null döner.
+ */
+export function promptDialog(options: Omit<DialogRequest, "kind">): Promise<string | null> {
+  return openDialog({ ...options, kind: "prompt" }).then((value) => (typeof value === "string" ? value : null));
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Onay/bilgi penceresini çizen tek bileşen. Uygulama kökünde bir kez yer alır;
- * istekler `confirmDialog` / `alertDialog` ile gelir.
+ * Onay/bilgi/girdi penceresini çizen tek bileşen. Uygulama kökünde bir kez yer alır;
+ * istekler `confirmDialog` / `alertDialog` / `promptDialog` ile gelir.
  *
- * Erişilebilirlik: role="alertdialog", aria-modal, başlık/açıklama bağlantısı,
- * açılışta odak taşıma, Tab/Shift+Tab tuzağı, Esc ile kapatma ve kapanışta
- * odağı açan öğeye geri verme.
+ * Erişilebilirlik: role="alertdialog" (girdi için role="dialog"), aria-modal,
+ * başlık/açıklama bağlantısı, açılışta odak taşıma, Tab/Shift+Tab tuzağı,
+ * Esc ile kapatma ve kapanışta odağı açan öğeye geri verme.
  */
 export function DialogHost() {
   const [entry, setEntry] = useState<DialogEntry | null>(null);
+  // Girdi penceresinde yazılan metin, ait olduğu istek ile birlikte tutulur;
+  // yeni istek geldiğinde eski taslak kendiliğinden geçersiz olur.
+  const [draft, setDraft] = useState<{ source: DialogEntry; value: string } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
 
@@ -56,6 +67,10 @@ export function DialogHost() {
     };
   }, [entry]);
 
+  const text = draft && draft.source === entry ? draft.value : (entry?.defaultValue ?? "");
+  const cancel = () => closeDialog(entry?.kind === "prompt" ? null : false);
+  const submit = () => closeDialog(entry?.kind === "prompt" ? text : true);
+
   useEffect(() => {
     if (!entry) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -63,7 +78,7 @@ export function DialogHost() {
         // Modal da Esc dinliyor; onay penceresi açıkken yalnızca bu kapanmalı.
         event.preventDefault();
         event.stopPropagation();
-        closeDialog(false);
+        closeDialog(entry.kind === "prompt" ? null : false);
         return;
       }
       if (event.key !== "Tab") return;
@@ -83,18 +98,24 @@ export function DialogHost() {
 
   if (!entry) return null;
   const alert = entry.kind === "alert";
+  const prompt = entry.kind === "prompt";
   const confirmLabel = entry.confirmLabel ?? (alert ? "Tamam" : "Onayla");
-  const confirmOnFocus = !entry.danger || alert;
+  const confirmOnFocus = prompt || !entry.danger || alert;
+  const title = entry.title ?? (alert ? "Bilgi" : prompt ? "Girdi gerekli" : "Onay gerekli");
+
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") { event.preventDefault(); submit(); }
+  }
 
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-[fadeIn_.15s_ease]"
       data-dialog={entry.kind}
-      onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog(false); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) cancel(); }}
     >
       <div
         ref={panelRef}
-        role="alertdialog"
+        role={prompt ? "dialog" : "alertdialog"}
         aria-modal="true"
         aria-labelledby="p26-dialog-title"
         aria-describedby="p26-dialog-message"
@@ -105,12 +126,12 @@ export function DialogHost() {
             {entry.danger && !alert
               ? <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
               : <Info className="w-4 h-4 text-sky-300 shrink-0" />}
-            {entry.title ?? (alert ? "Bilgi" : "Onay gerekli")}
+            {title}
           </h2>
           <button
             type="button"
             aria-label="Pencereyi kapat"
-            onClick={() => closeDialog(false)}
+            onClick={cancel}
             className="text-white/40 hover:text-white transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -118,13 +139,31 @@ export function DialogHost() {
         </div>
         <div className="p-5 space-y-4">
           <p id="p26-dialog-message" className="text-white/75 text-xs leading-relaxed whitespace-pre-line">{entry.message}</p>
+          {prompt && (
+            <div>
+              <label htmlFor="p26-dialog-input" className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">
+                {entry.inputLabel ?? "Metin"}
+              </label>
+              <input
+                id="p26-dialog-input"
+                data-dialog-input=""
+                data-autofocus=""
+                type="text"
+                value={text}
+                placeholder={entry.placeholder}
+                onChange={(event) => setDraft({ source: entry, value: event.target.value })}
+                onKeyDown={onInputKeyDown}
+                className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
+              />
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             {!alert && (
               <button
                 type="button"
                 data-dialog-action="cancel"
-                data-autofocus={entry.danger ? "" : undefined}
-                onClick={() => closeDialog(false)}
+                data-autofocus={entry.danger && !prompt ? "" : undefined}
+                onClick={cancel}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/12 hover:text-white hover:border-white/25 transition active:scale-[.97] cursor-pointer"
               >
                 {entry.cancelLabel ?? "Vazgeç"}
@@ -133,8 +172,8 @@ export function DialogHost() {
             <button
               type="button"
               data-dialog-action="confirm"
-              data-autofocus={confirmOnFocus ? "" : undefined}
-              onClick={() => closeDialog(true)}
+              data-autofocus={confirmOnFocus && !prompt ? "" : undefined}
+              onClick={submit}
               className={cx(
                 "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-white shadow-lg transition active:scale-[.97] cursor-pointer",
                 entry.danger

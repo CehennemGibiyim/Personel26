@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import Image from "next/image";
 import { X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { MONTHS } from "@/lib/shared";
@@ -11,29 +11,77 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 }
 
 // ─── Modal ───
+const MODAL_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Panel biçimindeki modal.
+ *
+ * Erişilebilirlik: role="dialog" + aria-modal, başlık bağlantısı (aria-labelledby),
+ * açılışta odağın panele taşınması, Tab/Shift+Tab tuzağı, Esc ile kapatma ve
+ * kapanışta odağın açan öğeye geri verilmesi.
+ */
 export function Modal({ title, icon, onClose, children, wide }: {
   title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+
+  // Açılışta odak panele (varsa ilk alana) taşınır, kapanışta açan öğeye döner.
   useEffect(() => {
-    // Onay penceresi açıkken Esc yalnızca onu kapatır; alttaki modal kapanmaz.
-    const h = (e: KeyboardEvent) => e.key === "Escape" && !isDialogOpen() && onClose();
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    const target = panel?.querySelector<HTMLElement>("[data-autofocus]")
+      ?? panel?.querySelector<HTMLElement>(`[data-modal-body] ${MODAL_FOCUSABLE}`)
+      ?? panel;
+    target?.focus();
+    return () => {
+      if (previous && previous.isConnected) previous.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      // Onay penceresi açıkken Esc/Tab yalnızca onu yönetir; alttaki modal kapanmaz.
+      if (!panel || isDialogOpen()) return;
+      // Üst üste açılan modallerde yalnızca en üstteki (sonuncu) tuşları işler.
+      const panels = [...document.querySelectorAll<HTMLElement>("[data-modal-panel]")];
+      if (panels[panels.length - 1] !== panel) return;
+      if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+      if (event.key !== "Tab") return;
+      const items = [...panel.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE)];
+      if (!items.length) { event.preventDefault(); panel.focus(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!panel.contains(active)) { event.preventDefault(); first.focus(); return; }
+      if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-[fadeIn_.15s_ease]" onClick={onClose}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-modal-panel=""
         className={cx(
-          "panel max-h-[90vh] overflow-y-auto shadow-2xl shadow-black/50 animate-[popIn_.18s_ease]",
+          "panel max-h-[90vh] overflow-y-auto shadow-2xl shadow-black/50 animate-[popIn_.18s_ease] outline-none",
           wide ? "w-full max-w-3xl" : "w-full max-w-md"
         )}
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 sticky top-0 bg-[#101827]/95 backdrop-blur z-10 rounded-t-2xl">
-          <h2 className="text-white font-semibold text-xs flex items-center gap-2">{icon}{title}</h2>
-          <button onClick={onClose} className="text-white/40 hover:text-white transition"><X className="w-4 h-4" /></button>
+          <h2 id={titleId} className="text-white font-semibold text-xs flex items-center gap-2">{icon}{title}</h2>
+          <button type="button" aria-label="Pencereyi kapat" onClick={onClose} className="text-white/40 hover:text-white transition cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5" data-modal-body="">{children}</div>
       </div>
     </div>
   );

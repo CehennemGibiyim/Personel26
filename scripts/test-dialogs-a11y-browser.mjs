@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import puppeteer from "puppeteer";
+
+/**
+ * Personel26 — erişilebilir pencere davranışını gerçek tarayıcıda dener:
+ *   1. ui-kit Modal (Yeni İzin Talebi): role="dialog", aria-modal, başlık
+ *      bağlantısı, açılışta odak taşıma, Tab tuzağı, Esc ve odak iadesi.
+ *   2. İzin reddi: window.prompt yerine açılan girdi penceresi (role="dialog"),
+ *      alan odağı, Tab tuzağı, Enter ile gönderme ve kaydedilen gerekçe.
+ *   3. Aynı pencerede Esc: istek gönderilmez, izin "Bekliyor" kalır ve odak
+ *      "Reddet" düğmesine geri döner.
+ *
+ * Sunucu DATABASE_URL ile çalışıyor olmalıdır; bu betik HTTP kullanır.
+ *
+ *   TEST_BASE_URL=http://127.0.0.1:3000 node scripts/test-dialogs-a11y-browser.mjs
+ */
+
+const base = (process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const stamp = Date.now().toString(36).toUpperCase();
+const DEPT_NAME = `TEST DİYALOG SERVİSİ ${stamp}`;
+const PERSON_A = `TEST DİYALOG PERSONEL A ${stamp}`;
+const PERSON_B = `TEST DİYALOG PERSONEL B ${stamp}`;
+const NOTE = `test ret gerekçesi ${stamp}`;
+const ARTIFACT_DIR = process.env.TEST_ARTIFACT_DIR ?? ".artifacts/browser";
+
+let passed = 0;
+let browser = null;
+let page = null;
+const consoleLog = [];
+const pageErrors = [];
+let departmentId = null;
+const createdPersonIds = [];
+const createdLeaveIds = [];
+
+function check(name, condition, detail = "") {
+  assert.ok(condition, detail ? `${name} (${detail})` : name);
+  passed++;
+  console.log(`PASS ${name}`);
+}
+
+function writeStepSummary(ok, detail = {}) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  const rows = [`| Geçen kontrol | ${passed} |`, `| Sonuç | ${ok ? "başarılı" : "başarısız"} |`];
+  if (detail.error) rows.push(`| Hata | ${String(detail.error.message ?? detail.error).replace(/\|/g, "\\|").slice(0, 300)} |`);
+  try {
+    writeFileSync(summaryPath, [
+      `### Erişilebilir pencere testi — ${ok ? "başarılı" : "başarısız"}`, "",
+      "| Alan | Değer |", "| --- | --- |", ...rows, `| Adres | ${base} |`, "",
+    ].join("\n") + "\n", { flag: "a" });
+  } catch { /* özet yazılamasa da test sonucu değişmez */ }
+}
+
+/** Başarısız koşuda ekran görüntüsü, DOM dökümü ve konsol kaydı bırakır. */
+async function saveFailureArtifacts(error) {
+  const files = [];
+  try {
+    mkdirSync(ARTIFACT_DIR, { recursive: true });
+    const baseName = join(ARTIFACT_DIR, `diyalog-hata-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    if (page) {
+      await page.screenshot({ path: `${baseName}.png`, fullPage: true });
+      files.push(`${baseName}.png`);
+      writeFileSync(`${baseName}.html`, await page.content());
+      files.push(`${baseName}.html`);
+    }
+    writeFileSync(`${baseName}.log`, [
+      `Hata: ${error instanceof Error ? error.stack ?? error.message : String(error)}`,
+      `Adres: ${page?.url?.() ?? base}`,
+      "", "--- Tarayıcı konsolu ---", ...(consoleLog.length ? consoleLog : ["(kayıt yok)"]),
+      "", "--- Sayfa hataları ---", ...(pageErrors.length ? pageErrors : ["(yok)"]),
+    ].join("\n"));
+    files.push(`${baseName}.log`);
+    console.error(`\nHata artefaktları: ${files.join(", ")}`);
+  } catch (dumpError) {
+    console.error(`Artefakt yazılamadı: ${dumpError}`);
+  }
+  return files;
+}
+
+async function request(path, init = {}) {
+  const response = await fetch(base + path, {
+    ...init,
+    headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) },
+  });
+  const data = await response.json().catch(() => null);
+  return { response, data };
+}
+
+const leavesOf = async (personId) =>
+  ((await request(`/api/leaves?personnel=${personId}`)).data?.leaves ?? []);
+const leaveById = async (personId, id) => (await leavesOf(personId)).find((leave) => leave.id === id);
+/** Sunucu güncellemesi asenkron bittiğinden durum kısa süre beklenerek doğrulanır. */
+async function waitLeave(personId, id, predicate, timeout = 8000) {
+  const started = Date.now();
+  for (;;) {
+    const leave = await leaveById(personId, id);
+    if (predicate(leave) || Date.now() - started > timeout) return leave;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+}
+
+function isoDate(offsetDays) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
+try {
+  // ── Hazırlık: servis, iki personel ve iki bekleyen izin talebi ──
+  const health = await request("/api/health");
+  check("Sunucu ve veritabanı hazır", health.data?.ok === true);
+
+  departmentId = (await request("/api/departments", { method: "POST", body: JSON.stringify({ name: DEPT_NAME }) }))
+    .data?.department?.id;
+  check("Test servisi oluşturuldu", Boolean(departmentId));
+  for (const name of [PERSON_A, PERSON_B]) {
+    const created = await request("/api/personnel", {
+      method: "POST",
+      body: JSON.stringify({ name, personnelType: "MEMUR", staffGroup: "SAGLIK", departmentId }),
+    });
+    createdPersonIds.push(created.data?.personnel?.id);
+  }
+  check("İki personel oluşturuldu", createdPersonIds.every(Boolean) && createdPersonIds.length === 2);
+  for (const personId of createdPersonIds) {
+    const created = await request("/api/leaves", {
+      method: "POST",
+      body: JSON.stringify({ personnelId: personId, leaveType: "YILLIK", startDate: isoDate(30), endDate: isoDate(31) }),
+    });
+    createdLeaveIds.push(created.data?.leave?.id);
+  }
+  check("İki bekleyen izin talebi oluşturuldu", createdLeaveIds.every(Boolean) && createdLeaveIds.length === 2);
+  const [leaveA, leaveB] = createdLeaveIds;
+
+  browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
+  page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 950 });
+  page.on("console", (message) => consoleLog.push(`[${message.type()}] ${message.text()}`));
+  page.on("pageerror", (error) => pageErrors.push(String(error).slice(0, 200)));
+
+  const clickByText = async (selector, text) => {
+    const clicked = await page.evaluate((selector, text) => {
+      const node = [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(text));
+      if (!node) return false;
+      // Gerçek tıklamada odak düğmede olur; pencere kapanınca odak buraya döner.
+      node.focus?.();
+      node.click();
+      return true;
+    }, selector, text);
+    assert.ok(clicked, `Öğe bulunmalı: ${text}`);
+  };
+
+  await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
+  await page.waitForSelector("aside nav button");
+  await clickByText("aside nav button", "İzin Yönetimi");
+  await page.waitForFunction(() => document.body.textContent.includes("İzin Yönetimi"), { timeout: 8000 });
+
+  // Test servisi seçilir (masaüstü ve mobil için iki seçici var; görünür olan).
+  const opened = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button[aria-haspopup="listbox"]')]
+      .find((node) => node.getBoundingClientRect().width > 0);
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+  check("Servis seçici açıldı", opened);
+  const picked = await page.evaluate((name) => {
+    const lists = [...document.querySelectorAll('[role="listbox"]')].filter((list) => list.getBoundingClientRect().width > 0);
+    const option = lists.flatMap((list) => [...list.querySelectorAll('[role="option"]')])
+      .find((node) => node.textContent.includes(name));
+    if (!option) return false;
+    option.click();
+    return true;
+  }, DEPT_NAME);
+  check("Test servisi seçildi", picked);
+  await page.waitForFunction((name) => document.body.textContent.includes(name), { timeout: 10000 }, PERSON_A);
+
+  // ── 1) ui-kit Modal: rol, aria-modal, başlık bağlantısı, odak, Tab tuzağı ──
+  await clickByText("button", "Yeni İzin Talebi");
+  await page.waitForSelector("[data-modal-panel]", { timeout: 8000 });
+  const modal = await page.evaluate(() => {
+    const panel = document.querySelector("[data-modal-panel]");
+    const titleId = panel?.getAttribute("aria-labelledby");
+    const title = titleId ? document.getElementById(titleId) : null;
+    return {
+      role: panel?.getAttribute("role"),
+      modal: panel?.getAttribute("aria-modal"),
+      titleLinked: Boolean(title && title.textContent.includes("Yeni İzin Talebi")),
+      focusInside: Boolean(panel?.contains(document.activeElement)),
+      focusTag: document.activeElement?.tagName ?? "",
+    };
+  });
+  check("Modal role=\"dialog\" ve aria-modal bildiriyor", modal.role === "dialog" && modal.modal === "true", JSON.stringify(modal));
+  check("Modal başlığı aria-labelledby ile bağlı", modal.titleLinked, JSON.stringify(modal));
+  check("Modal açılışta odağı içine taşıyor", modal.focusInside && modal.focusTag !== "BODY", JSON.stringify(modal));
+
+  const tabStaysInside = async (selector, presses) => {
+    const results = [];
+    for (let index = 0; index < presses; index++) {
+      await page.keyboard.press("Tab");
+      results.push(await page.evaluate((selector) => {
+        const panel = document.querySelector(selector);
+        return Boolean(panel && panel.contains(document.activeElement));
+      }, selector));
+    }
+    return results.every(Boolean);
+  };
+  check("Modal içinde Tab tuzağı odağı dışarı kaçırmıyor", await tabStaysInside("[data-modal-panel]", 6));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-modal-panel]"), { timeout: 8000 });
+  check("Esc Modal'ı kapatıyor", true);
+  check("Kapanınca odak açan düğmeye döndü", await page.evaluate(
+    () => document.activeElement?.textContent?.includes("Yeni İzin Talebi") === true,
+  ));
+
+  // ── 2) İzin reddi: uygulama içi girdi penceresi ──
+  const openReject = async (personName) => {
+    const clicked = await page.evaluate((name) => {
+      const row = [...document.querySelectorAll(".panel")].find((el) => el.textContent.includes(name));
+      const button = row && [...row.querySelectorAll("button")].find((node) => node.textContent.trim() === "Reddet");
+      if (!button) return false;
+      button.focus();
+      button.click();
+      return true;
+    }, personName);
+    assert.ok(clicked, `"Reddet" düğmesi bulunmalı: ${personName}`);
+    await page.waitForSelector('[data-dialog="prompt"]', { timeout: 8000 });
+  };
+  const dialogInfo = () => page.evaluate(() => {
+    const root = document.querySelector("[data-dialog]");
+    const panel = root?.querySelector('[role="dialog"]');
+    const input = panel?.querySelector("[data-dialog-input]");
+    const titleId = panel?.getAttribute("aria-labelledby");
+    return {
+      kind: root?.getAttribute("data-dialog"),
+      role: panel?.getAttribute("role"),
+      modal: panel?.getAttribute("aria-modal"),
+      titleLinked: Boolean(titleId && document.getElementById(titleId)?.textContent?.includes("İzni reddet")),
+      described: Boolean(panel?.getAttribute("aria-describedby") && document.getElementById(panel.getAttribute("aria-describedby"))),
+      focusOnInput: Boolean(input && document.activeElement === input),
+      inputLabelled: Boolean(input?.labels?.[0]?.textContent?.includes("Ret gerekçesi")),
+      buttons: [...(panel?.querySelectorAll("[data-dialog-action]") ?? [])].map((button) => button.textContent.trim()),
+    };
+  });
+
+  await openReject(PERSON_A);
+  const prompt = await dialogInfo();
+  check("Red gerekçesi tarayıcı prompt'u değil uygulama içi pencere", prompt.kind === "prompt", JSON.stringify(prompt));
+  check("Girdi penceresi role=\"dialog\" ve aria-modal bildiriyor", prompt.role === "dialog" && prompt.modal === "true", JSON.stringify(prompt));
+  check("Girdi penceresinin başlığı ve açıklaması bağlı", prompt.titleLinked && prompt.described, JSON.stringify(prompt));
+  check("Girdi penceresi alanı etiketli ve odak alanda", prompt.focusOnInput && prompt.inputLabelled, JSON.stringify(prompt));
+  check("Girdi penceresinde Reddet ve Vazgeç düğmeleri var",
+    prompt.buttons.includes("Reddet") && prompt.buttons.includes("Vazgeç"), JSON.stringify(prompt.buttons));
+  check("Girdi penceresinde Tab tuzağı çalışıyor", await tabStaysInside('[data-dialog="prompt"]', 5));
+
+  await page.locator("[data-dialog-input]").fill(NOTE);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
+  const rejected = await waitLeave(createdPersonIds[0], leaveA, (leave) => leave?.status === "REJECTED");
+  check("Enter gerekçeyi gönderdi ve izin reddedildi", rejected?.status === "REJECTED", JSON.stringify(rejected?.status));
+  check("Girilen gerekçe kayda yazıldı", rejected?.decisionNote === NOTE, String(rejected?.decisionNote));
+  await page.waitForFunction((name) => {
+    const row = [...document.querySelectorAll(".panel")].find((el) => el.textContent.includes(name));
+    return Boolean(row?.textContent.includes("Reddedildi"));
+  }, { timeout: 8000 }, PERSON_A);
+  check("Reddedilen izin satırı sayfada güncellendi", true);
+
+  // ── 3) Esc: istek gönderilmez, izin bekliyor kalır, odak geri döner ──
+  await openReject(PERSON_B);
+  check("İkinci talep için girdi penceresi yeniden açıldı", (await dialogInfo()).kind === "prompt");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog]"), { timeout: 8000 });
+  check("Esc girdi penceresini kapatıyor", true);
+  check("Esc sonrası odak \"Reddet\" düğmesine döndü", await page.evaluate(() =>
+    document.activeElement?.textContent?.trim() === "Reddet"));
+  // Vazgeçilen istekte sunucuya hiç istek gitmemeli; kısa bekleme sonrası hâlâ bekliyor.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const stillPending = await leaveById(createdPersonIds[1], leaveB);
+  check("Vazgeçilen reddetmede izin bekliyor kaldı", stillPending?.status === "PENDING", String(stillPending?.status));
+  check("Vazgeçilen reddetmede gerekçe yazılmadı", stillPending?.decisionNote == null, String(stillPending?.decisionNote));
+
+  check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
+} catch (error) {
+  const files = await saveFailureArtifacts(error);
+  writeStepSummary(false, { error, files });
+  throw error;
+} finally {
+  for (const id of createdLeaveIds.filter(Boolean)) {
+    await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id }) }).catch(() => {});
+  }
+  for (const id of createdPersonIds.filter(Boolean)) {
+    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id, hard: true }) }).catch(() => {});
+  }
+  if (departmentId) {
+    await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: departmentId }) }).catch(() => {});
+  }
+  await browser?.close().catch(() => {});
+}
+
+console.log(`\n${passed} erişilebilir pencere kontrolü geçti.`);
+writeStepSummary(true);
