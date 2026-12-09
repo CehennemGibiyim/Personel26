@@ -337,6 +337,19 @@ export function updateLogTail(maxChars = 4000): string | null {
   }
 }
 
+function appendLine(file: string, line: string): void {
+  try { appendFileSync(file, `${line}\n`); } catch { /* yazılamıyorsa yoksay */ }
+}
+
+/**
+ * Windows PowerShell yolu; PATH kısıtlı olsa da System32 altından bulunur.
+ */
+function powerShellPath(): string {
+  const root = process.env.SystemRoot?.trim() || "C:\\Windows";
+  const candidate = path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  return existsSync(candidate) ? candidate : "powershell.exe";
+}
+
 /**
  * Güncelleme betiğini ayrı bir PowerShell sürecinde başlatır. Süreç, uygulama
  * kapansa da devam eder; ilerleme `data/update-status.json` üzerinden izlenir.
@@ -349,17 +362,21 @@ export function startUpdater(pending: PendingUpdate): number {
   const pendingFile = path.join(dir, "updates", "pending.json");
   writeJson(pendingFile, pending);
   const script = path.join(root, UPDATER_SCRIPT);
+  const shell = powerShellPath();
   const child = spawn(
-    "powershell.exe",
+    shell,
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-PendingFile", pendingFile],
-    { cwd: root, detached: true, stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
+    { cwd: root, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
   );
   // Sessiz kalan güncelleme hatalarını destek için günlüğe yaz.
   const spawnLog = path.join(dir, "updates", "spawn.log");
-  child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
-  child.stderr?.on("data", chunk => {
+  appendLine(spawnLog, `[${new Date().toISOString()}] ${shell} -File "${script}" -PendingFile "${pendingFile}"`);
+  const collect = (chunk: Buffer) => {
     try { appendFileSync(spawnLog, chunk); } catch { /* günlük yazılamıyorsa yoksay */ }
-  });
+  };
+  child.stdout?.on("data", collect);
+  child.stderr?.on("data", collect);
+  child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
   child.on("exit", code => console.error(`[update] Güncelleme betiği sonlandı (kod ${code ?? "?"}).`));
   child.unref();
   console.error(`[update] Güncelleme betiği başlatıldı: v${pending.to} (pid ${child.pid ?? 0}).`);
