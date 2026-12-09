@@ -11,7 +11,7 @@
  * Bu modül yalnızca sunucuda (Node.js çalışma zamanı) kullanılır.
  */
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { APP_VERSION, BROWSER_ONLY, DEFAULT_UPDATE_FEED } from "@/lib/app-info";
 import type { UpdateAutoUpdateInfo, UpdateCheckResult, UpdateStatus } from "@/lib/update-types";
@@ -337,10 +337,6 @@ export function updateLogTail(maxChars = 4000): string | null {
   }
 }
 
-function appendLine(file: string, line: string): void {
-  try { appendFileSync(file, `${line}\n`); } catch { /* yazılamıyorsa yoksay */ }
-}
-
 /**
  * Windows PowerShell yolu; PATH kısıtlı olsa da System32 altından bulunur.
  */
@@ -363,19 +359,15 @@ export function startUpdater(pending: PendingUpdate): number {
   writeJson(pendingFile, pending);
   const script = path.join(root, UPDATER_SCRIPT);
   const shell = powerShellPath();
+  // `detached: true` Windows'ta DETACHED_PROCESS bayrağını kullanır; konsol
+  // uygulamaları (PowerShell) konsol bulamayınca hemen kapanır. Bu yüzden
+  // süreç ayrılmadan başlatılır. Windows, ebeveyn kapansa da çocuk süreci
+  // sonlandırmaz; güncelleme betiği kurulumu tamamlar.
   const child = spawn(
     shell,
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-PendingFile", pendingFile],
-    { cwd: root, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+    { cwd: root, stdio: "ignore", windowsHide: true },
   );
-  // Sessiz kalan güncelleme hatalarını destek için günlüğe yaz.
-  const spawnLog = path.join(dir, "updates", "spawn.log");
-  appendLine(spawnLog, `[${new Date().toISOString()}] ${shell} -File "${script}" -PendingFile "${pendingFile}"`);
-  const collect = (chunk: Buffer) => {
-    try { appendFileSync(spawnLog, chunk); } catch { /* günlük yazılamıyorsa yoksay */ }
-  };
-  child.stdout?.on("data", collect);
-  child.stderr?.on("data", collect);
   child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
   child.on("exit", code => console.error(`[update] Güncelleme betiği sonlandı (kod ${code ?? "?"}).`));
   child.unref();
