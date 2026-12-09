@@ -169,6 +169,9 @@ PostgreSQL ana sürüm yükseltmesi (örn. 16 → 17) ayrı bir bakım çalışm
 - Güncelleme yalnızca aynı Windows kullanıcısının yazabildiği klasörde çalışır
   (varsayılan kurulum `%LOCALAPPDATA%\Programs\Personel26`).
 - Aynı anda iki güncelleme başlatılamaz; panel süren işlemi algılar.
-- Güncelleme sürecinin testleri `.github/workflows/windows-test.yml` içindedir;
-  gerçek Windows makinede sessiz kurulum, güncelleme ve geri dönüş senaryoları
+- Güncelleme sürecinin testleri `.github/workflows/windows-test.yml` içindedir.
+  Bu testler arasında uçtan uca otomatik güncelleme de vardır: eski sürüm kurulur,
+  yerel besleme sonraki sürümü sunar ve panel açılınca yeni sürüm kendi kurulur;
+  personel verileri ile kurum ayarlarının korunduğu doğrulanır.
+  Gerçek Windows makinede sessiz kurulum, güncelleme ve geri dönüş senaryoları
   ayrıca denenmelidir.

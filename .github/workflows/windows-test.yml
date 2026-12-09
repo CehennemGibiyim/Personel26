@@ -12,7 +12,7 @@ concurrency:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       PUPPETEER_SKIP_DOWNLOAD: '1'
     steps:
@@ -36,12 +36,36 @@ jobs:
           $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if (-not (Test-Path $compiler)) { choco install innosetup --yes --no-progress }
           ./windows/kurulum-olustur.ps1 -SkipPackage -SkipBuild
+      - name: Kurulu surum paketini ayir
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-current | Out-Null
+          Copy-Item Personel26-Portable.zip dist-current/
+          Copy-Item windows/Personel26-Kurulum.exe dist-current/
+      # Uctan uca otomatik guncelleme testi iki surum ister: kurulan eski surum
+      # ve beslemeden sunulan yeni surum. Ikinci derleme yalniz surum numarasi
+      # artirilarak yapilir; kaynak aynidir.
+      - name: Otomatik guncelleme icin sonraki surumu derle
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $parts = $pkg.version.Split('.')
+          $next = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+          $pkg.version = $next
+          $pkg | ConvertTo-Json -Depth 20 | Set-Content package.json -Encoding utf8
+          npm run build
+          ./windows/paket-olustur.ps1 -SkipBuild
+          Copy-Item Personel26-Portable.zip "dist-next-${next}.zip"
+          Write-Host "Sonraki surum paketi: dist-next-${next}.zip"
       - uses: actions/upload-artifact@v6
         with:
           name: windows-distribution
-          path: |
-            Personel26-Portable.zip
-            windows/Personel26-Kurulum.exe
+          path: dist-current/*
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-distribution-next
+          path: dist-next-*.zip
           retention-days: 7
   clean-runtime:
     needs: package
@@ -50,16 +74,20 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           name: windows-distribution
           path: distribution
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-distribution-next
+          path: distribution-next
       - name: Paketlenmiş araçlarla kurulum, durdurma, güncelleme ve geri yükleme
         shell: powershell
-        run: ./windows/test-clean-windows.ps1 -DistributionPath ./distribution
+        run: ./windows/test-clean-windows.ps1 -DistributionPath ./distribution -NextDistributionPath ./distribution-next
       - name: Test raporu ve günlükler
         if: always()
         uses: actions/upload-artifact@v6

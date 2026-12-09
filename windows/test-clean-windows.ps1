@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$DistributionPath)
+param([Parameter(Mandatory=$true)][string]$DistributionPath,[Parameter(Mandatory=$true)][string]$NextDistributionPath)
 $ErrorActionPreference = 'Stop'
 $ReportDir = Join-Path (Get-Location) '.artifacts\windows-tests'
 New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
@@ -9,6 +9,8 @@ $Package = Join-Path $TempRoot 'Personel26 update source'
 $PowerShell = (Get-Command powershell.exe).Source
 $PreviousPath = $env:PATH
 $UnrelatedProcess = $null
+$FeedProcess = $null
+$AutoWindow = $null
 function Backup-Count {
   @(Get-ChildItem (Join-Path $Target 'backups') -Filter 'personel26-*.sql' -ErrorAction SilentlyContinue).Count
 }
@@ -48,6 +50,19 @@ function Api([string]$Path,[string]$Method='GET',$Body=$null) {
     if (-not $detail) { $detail = $_.Exception.Message }
     throw "API $Method $Path basarisiz: $detail"
   }
+}
+function Wait-AppHealth([int]$Seconds=180) {
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $deadline) {
+    try { if ((Api '/api/health').ok) { return $true } } catch {}
+    Start-Sleep -Seconds 2
+  }
+  return $false
+}
+function Update-State {
+  $file = Join-Path $Target 'data\update-status.json'
+  if (-not (Test-Path $file)) { return $null }
+  try { return (Get-Content $file -Raw | ConvertFrom-Json) } catch { return $null }
 }
 try {
   $Installer = (Get-ChildItem $DistributionPath -Recurse -Filter 'Personel26-Kurulum.exe' | Select-Object -First 1).FullName
@@ -199,6 +214,77 @@ try {
   Assert-Check 'Yeniden kurulum Node 24.23.0 saglar' ($RuntimeNodeAfterReinstall -eq 'v24.23.0')
   Manager 'Start'
   Assert-Check 'Kurulum guncellemesi veri klasorunu korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
+  # --- Uctan uca otomatik guncelleme ---
+  # Eski surum kurulu kalir; yerel besleme sonraki surumu sunar. Panel acilinca
+  # yeni surumu kendi indirir, SHA-256 dogrular, SQL yedegi alir ve yeniden baslar.
+  $NextZip = (Get-ChildItem $NextDistributionPath -Recurse -Filter 'dist-next-*.zip' | Select-Object -First 1).FullName
+  if (-not $NextZip) { throw 'Sonraki surum paketi eksik.' }
+  $NextVersion = [IO.Path]::GetFileNameWithoutExtension($NextZip) -replace '^dist-next-',''
+  $InstalledVersion = (Api '/api/update').currentVersion
+  if (-not $NextVersion -or $NextVersion -eq $InstalledVersion) { throw "Test surumleri ayni: $InstalledVersion" }
+  Manager 'Stop'
+  Remove-Item (Join-Path $Target 'data\update-status.json') -Force -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path $Target 'data\update-check.json') -Force -ErrorAction SilentlyContinue
+  $FeedDir = Join-Path $TempRoot 'Personel26 guncelleme beslemesi'
+  if (Test-Path $FeedDir) { Remove-Item $FeedDir -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $FeedDir | Out-Null
+  $FeedZip = Join-Path $FeedDir 'Personel26-Portable.zip'
+  Copy-Item $NextZip $FeedZip -Force
+  $FeedPort = 3212
+  @{
+    schema = 1; app = 'Personel26'; version = $NextVersion; releasedAt = (Get-Date).ToString('yyyy-MM-dd')
+    kind = 'fix'; title = 'CI otomatik guncelleme testi'
+    notes = @('Panel acilinca yeni surum kendi kendine kurulur.')
+    package = @{ url = "http://127.0.0.1:$FeedPort/Personel26-Portable.zip"; sha256 = (Get-FileHash $FeedZip -Algorithm SHA256).Hash.ToLowerInvariant(); size = (Get-Item $FeedZip).Length; fileName = 'Personel26-Portable.zip' }
+  } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $FeedDir 'update.json') -Encoding UTF8
+  $FeedServer = Join-Path $TempRoot 'p26-feed-server.js'
+  $FeedServerCode = @'
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const root = process.argv[2];
+const port = Number(process.argv[3]);
+http.createServer((request, response) => {
+  const name = decodeURIComponent((request.url || '/').split('?')[0]).replace(/^\/+/, '') || 'update.json';
+  const file = path.join(root, name);
+  if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    response.writeHead(404);
+    response.end('bulunamadi');
+    return;
+  }
+  response.writeHead(200, { 'content-type': name.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/zip', 'content-length': fs.statSync(file).size });
+  fs.createReadStream(file).pipe(response);
+}).listen(port, '127.0.0.1');
+'@
+  Set-Content -LiteralPath $FeedServer -Value $FeedServerCode -Encoding UTF8
+  $FeedProcess = Start-Process (Join-Path $Target 'node\node.exe') -ArgumentList @("`"$FeedServer`"", "`"$FeedDir`"", "$FeedPort") -PassThru -WindowStyle Hidden
+  $feedReady = $false
+  for ($i = 0; $i -lt 40; $i++) {
+    try { if ((Invoke-WebRequest "http://127.0.0.1:$FeedPort/update.json" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $feedReady = $true; break } } catch {}
+    Start-Sleep -Milliseconds 500
+  }
+  Assert-Check 'Yerel guncelleme beslemesi hazir' $feedReady
+  $env:P26_UPDATE_FEED = "http://127.0.0.1:$FeedPort/update.json"
+  Manager 'Start'
+  $seen = Api '/api/update/check' 'POST'
+  Assert-Check 'Eski surum yeni surumu gordu' ($seen.updateAvailable -eq $true -and $seen.latestVersion -eq $NextVersion -and $null -eq $seen.blocked)
+  # Panel gercek pencerede acilir; guncelleme dugmeye basilmadan baslar.
+  $AutoWindow = Start-Process $Launcher -PassThru
+  $deadline = (Get-Date).AddMinutes(15)
+  $autoStatus = $null
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 5
+    $current = Update-State
+    if ($null -ne $current) {
+      if ($current.state -eq 'error') { throw "Otomatik guncelleme hatasi: $($current.message)" }
+      if ($current.state -eq 'done') { $autoStatus = $current; break }
+    }
+  }
+  Assert-Check 'Panel yeni surumu kendi kendine kurdu' ($null -ne $autoStatus -and $autoStatus.from -eq $InstalledVersion -and $autoStatus.to -eq $NextVersion)
+  Assert-Check 'Otomatik guncelleme sonrasi uygulama saglikli' (Wait-AppHealth 180)
+  Assert-Check 'Kurulu surum yeni surume gecti' ((Api '/api/update').currentVersion -eq $NextVersion)
+  Assert-Check 'Otomatik guncelleme personel verilerini korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
+  Assert-Check 'Otomatik guncelleme kurum ayarlarini korudu' ((Api '/api/settings').settings.institution -eq 'CI KURUM KAYDI KORUNDU')
   $exeStopCode = Run-Launcher -Arguments @('--stop','--quiet') -TimeoutSeconds 120
   Assert-Check 'Personel26.exe ile kapatma' ($exeStopCode -eq 0)
 } catch {
@@ -210,6 +296,9 @@ try {
 } finally {
   try { if (Test-Path (Join-Path $Target 'Personel26-Yonet.ps1')) { Manager 'Stop' } } catch {}
   if ($UnrelatedProcess) { Stop-Process -Id $UnrelatedProcess.Id -Force -ErrorAction SilentlyContinue }
+  if ($FeedProcess) { Stop-Process -Id $FeedProcess.Id -Force -ErrorAction SilentlyContinue }
+  if ($AutoWindow) { Stop-Process -Id $AutoWindow.Id -Force -ErrorAction SilentlyContinue }
+  Remove-Item Env:\P26_UPDATE_FEED -ErrorAction SilentlyContinue
   $env:PATH = $PreviousPath
   # Baglanti sifresi ve SQL yedegi artifact'e alinmaz; yalnizca test/loglar.
   $Checks | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $ReportDir 'report.json') -Encoding UTF8
