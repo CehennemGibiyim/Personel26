@@ -158,7 +158,8 @@ select.settings-input option { background:#101b2c; }
 .settings-toast > button { margin-left:8px; color:inherit; }
 .settings-modal-overlay { position:fixed; inset:0; z-index:90; padding:22px; display:flex; align-items:center; justify-content:center; background:#030814bd; backdrop-filter:blur(6px); }
 .settings-modal { width:100%; max-width:470px; position:relative; border:1px solid #354763; border-radius:14px; background:#111c2e; box-shadow:0 25px 100px #0009; padding:28px; animation:settings-fade .2s ease; color:#c9d7ed; max-height:90vh; overflow:auto; }
-.settings-modal-close { position:absolute; top:17px; right:17px; color:#879bb8; }
+.settings-modal-close { position:absolute; top:10px; right:10px; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:#879bb8; }
+.settings-modal-close:hover { color:#e5eefc; background:#1c2b42; }
 .settings-modal > h3 { font-size:18px; font-family:var(--font-grotesk); font-weight:600; margin:17px 0 9px; color:#e5eefc; }
 .settings-modal > p { font-size:12px; line-height:1.8; color:#8fa2be; margin-bottom:20px; }
 .settings-modal-actions { margin-top:24px; display:flex; justify-content:flex-end; gap:8px; }

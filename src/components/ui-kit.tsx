@@ -104,7 +104,7 @@ export function Modal({ title, icon, onClose, children, wide }: {
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 sticky top-0 bg-[#101827]/95 backdrop-blur z-10 rounded-t-2xl">
           <h2 id={titleId} className="text-white font-semibold text-xs flex items-center gap-2">{icon}{title}</h2>
-          <button type="button" aria-label="Pencereyi kapat" onClick={onClose} className="text-white/40 hover:text-white transition cursor-pointer"><X className="w-4 h-4" /></button>
+          <button type="button" aria-label="Pencereyi kapat" data-modal-close="" onClick={onClose} className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5" data-modal-body="">{children}</div>
       </div>

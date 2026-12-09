@@ -47,6 +47,27 @@ function check(name, condition, detail = "") {
   console.log(`PASS ${name}`);
 }
 
+/**
+ * Panel penceresindeki X kapatma düğmesinin dokunma alanını ölçer.
+ * Alan en az 24×24 piksel olmalı ve düğmenin erişilebilir adı bulunmalı.
+ */
+async function closeTarget(scope) {
+  return page.evaluate((scope) => {
+    const button = document.querySelector(`${scope} [data-modal-close]`);
+    if (!button) return null;
+    const rect = button.getBoundingClientRect();
+    return {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      label: button.getAttribute("aria-label") ?? "",
+    };
+  }, scope);
+}
+
+function checkCloseTarget(name, size) {
+  check(name, Boolean(size) && size.width >= 24 && size.height >= 24 && Boolean(size.label), JSON.stringify(size));
+}
+
 // ── Arka sayfa kaydırma kilidi (pencere açıkken arkadaki sayfa kaydırılmamalı) ──
 const SPACER_TOP = "p26-scroll-test-top";
 const SPACER_BOTTOM = "p26-scroll-test-bottom";
@@ -269,6 +290,7 @@ try {
   check("Modal role=\"dialog\" ve aria-modal bildiriyor", modal.role === "dialog" && modal.modal === "true", JSON.stringify(modal));
   check("Modal başlığı aria-labelledby ile bağlı", modal.titleLinked, JSON.stringify(modal));
   check("Modal açılışta odağı içine taşıyor", modal.focusInside && modal.focusTag !== "BODY", JSON.stringify(modal));
+  checkCloseTarget("Modal X düğmesi en az 24×24 piksel", await closeTarget("[data-modal-panel]"));
 
   // Kilitliyken gövde sabit olduğu için window.scrollY 0 okunur; görsel konum
   // `main` öğesinin ekran konumuyla ölçülür (kaymadıysa değişmez).
@@ -346,6 +368,7 @@ try {
   check("Girdi penceresi alanı etiketli ve odak alanda", prompt.focusOnInput && prompt.inputLabelled, JSON.stringify(prompt));
   check("Girdi penceresinde Reddet ve Vazgeç düğmeleri var",
     prompt.buttons.includes("Reddet") && prompt.buttons.includes("Vazgeç"), JSON.stringify(prompt.buttons));
+  checkCloseTarget("Girdi penceresi X düğmesi en az 24×24 piksel", await closeTarget('[data-dialog="prompt"]'));
   check("Girdi penceresinde Tab tuzağı çalışıyor", await tabStaysInside('[data-dialog="prompt"]', 5));
   const promptLock = await scrollAttempt();
   check("Girdi penceresi açıkken arkadaki sayfa kaydırılmıyor",
@@ -403,6 +426,7 @@ try {
     searchPanel.role === "dialog" && searchPanel.modal === "true" && searchPanel.labelled, JSON.stringify(searchPanel));
   check("Ayarlar arama paneli odağı arama alanına taşıyor",
     searchPanel.focusInside && searchPanel.focusTag === "INPUT", JSON.stringify(searchPanel));
+  checkCloseTarget("Ayarlar arama paneli X düğmesi en az 24×24 piksel", await closeTarget(".settings-modal[data-modal-panel]"));
   check("Ayarlar arama panelinde Tab tuzağı çalışıyor", await tabStaysInside(".settings-modal[data-modal-panel]", 4));
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".settings-modal"), { timeout: 8000 });
@@ -430,6 +454,7 @@ try {
   const backupPanel = await settingsPanelInfo();
   check("Yedekleme onay paneli role=\"dialog\", aria-modal ve odak içinde",
     backupPanel.role === "dialog" && backupPanel.modal === "true" && backupPanel.focusInside, JSON.stringify(backupPanel));
+  checkCloseTarget("Yedekleme onay paneli X düğmesi en az 24×24 piksel", await closeTarget(".settings-modal[data-modal-panel]"));
   check("Yedekleme onay panelinde Tab tuzağı çalışıyor", await tabStaysInside(".settings-modal[data-modal-panel]", 4));
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".settings-modal"), { timeout: 8000 });

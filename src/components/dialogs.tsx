@@ -159,8 +159,9 @@ export function DialogHost() {
           <button
             type="button"
             aria-label="Pencereyi kapat"
+            data-modal-close=""
             onClick={cancel}
-            className="text-white/40 hover:text-white transition cursor-pointer"
+            className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
