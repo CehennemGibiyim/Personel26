@@ -11,7 +11,7 @@
  * Bu modül yalnızca sunucuda (Node.js çalışma zamanı) kullanılır.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { APP_VERSION, BROWSER_ONLY, DEFAULT_UPDATE_FEED } from "@/lib/app-info";
 import type { UpdateAutoUpdateInfo, UpdateCheckResult, UpdateStatus } from "@/lib/update-types";
@@ -352,8 +352,16 @@ export function startUpdater(pending: PendingUpdate): number {
   const child = spawn(
     "powershell.exe",
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-PendingFile", pendingFile],
-    { cwd: root, detached: true, stdio: "ignore", windowsHide: true },
+    { cwd: root, detached: true, stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
   );
+  // Sessiz kalan güncelleme hatalarını destek için günlüğe yaz.
+  const spawnLog = path.join(dir, "updates", "spawn.log");
+  child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
+  child.stderr?.on("data", chunk => {
+    try { appendFileSync(spawnLog, chunk); } catch { /* günlük yazılamıyorsa yoksay */ }
+  });
+  child.on("exit", code => console.error(`[update] Güncelleme betiği sonlandı (kod ${code ?? "?"}).`));
   child.unref();
+  console.error(`[update] Güncelleme betiği başlatıldı: v${pending.to} (pid ${child.pid ?? 0}).`);
   return child.pid ?? 0;
 }
