@@ -17,6 +17,12 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : "Güncelleme başlatılamadı.";
 }
 
+/** Reddedilen güncelleme isteğini sunucu günlüğüne yazar (data/app-error.log). */
+function reject(error: string, status: number): Response {
+  console.error(`[update/apply] ${status}: ${error}`);
+  return Response.json({ error }, { status });
+}
+
 /**
  * Güncellemeyi başlatır. İndirme, doğrulama ve dosya değişimi ayrı bir
  * PowerShell sürecinde yapılır; bu istek yalnızca süreci başlatıp döner.
@@ -24,43 +30,40 @@ function message(error: unknown): string {
  */
 export async function POST(request: Request) {
   if (!isTrustedOrigin(request)) {
-    return Response.json({ error: "Bu istek farklı bir kaynaktan geldi." }, { status: 403 });
+    return reject("Bu istek farklı bir kaynaktan geldi.", 403);
   }
 
   let body: { version?: unknown; confirm?: unknown };
   try {
     body = (await request.json()) as { version?: unknown; confirm?: unknown };
   } catch {
-    return Response.json({ error: "İstek gövdesi okunamadı." }, { status: 400 });
+    return reject("İstek gövdesi okunamadı.", 400);
   }
   if (body.confirm !== "GÜNCELLE") {
-    return Response.json({ error: "Güncelleme için onay metni gerekli." }, { status: 400 });
+    return reject("Güncelleme için onay metni gerekli.", 400);
   }
 
   const support = autoUpdateInfo();
   if (!support.supported) {
-    return Response.json({ error: support.reason ?? "Otomatik güncelleme desteklenmiyor." }, { status: 409 });
+    return reject(support.reason ?? "Otomatik güncelleme desteklenmiyor.", 409);
   }
   if (!appRoot()) {
-    return Response.json({ error: "Kurulum klasörü bulunamadı." }, { status: 409 });
+    return reject("Kurulum klasörü bulunamadı.", 409);
   }
 
   const current = readStatus();
   if (isRunningState(current?.state) && !isStaleStatus(current)) {
-    return Response.json({ error: "Zaten bir güncelleme sürüyor. Bitmesini bekleyin." }, { status: 409 });
+    return reject("Zaten bir güncelleme sürüyor. Bitmesini bekleyin.", 409);
   }
 
   try {
     const result = await checkForUpdates();
-    if (result.blocked) return Response.json({ error: result.blocked }, { status: 409 });
+    if (result.blocked) return reject(result.blocked, 409);
     if (!result.updateAvailable) {
-      return Response.json({ error: `Kurulu sürüm (${result.currentVersion}) zaten güncel.` }, { status: 409 });
+      return reject(`Kurulu sürüm (${result.currentVersion}) zaten güncel.`, 409);
     }
     if (typeof body.version === "string" && body.version !== result.latestVersion) {
-      return Response.json(
-        { error: `Sürüm değişti: en son sürüm artık ${result.latestVersion}. Güncellemeleri yeniden denetleyin.` },
-        { status: 409 },
-      );
+      return reject(`Sürüm değişti: en son sürüm artık ${result.latestVersion}. Güncellemeleri yeniden denetleyin.`, 409);
     }
     const pending: PendingUpdate = {
       from: result.currentVersion,
@@ -82,6 +85,6 @@ export async function POST(request: Request) {
       { status: 202, headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
-    return Response.json({ error: message(error) }, { status: 502 });
+    return reject(message(error), 502);
   }
 }

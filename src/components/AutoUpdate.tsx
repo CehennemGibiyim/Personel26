@@ -72,8 +72,10 @@ export default function AutoUpdate() {
       let check;
       try {
         check = await fetchUpdateCheck();
-      } catch {
-        return; // Çevrimdışı ya da kaynak yok: sessizce bekle.
+      } catch (reason) {
+        // Çevrimdışı ya da kaynak yok: kullanıcıyı rahatsız etme, günlüğe yaz.
+        console.warn("Otomatik güncelleme denetimi başarısız:", reason instanceof Error ? reason.message : reason);
+        return;
       }
       if (stopped || !check.updateAvailable || check.blocked) return;
       try {
@@ -83,7 +85,12 @@ export default function AutoUpdate() {
           cache: "no-store",
           body: JSON.stringify({ version: check.latestVersion, confirm: "GÜNCELLE" }),
         });
-        if (!response.ok) return; // Desteklenmiyor, zaten güncel veya başka bir işlem sürüyor.
+        if (!response.ok) {
+          // Desteklenmiyor, zaten güncel veya başka bir işlem sürüyor.
+          const detail = await response.json().catch(() => null) as { error?: string } | null;
+          console.warn(`Otomatik güncelleme başlatılamadı (HTTP ${response.status}):`, detail?.error ?? "");
+          return;
+        }
         const data = await response.json().catch(() => null) as { message?: string } | null;
         setStatus({ state: "downloading", message: data?.message ?? `v${check.latestVersion} indiriliyor…` });
         await poll();

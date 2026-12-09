@@ -270,7 +270,7 @@ http.createServer((request, response) => {
   Assert-Check 'Eski surum yeni surumu gordu' ($seen.updateAvailable -eq $true -and $seen.latestVersion -eq $NextVersion -and $null -eq $seen.blocked)
   # Panel gercek pencerede acilir; guncelleme dugmeye basilmadan baslar.
   $AutoWindow = Start-Process $Launcher -PassThru
-  $deadline = (Get-Date).AddMinutes(15)
+  $deadline = (Get-Date).AddMinutes(4)
   $autoStatus = $null
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 5
@@ -280,7 +280,13 @@ http.createServer((request, response) => {
       if ($current.state -eq 'done') { $autoStatus = $current; break }
     }
   }
-  Assert-Check 'Panel yeni surumu kendi kendine kurdu' ($null -ne $autoStatus -and $autoStatus.from -eq $InstalledVersion -and $autoStatus.to -eq $NextVersion)
+  # Durum dosyasi yoksa panel istegi hic baslatmamis demektir; nedenini tani.
+  if ($null -eq $autoStatus) {
+    $info = try { Api '/api/update' } catch { $null }
+    $detail = if ($info) { "currentVersion=$($info.currentVersion); lastCheck=$($info.lastCheck.latestVersion); durum=$(if ($info.status) { $info.status.state } else { 'yok' }); destek=$($info.autoUpdate.supported); neden=$($info.autoUpdate.reason)" } else { 'API okunamadi' }
+    throw "TEST BASARISIZ: Panel yeni surumu kendi kendine kurdu ($detail)"
+  }
+  Assert-Check 'Panel yeni surumu kendi kendine kurdu' ($autoStatus.from -eq $InstalledVersion -and $autoStatus.to -eq $NextVersion)
   Assert-Check 'Otomatik guncelleme sonrasi uygulama saglikli' (Wait-AppHealth 180)
   Assert-Check 'Kurulu surum yeni surume gecti' ((Api '/api/update').currentVersion -eq $NextVersion)
   Assert-Check 'Otomatik guncelleme personel verilerini korudu' ((Api '/api/personnel').personnel.Count -eq $Before)
@@ -302,7 +308,7 @@ http.createServer((request, response) => {
   $env:PATH = $PreviousPath
   # Baglanti sifresi ve SQL yedegi artifact'e alinmaz; yalnizca test/loglar.
   $Checks | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $ReportDir 'report.json') -Encoding UTF8
-  foreach ($log in @('app.log','app-error.log','postgres.log','electron.log')) {
+  foreach ($log in @('app.log','app-error.log','postgres.log','electron.log','update-status.json','update-check.json','updates\update.log','updates\pending.json')) {
     $source = Join-Path $Target "data\$log"
     if (Test-Path $source) { Copy-Item $source $ReportDir -Force }
   }

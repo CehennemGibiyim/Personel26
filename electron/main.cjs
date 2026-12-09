@@ -370,6 +370,12 @@ function createMainWindow() {
     }
   });
 
+  // Panel günlükleri (ör. otomatik güncelleme uyarıları) data/electron.log içine yazılır.
+  mainWindow.webContents.on('console-message', (event, level, message) => {
+    const text = message ?? (event && event.message);
+    if (text) log(`Panel: ${String(text).slice(0, 500)}`);
+  });
+
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(`http://127.0.0.1:${activePort}/`);
 }
