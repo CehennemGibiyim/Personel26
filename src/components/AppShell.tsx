@@ -482,6 +482,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
 
   return (
     <div className={cx("screen-root min-h-screen lg:flex", page === "ayarlar" && "settings-screen")}>
+      {/* Klavye kullanıcısı ilk Tab'da menüyü atlayıp içeriğe geçer. */}
+      <a href="#p26-main" className="skip-link">İçeriğe geç</a>
       {/* Mobil üst çubuk */}
       <div className="lg:hidden flex items-center gap-2 px-3 py-2.5 border-b border-white/10 bg-[#0a1020]/95 backdrop-blur sticky top-0 z-40">
         <button aria-label="Menüyü aç" onClick={() => setSidebarOpen(true)} className="p-2 rounded-lg bg-white/5 text-white/70 hover:text-white transition"><Menu className="w-4 h-4" /></button>
@@ -575,7 +577,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       {sidebarOpen && <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={() => setSidebarOpen(false)} />}
 
       {/* İçerik */}
-      <main className="flex-1 min-w-0 relative z-0">
+      <main id="p26-main" tabIndex={-1} className="flex-1 min-w-0 relative z-0 outline-none">
         {page !== "ayarlar" && <header className="hidden lg:block sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-md border-b border-white/[.07]">
           {/* 1. satır — Departmanlar: en üstte, yan yana, tek satır (taşarsa yatay kaydırma) */}
           <div className={cx("items-center gap-2 px-6 pt-3 pb-2.5 border-b border-white/[.05]", page === "yardim" ? "hidden" : "flex")}>

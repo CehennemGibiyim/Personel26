@@ -247,16 +247,16 @@ export default function PersonnelPage({
       ) : (
         <div className="panel overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[900px]">
+            <table aria-label="Personel listesi" className="w-full text-xs min-w-[900px]">
               <thead>
                 <tr className="border-b border-white/10 text-white/45 text-[10px] uppercase tracking-wider">
-                  <th className="text-left px-4 py-2.5">Personel</th>
-                  <th className="text-left px-2 py-2.5">Sınıf</th>
-                  <th className="text-left px-2 py-2.5">Departmanlar</th>
-                  <th className="text-left px-2 py-2.5">İletişim</th>
-                  <th className="text-center px-2 py-2.5">Yıllık / Rapor</th>
-                  <th className="text-center px-2 py-2.5">Durum</th>
-                  <th className="text-right px-4 py-2.5">İşlemler</th>
+                  <th scope="col" className="text-left px-4 py-2.5">Personel</th>
+                  <th scope="col" className="text-left px-2 py-2.5">Sınıf</th>
+                  <th scope="col" className="text-left px-2 py-2.5">Departmanlar</th>
+                  <th scope="col" className="text-left px-2 py-2.5">İletişim</th>
+                  <th scope="col" className="text-center px-2 py-2.5">Yıllık / Rapor</th>
+                  <th scope="col" className="text-center px-2 py-2.5">Durum</th>
+                  <th scope="col" className="text-right px-4 py-2.5">İşlemler</th>
                 </tr>
               </thead>
               <tbody>

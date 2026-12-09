@@ -333,47 +333,47 @@ export default function PuantajPage({
     return (
       <thead>
         <tr>
-          <th className="p-head p-name">Personel</th>
+          <th scope="col" className="p-head p-name">Personel</th>
           {displayWeeks.map(wk => {
             const globalWi = weeks.indexOf(wk);
             return (
               <Fragment key={`grp-${globalWi}`}>
                 {wk.map(d => (
-                  <th key={`d-${d}`} title={holidayLabel(d)} className="p-head day-col">
+                  <th scope="col" key={`d-${d}`} title={holidayLabel(d)} className="p-head day-col">
                     <div className={`day-head ${isHoliday(d) ? "dh-holiday" : isWeekendDay(year, month, d) ? "dh-weekend" : "dh-workday"}`}>
                       {d}<small>{dayName(year, month, d)}</small>
                     </div>
                   </th>
                 ))}
-                <th colSpan={6} className="p-head sum first" style={{ textAlign: "center" }}>
+                <th scope="col" colSpan={6} className="p-head sum first" style={{ textAlign: "center" }}>
                   {globalWi + 1}. Hafta
                 </th>
               </Fragment>
             );
           })}
-          {showMonthly && <th colSpan={4} className="p-head sum first" style={{ textAlign: "center" }}>Aylık Özet</th>}
+          {showMonthly && <th scope="col" colSpan={4} className="p-head sum first" style={{ textAlign: "center" }}>Aylık Özet</th>}
         </tr>
         <tr>
-          <th className="p-head p-name" />
+          <th scope="col" className="p-head p-name" />
           {displayWeeks.map((wk, idx) => (
             <Fragment key={`sub-${idx}`}>
               {wk.map(d => (
-                <th key={`s-${d}`} className={`p-head day-col ${isHoliday(d) ? "cell-holiday" : isWeekendDay(year, month, d) ? "cell-weekend" : ""}`} />
+                <th scope="col" key={`s-${d}`} className={`p-head day-col ${isHoliday(d) ? "cell-holiday" : isWeekendDay(year, month, d) ? "cell-weekend" : ""}`} />
               ))}
-              <th className="p-head sum c-req first">Gerek.</th>
-              <th className="p-head sum c-wrk">Çalış.</th>
-              <th className="p-head sum">Fark</th>
-              <th className="p-head sum c-extra">Fazla</th>
-              <th className="p-head sum c-night">Gece</th>
-              <th className="p-head sum c-hol">Bayram</th>
+              <th scope="col" className="p-head sum c-req first">Gerek.</th>
+              <th scope="col" className="p-head sum c-wrk">Çalış.</th>
+              <th scope="col" className="p-head sum">Fark</th>
+              <th scope="col" className="p-head sum c-extra">Fazla</th>
+              <th scope="col" className="p-head sum c-night">Gece</th>
+              <th scope="col" className="p-head sum c-hol">Bayram</th>
             </Fragment>
           ))}
           {showMonthly && (
             <>
-              <th className="p-head sum c-req first">Gerek.</th>
-              <th className="p-head sum c-wrk">Çalış.</th>
-              <th className="p-head sum">Gün</th>
-              <th className="p-head sum">Fark</th>
+              <th scope="col" className="p-head sum c-req first">Gerek.</th>
+              <th scope="col" className="p-head sum c-wrk">Çalış.</th>
+              <th scope="col" className="p-head sum">Gün</th>
+              <th scope="col" className="p-head sum">Fark</th>
             </>
           )}
         </tr>
@@ -559,7 +559,7 @@ export default function PuantajPage({
       {/* Ana tablo: haftalık veya tüm ay */}
       <div className={`panel overflow-hidden ${loading ? "opacity-60 pointer-events-none" : ""}`}>
         <div className="overflow-x-auto pui">
-          <table>
+          <table aria-label="Aylık puantaj cetveli">
             {viewMode === "ay"
               ? <>{renderTableHead(weeks, true)}{renderTableBody(weeks, true)}</>
               : <>{renderTableHead([weeks[activeWeek] ?? weeks[0]], false)}{renderTableBody([weeks[activeWeek] ?? weeks[0]], false)}</>}
@@ -574,16 +574,16 @@ export default function PuantajPage({
           <h2 className="text-white font-semibold text-xs">Aylık Özet</h2>
         </div>
         <div className="overflow-x-auto pui">
-          <table>
+          <table aria-label="Puantaj aylık özet tablosu">
             <thead>
               <tr>
-                <th className="p-head p-name">Personel</th>
-                <th className="p-head c-req">Gereken</th>
-                <th className="p-head c-wrk">Çalışılan</th>
-                <th className="p-head c-night">Gece</th>
-                <th className="p-head c-extra">Fazla</th>
-                <th className="p-head c-hol">Bayram</th>
-                <th className="p-head">Durum</th>
+                <th scope="col" className="p-head p-name">Personel</th>
+                <th scope="col" className="p-head c-req">Gereken</th>
+                <th scope="col" className="p-head c-wrk">Çalışılan</th>
+                <th scope="col" className="p-head c-night">Gece</th>
+                <th scope="col" className="p-head c-extra">Fazla</th>
+                <th scope="col" className="p-head c-hol">Bayram</th>
+                <th scope="col" className="p-head">Durum</th>
               </tr>
             </thead>
             <tbody>
@@ -617,25 +617,25 @@ export default function PuantajPage({
           <h2 className="text-white font-semibold text-xs">Haftalık Mesai Özeti — Fazla Mesai (×1.5), Gece ve Bayram Mesaisi (×2)</h2>
         </div>
         <div className="overflow-x-auto pui">
-          <table>
+          <table aria-label="Puantaj haftalık özet tablosu">
             <thead>
               <tr>
-                <th className="p-head p-name">Personel</th>
+                <th scope="col" className="p-head p-name">Personel</th>
                 {weeks.map((_, i) => (
-                  <th key={`hw-${i}`} colSpan={6} className="p-head sum first" style={{ textAlign: "center" }}>{i + 1}. Hafta</th>
+                  <th scope="col" key={`hw-${i}`} colSpan={6} className="p-head sum first" style={{ textAlign: "center" }}>{i + 1}. Hafta</th>
                 ))}
-                <th colSpan={5} className="p-head sum first" style={{ textAlign: "center" }}>Ay Sonu</th>
+                <th scope="col" colSpan={5} className="p-head sum first" style={{ textAlign: "center" }}>Ay Sonu</th>
               </tr>
               <tr>
-                <th className="p-head p-name" />
+                <th scope="col" className="p-head p-name" />
                 {[...weeks.map((_, i) => i), -1].map((k) => (
                   <Fragment key={`sub-${k}`}>
-                    <th className="p-head sum c-req first">Gerek.</th>
-                    <th className="p-head sum c-wrk">Çalış.</th>
-                    <th className="p-head sum">Fark</th>
-                    <th className="p-head sum c-extra">Fazla</th>
-                    <th className="p-head sum c-night">Gece</th>
-                    {k !== -1 && <th className="p-head sum c-hol">Bayram</th>}
+                    <th scope="col" className="p-head sum c-req first">Gerek.</th>
+                    <th scope="col" className="p-head sum c-wrk">Çalış.</th>
+                    <th scope="col" className="p-head sum">Fark</th>
+                    <th scope="col" className="p-head sum c-extra">Fazla</th>
+                    <th scope="col" className="p-head sum c-night">Gece</th>
+                    {k !== -1 && <th scope="col" className="p-head sum c-hol">Bayram</th>}
                   </Fragment>
                 ))}
               </tr>
@@ -720,20 +720,20 @@ export default function PuantajPage({
         {printOpts.weekly !== false && weeks.map((wk, wi) => (
           <div key={`pw-${wi}`}>
             <div className="pw-h">{wi + 1}. Hafta ({wk[0]}-{wk[wk.length - 1]} {MONTHS[month]})</div>
-            <table className="pw">
+            <table aria-label="Puantaj yazdırma cetveli" className="pw">
               <thead>
                 <tr>
-                  <th className="name">PERSONEL</th>
+                  <th scope="col" className="name">PERSONEL</th>
                   {wk.map(d => (
-                    <th key={d} className={printDayCls(d)} title={holidayLabel(d)}>
+                    <th scope="col" key={d} className={printDayCls(d)} title={holidayLabel(d)}>
                       {d}<small>{dayName(year, month, d)}</small>
                     </th>
                   ))}
-                  <th className="s-req">Gereken</th>
-                  <th className="s-wrk">Çalışılan</th>
-                  <th className="s-night">Gece</th>
-                  <th className="s-extra">Fazla</th>
-                  <th className="s-hol">Bayram</th>
+                  <th scope="col" className="s-req">Gereken</th>
+                  <th scope="col" className="s-wrk">Çalışılan</th>
+                  <th scope="col" className="s-night">Gece</th>
+                  <th scope="col" className="s-extra">Fazla</th>
+                  <th scope="col" className="s-hol">Bayram</th>
                 </tr>
               </thead>
               <tbody>
@@ -759,16 +759,16 @@ export default function PuantajPage({
         {printOpts.monthly !== false && (
           <div>
             <div className="pw-h">AYLIK ÖZET — {MONTHS[month]} {year}</div>
-            <table className="pw">
+            <table aria-label="Puantaj yazdırma aylık özeti" className="pw">
               <thead>
                 <tr>
-                  <th className="name">PERSONEL</th>
-                  <th className="s-req">Gereken</th>
-                  <th className="s-wrk">Çalışılan</th>
-                  <th className="s-night">Gece Mes.</th>
-                  <th className="s-extra">Fazla Mes.</th>
-                  <th className="s-hol">Bayram</th>
-                  <th>Durum</th>
+                  <th scope="col" className="name">PERSONEL</th>
+                  <th scope="col" className="s-req">Gereken</th>
+                  <th scope="col" className="s-wrk">Çalışılan</th>
+                  <th scope="col" className="s-night">Gece Mes.</th>
+                  <th scope="col" className="s-extra">Fazla Mes.</th>
+                  <th scope="col" className="s-hol">Bayram</th>
+                  <th scope="col">Durum</th>
                 </tr>
               </thead>
               <tbody>

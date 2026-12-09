@@ -190,16 +190,16 @@ export default function AnalysisPage({
       {/* Detay tablo */}
       <div className="panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table aria-label="Adalet analizi tablosu" className="w-full text-xs">
             <thead>
               <tr className="border-b border-white/10 text-white/45 text-[11px] uppercase tracking-wider">
-                <th className="text-left px-4 py-2">Personel</th>
-                <th className="text-center px-2 py-2 text-sky-300">Toplam Saat</th>
-                <th className="text-center px-2 py-2">Nöbet</th>
-                <th className="text-center px-2 py-2 text-violet-300">Gece (s)</th>
-                <th className="text-center px-2 py-2 text-amber-300">Hafta Sonu</th>
-                <th className="text-center px-2 py-2 text-rose-300">Tatil</th>
-                <th className="text-center px-2 py-2">Ortalamadan Sapma</th>
+                <th scope="col" className="text-left px-4 py-2">Personel</th>
+                <th scope="col" className="text-center px-2 py-2 text-sky-300">Toplam Saat</th>
+                <th scope="col" className="text-center px-2 py-2">Nöbet</th>
+                <th scope="col" className="text-center px-2 py-2 text-violet-300">Gece (s)</th>
+                <th scope="col" className="text-center px-2 py-2 text-amber-300">Hafta Sonu</th>
+                <th scope="col" className="text-center px-2 py-2 text-rose-300">Tatil</th>
+                <th scope="col" className="text-center px-2 py-2">Ortalamadan Sapma</th>
               </tr>
             </thead>
             <tbody>

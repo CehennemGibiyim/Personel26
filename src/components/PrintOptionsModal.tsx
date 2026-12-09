@@ -55,9 +55,12 @@ export default function PrintOptionsModal({
   }
 
   return (
-    <Modal title={<><Printer className="w-4 h-4 text-amber-400" /> {title}</>} onClose={onClose}>
+    <Modal
+      title={<><Printer className="w-4 h-4 text-amber-400" /> {title}</>}
+      description="Çıktıda görmek istediğiniz bölümleri seçin."
+      onClose={onClose}
+    >
       <div className="space-y-3">
-        <p className="text-white/40 text-xs -mt-1">Çıktıda görmek istediğiniz bölümleri seçin.</p>
 
         {sections.map(s => (
           <label

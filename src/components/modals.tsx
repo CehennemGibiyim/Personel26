@@ -434,7 +434,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
                     title={`${minutes} dakika içinde geri yüklenebilir${row.columns ? `; ${row.columns} nöbet sütunu geri gelir` : ""}`}
                     className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/[.05] text-white/70 hover:text-white hover:border-white/30 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-default"
                   >
-                    {row.label} — geri yükle ({minutes} dk{row.columns ? `, ${row.columns} sütun` : ""})
+                    {row.label} — geri yükle ({minutes} dk, {row.columns} sütun)
                   </button>
                 );
               })}

@@ -494,13 +494,13 @@ export default function NobetPage({
           </div>
         ) : (
           <div className="overflow-x-auto roster-wrap">
-            <table className="roster-table">
+            <table aria-label="Nöbet çizelgesi" className="roster-table">
               <thead>
                 <tr>
-                  <th className="roster-th roster-date">Tarih</th>
-                  <th className="roster-th roster-day">Gün</th>
+                  <th scope="col" className="roster-th roster-date">Tarih</th>
+                  <th scope="col" className="roster-th roster-day">Gün</th>
                   {columns.map(c => (
-                    <th key={c.id} className="roster-th" title={`${c.startTime}–${c.endTime}`}>
+                    <th scope="col" key={c.id} className="roster-th" title={`${c.startTime}–${c.endTime}`}>
                       <div className="font-bold text-white/80">{c.service}</div>
                       <div className="font-semibold text-sky-300/90">{c.shiftLabel}</div>
                       <div className="text-[9px] font-medium opacity-60">{c.startTime}–{c.endTime}</div>
@@ -645,16 +645,16 @@ export default function NobetPage({
           <Users className="w-4 h-4 text-sky-400" /> Personel Aylık Özet — {deptName}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table aria-label="Nöbet kişi özeti" className="w-full text-xs">
             <thead>
               <tr className="border-b border-white/10 text-white/45 text-[11px] uppercase tracking-wider">
-                <th className="text-left px-4 py-2">Personel</th>
-                <th className="text-center px-2 py-2 text-sky-300">Gereken</th>
-                <th className="text-center px-2 py-2 text-emerald-300">Çalışılan</th>
-                <th className="text-center px-2 py-2 text-violet-300">Gece</th>
-                <th className="text-center px-2 py-2 text-amber-300">Hz.Sonu/Tatil</th>
-                <th className="text-center px-2 py-2">Gün</th>
-                <th className="text-center px-2 py-2">Fark</th>
+                <th scope="col" className="text-left px-4 py-2">Personel</th>
+                <th scope="col" className="text-center px-2 py-2 text-sky-300">Gereken</th>
+                <th scope="col" className="text-center px-2 py-2 text-emerald-300">Çalışılan</th>
+                <th scope="col" className="text-center px-2 py-2 text-violet-300">Gece</th>
+                <th scope="col" className="text-center px-2 py-2 text-amber-300">Hz.Sonu/Tatil</th>
+                <th scope="col" className="text-center px-2 py-2">Gün</th>
+                <th scope="col" className="text-center px-2 py-2">Fark</th>
               </tr>
             </thead>
             <tbody>
@@ -738,12 +738,12 @@ export default function NobetPage({
           </div>
         )}
 
-        <table className="pw">
+        <table aria-label="Nöbet yazdırma çizelgesi" className="pw">
           <thead>
             <tr>
-              <th style={{ width: 64 }}>TARİH</th>
-              <th style={{ width: 70 }}>GÜNLER</th>
-              {columns.map(c => <th key={c.id}>{formatDutyColumn(c).toLocaleUpperCase("tr")}</th>)}
+              <th scope="col" style={{ width: 64 }}>TARİH</th>
+              <th scope="col" style={{ width: 70 }}>GÜNLER</th>
+              {columns.map(c => <th scope="col" key={c.id}>{formatDutyColumn(c).toLocaleUpperCase("tr")}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -768,15 +768,15 @@ export default function NobetPage({
         {printOpts.personnelSummary !== false && (
           <>
             <div className="pw-h">PERSONEL AYLIK ÖZETİ</div>
-            <table className="pw" style={{ width: "70%" }}>
+            <table aria-label="Nöbet yazdırma özeti" className="pw" style={{ width: "70%" }}>
               <thead>
                 <tr>
-                  <th className="name">PERSONEL</th>
-                  <th className="s-req">Gereken</th>
-                  <th className="s-wrk">Çalışılan</th>
-                  <th className="s-night">Gece</th>
-                  <th className="s-extra">Hz.Sonu/Tatil</th>
-                  <th>Fark</th>
+                  <th scope="col" className="name">PERSONEL</th>
+                  <th scope="col" className="s-req">Gereken</th>
+                  <th scope="col" className="s-wrk">Çalışılan</th>
+                  <th scope="col" className="s-night">Gece</th>
+                  <th scope="col" className="s-extra">Hz.Sonu/Tatil</th>
+                  <th scope="col">Fark</th>
                 </tr>
               </thead>
               <tbody>

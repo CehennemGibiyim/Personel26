@@ -340,3 +340,34 @@ body.print-preview-open .print-toolbar {
   .payroll-print .print-title p { margin: 0 0 8px; font-size: 9px; }
   .print-net { text-align: right; font-size: 12px; margin-top: 8px; }
 }
+
+/* İçeriğe geç bağlantısı: normalde gizli, klavyeyle odaklanınca görünür. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  transform: translateY(-200%);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #0284c7;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform .15s ease;
+}
+.skip-link:focus {
+  transform: translateY(0);
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Hareket azaltma tercihi açıksa animasyon ve geçişler neredeyse durur. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -82,10 +82,11 @@ export function useModalPanel(onClose: () => void, active = true) {
  * açılışta odağın panele taşınması, Tab/Shift+Tab tuzağı, Esc ile kapatma ve
  * kapanışta odağın açan öğeye geri verilmesi.
  */
-export function Modal({ title, icon, onClose, children, wide }: {
-  title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
+export function Modal({ title, description, icon, onClose, children, wide }: {
+  title: ReactNode; description?: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
 }) {
   const { panelRef, titleId } = useModalPanel(onClose);
+  const descriptionId = useId();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-[fadeIn_.15s_ease]" onClick={onClose}>
@@ -94,6 +95,7 @@ export function Modal({ title, icon, onClose, children, wide }: {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         data-modal-panel=""
         className={cx(
@@ -106,6 +108,7 @@ export function Modal({ title, icon, onClose, children, wide }: {
           <h2 id={titleId} className="text-white font-semibold text-xs flex items-center gap-2">{icon}{title}</h2>
           <button type="button" aria-label="Pencereyi kapat" data-modal-close="" onClick={onClose} className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
+        {description && <p id={descriptionId} className="px-5 pt-3 text-white/50 text-xs leading-relaxed">{description}</p>}
         <div className="p-5" data-modal-body="">{children}</div>
       </div>
     </div>

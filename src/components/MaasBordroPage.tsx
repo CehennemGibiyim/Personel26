@@ -447,8 +447,8 @@ export default function MaasBordroPage({
       <div className="panel p-4 no-print">
         <div className="flex items-center gap-2 mb-3"><FileText className="h-4 w-4 text-violet-300" /><h2 className="text-sm font-black text-white">Gelirler detayı</h2></div>
         <div className="overflow-x-auto rounded-xl border border-white/[.08]">
-          <table className="w-full min-w-[720px] text-xs">
-            <thead className="bg-white/[.04] text-white/55"><tr><th className="px-3 py-2 text-left">Gelir Adı</th><th className="px-3 py-2 text-right">Otomatik</th><th className="px-3 py-2 text-right">Hesaplanan / Manuel</th><th className="px-3 py-2 text-left">Kontrol</th></tr></thead>
+          <table aria-label="Maaş bordro gelir kalemleri" className="w-full min-w-[720px] text-xs">
+            <thead className="bg-white/[.04] text-white/55"><tr><th scope="col" className="px-3 py-2 text-left">Gelir Adı</th><th scope="col" className="px-3 py-2 text-right">Otomatik</th><th scope="col" className="px-3 py-2 text-right">Hesaplanan / Manuel</th><th scope="col" className="px-3 py-2 text-left">Kontrol</th></tr></thead>
             <tbody>{detailRows.map(([label, auto, current, key]) => <tr key={label} className="border-t border-white/[.06]"><td className="px-3 py-2 font-semibold text-white/75">{label}</td><td className="px-3 py-2 text-right text-white/40">{money(auto)} ₺</td><td className="px-3 py-2 text-right font-black text-white">{money(current)} ₺</td><td className="px-3 py-2">{key === "servicePremiumRate" ? <span className="text-white/35">Oran: {calc.servicePremiumRate}%</span> : isOverridden(key) ? <span className="text-amber-300">Manuel düzeltildi</span> : <span className="text-emerald-300">Otomatik</span>}</td></tr>)}</tbody>
           </table>
         </div>
@@ -456,25 +456,25 @@ export default function MaasBordroPage({
 
       <div className="payroll-print printdoc">
         <div className="print-title"><h1>İŞÇİ ÜCRET BORDROSU</h1><p>{departments.find(d => d.id === selectedDept)?.name ?? ""} · {MONTHS[month]} {year}</p></div>
-        <table className="print-payroll-table"><tbody><tr><th>TC Kimlik No</th><td>{person.tcNo ?? ""}</td><th>Adı Soyad</th><td>{person.fullName ?? person.name}</td></tr></tbody></table>
+        <table aria-label="Bordro kimlik bilgileri" className="print-payroll-table"><tbody><tr><th scope="row">TC Kimlik No</th><td>{person.tcNo ?? ""}</td><th scope="row">Adı Soyad</th><td>{person.fullName ?? person.name}</td></tr></tbody></table>
         <h2>GELİRLER</h2>
-        <table className="print-payroll-table"><tbody>
-          <tr><th>Günlük Ücret</th><td>{money(calc.dailyWage)}</td><th>Aylık Ücret</th><td>{money(calc.wage)}</td><th>SGK Günü</th><td>{money(calc.sgkDays)}</td></tr>
-          <tr><th>Çalışma Günü</th><td>{money(calc.workDays)}</td><th>Tatil Çalışma Günü</th><td>{money(calc.holidayWorkDays)}</td><th>İkramiye / Tediye Günü</th><td>{money(calc.tediyeDays)}</td></tr>
-          <tr><th>Fazla Mesai Saati</th><td>{money(calc.overtimeHours)}</td><th>Yemek / Yol Günü</th><td>{money(calc.foodTravelDays)}</td><th>Ücret Tutarı</th><td>{money(calc.wage)}</td></tr>
-          <tr><th>Tatil Çalışma Tutarı</th><td>{money(calc.holidayPay)}</td><th>Sosyal Yardım Tutarı</th><td>{money(calc.socialAid)}</td><th>Fazla Mesai Tutarı</th><td>{money(calc.overtime)}</td></tr>
-          <tr><th>İkramiye / Tediye Tutarı</th><td>{money(calc.tediye)}</td><th>SGK İşveren Katkısı</th><td>{money(calc.sgkEmployer)}</td><th>SGK İşsiz İşveren Katkısı</th><td>{money(calc.unemploymentEmployer)}</td></tr>
-          <tr><th>Tahakkuk Tutarı</th><td>{money(calc.tahakkuk)}</td><td colSpan={4}></td></tr>
+        <table aria-label="Bordro ücret bilgileri" className="print-payroll-table"><tbody>
+          <tr><th scope="row">Günlük Ücret</th><td>{money(calc.dailyWage)}</td><th scope="row">Aylık Ücret</th><td>{money(calc.wage)}</td><th scope="row">SGK Günü</th><td>{money(calc.sgkDays)}</td></tr>
+          <tr><th scope="row">Çalışma Günü</th><td>{money(calc.workDays)}</td><th scope="row">Tatil Çalışma Günü</th><td>{money(calc.holidayWorkDays)}</td><th scope="row">İkramiye / Tediye Günü</th><td>{money(calc.tediyeDays)}</td></tr>
+          <tr><th scope="row">Fazla Mesai Saati</th><td>{money(calc.overtimeHours)}</td><th scope="row">Yemek / Yol Günü</th><td>{money(calc.foodTravelDays)}</td><th scope="row">Ücret Tutarı</th><td>{money(calc.wage)}</td></tr>
+          <tr><th scope="row">Tatil Çalışma Tutarı</th><td>{money(calc.holidayPay)}</td><th scope="row">Sosyal Yardım Tutarı</th><td>{money(calc.socialAid)}</td><th scope="row">Fazla Mesai Tutarı</th><td>{money(calc.overtime)}</td></tr>
+          <tr><th scope="row">İkramiye / Tediye Tutarı</th><td>{money(calc.tediye)}</td><th scope="row">SGK İşveren Katkısı</th><td>{money(calc.sgkEmployer)}</td><th scope="row">SGK İşsiz İşveren Katkısı</th><td>{money(calc.unemploymentEmployer)}</td></tr>
+          <tr><th scope="row">Tahakkuk Tutarı</th><td>{money(calc.tahakkuk)}</td><td colSpan={4}></td></tr>
         </tbody></table>
         <h2>GELİRLER DETAY</h2>
-        <table className="print-payroll-table"><tbody>{detailRows.map(([label, , current]) => <tr key={label}><th>{label}</th><td>{money(current)}</td><th>İstisna Tutarı</th><td>0,00</td></tr>)}</tbody></table>
+        <table aria-label="Bordro istisna tutarları" className="print-payroll-table"><tbody>{detailRows.map(([label, , current]) => <tr key={label}><th scope="row">{label}</th><td>{money(current)}</td><th scope="row">İstisna Tutarı</th><td>0,00</td></tr>)}</tbody></table>
         <h2>KESİNTİLER</h2>
-        <table className="print-payroll-table"><tbody>
-          <tr><th>SGK PEK Tutarı</th><td>{money(calc.gross)}</td><th>BES Kesintisi</th><td>{money(calc.bes)}</td><th>SGK İşveren Katkısı</th><td>{money(calc.sgkEmployer)}</td></tr>
-          <tr><th>SGK İşsiz İşveren Katkısı</th><td>{money(calc.unemploymentEmployer)}</td><th>SGK Çalışan Katkısı</th><td>{money(calc.sgkEmployee)}</td><th>SGK İşsiz Çalışan Katkısı</th><td>{money(calc.unemploymentEmployee)}</td></tr>
-          <tr><th>Yıllık Vergi Matrahı</th><td>{money(calc.annualTaxBase)}</td><th>Aylık Vergi Matrahı</th><td>{money(calc.monthlyTaxBase)}</td><th>Gelir Vergisi</th><td>{money(calc.incomeTax)}</td></tr>
-          <tr><th>Gelir Vergisi İstisnası</th><td>{money(calc.incomeTaxExemption)}</td><th>Damga Vergisi</th><td>{money(calc.stampTax)}</td><th>Sendika Kesintisi</th><td>{money(calc.unionDeduction)}</td></tr>
-          <tr><th>İcra / Nafaka Kesintisi</th><td>{money(calc.garnishment)}</td><th>Diğer Kesinti</th><td>{money(calc.otherDeduction)}</td><th>Kesinti Toplamı</th><td>{money(calc.deductions)}</td></tr>
+        <table aria-label="Bordro kesintileri" className="print-payroll-table"><tbody>
+          <tr><th scope="row">SGK PEK Tutarı</th><td>{money(calc.gross)}</td><th scope="row">BES Kesintisi</th><td>{money(calc.bes)}</td><th scope="row">SGK İşveren Katkısı</th><td>{money(calc.sgkEmployer)}</td></tr>
+          <tr><th scope="row">SGK İşsiz İşveren Katkısı</th><td>{money(calc.unemploymentEmployer)}</td><th scope="row">SGK Çalışan Katkısı</th><td>{money(calc.sgkEmployee)}</td><th scope="row">SGK İşsiz Çalışan Katkısı</th><td>{money(calc.unemploymentEmployee)}</td></tr>
+          <tr><th scope="row">Yıllık Vergi Matrahı</th><td>{money(calc.annualTaxBase)}</td><th scope="row">Aylık Vergi Matrahı</th><td>{money(calc.monthlyTaxBase)}</td><th scope="row">Gelir Vergisi</th><td>{money(calc.incomeTax)}</td></tr>
+          <tr><th scope="row">Gelir Vergisi İstisnası</th><td>{money(calc.incomeTaxExemption)}</td><th scope="row">Damga Vergisi</th><td>{money(calc.stampTax)}</td><th scope="row">Sendika Kesintisi</th><td>{money(calc.unionDeduction)}</td></tr>
+          <tr><th scope="row">İcra / Nafaka Kesintisi</th><td>{money(calc.garnishment)}</td><th scope="row">Diğer Kesinti</th><td>{money(calc.otherDeduction)}</td><th scope="row">Kesinti Toplamı</th><td>{money(calc.deductions)}</td></tr>
         </tbody></table>
         <div className="print-net">Net Ödenen Tutar : <b>{money(calc.net)} ₺</b></div>
       </div>

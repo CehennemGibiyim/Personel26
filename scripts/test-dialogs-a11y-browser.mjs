@@ -242,6 +242,33 @@ try {
 
   await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
   await page.waitForSelector("aside nav button");
+
+  // ── 0) "İçeriğe geç" bağlantısı: ilk Tab ile görünür olur ve içeriğe atlar ──
+  const skip = await page.evaluate(() => {
+    const link = document.querySelector("a.skip-link");
+    if (!link) return null;
+    const rect = link.getBoundingClientRect();
+    return { text: link.textContent.trim(), target: link.getAttribute("href"), hidden: rect.bottom <= 0 };
+  });
+  check("\"İçeriğe geç\" bağlantısı var ve kapalıyken ekran dışında",
+    Boolean(skip) && skip.text === "İçeriğe geç" && skip.hidden, JSON.stringify(skip));
+  check("Bağlantı ana içerik bölgesini hedefliyor", skip?.target === "#p26-main", skip?.target);
+  await page.keyboard.press("Tab");
+  // Görünürlük geçişi 150 ms sürer; ölçüm ondan sonra yapılır.
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const skipFocus = await page.evaluate(() => {
+    const el = document.activeElement;
+    const rect = el?.getBoundingClientRect();
+    return {
+      isSkip: el?.classList?.contains("skip-link") ?? false,
+      visible: Boolean(rect && rect.top >= 0 && rect.bottom <= window.innerHeight),
+    };
+  });
+  check("İlk Tab \"İçeriğe geç\" bağlantısına odaklanıyor", skipFocus.isSkip, JSON.stringify(skipFocus));
+  check("Odaklanan bağlantı ekranda görünüyor", skipFocus.visible, JSON.stringify(skipFocus));
+  await page.keyboard.press("Enter");
+  check("Enter ana içeriğe odak taşıyor", await page.evaluate(() => document.activeElement?.id === "p26-main"));
+
   await clickByText("aside nav button", "İzin Yönetimi");
   await page.waitForFunction(() => document.body.textContent.includes("İzin Yönetimi"), { timeout: 8000 });
 
@@ -283,14 +310,33 @@ try {
       role: panel?.getAttribute("role"),
       modal: panel?.getAttribute("aria-modal"),
       titleLinked: Boolean(title && title.textContent.includes("Yeni İzin Talebi")),
+      describedText: (() => {
+        const id = panel?.getAttribute("aria-describedby");
+        return id ? document.getElementById(id)?.textContent?.trim() ?? "" : "";
+      })(),
       focusInside: Boolean(panel?.contains(document.activeElement)),
       focusTag: document.activeElement?.tagName ?? "",
     };
   });
   check("Modal role=\"dialog\" ve aria-modal bildiriyor", modal.role === "dialog" && modal.modal === "true", JSON.stringify(modal));
   check("Modal başlığı aria-labelledby ile bağlı", modal.titleLinked, JSON.stringify(modal));
+  check("Modal aria-describedby ile açıklama metnine bağlı",
+    modal.describedText.length > 10, JSON.stringify(modal.describedText));
   check("Modal açılışta odağı içine taşıyor", modal.focusInside && modal.focusTag !== "BODY", JSON.stringify(modal));
   checkCloseTarget("Modal X düğmesi en az 24×24 piksel", await closeTarget("[data-modal-panel]"));
+
+  // Hareket azaltma tercihi: pencere animasyonu ve geçişler neredeyse durur.
+  const motionDuration = () => page.evaluate(() => ({
+    panel: parseFloat(getComputedStyle(document.querySelector("[data-modal-panel]")).animationDuration) || 0,
+    skip: parseFloat(getComputedStyle(document.querySelector("a.skip-link")).transitionDuration) || 0,
+  }));
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const reducedMotion = await motionDuration();
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+  const normalMotion = await motionDuration();
+  check("Hareket azaltma tercihinde animasyon ve geçişler kısalıyor",
+    reducedMotion.panel <= 0.001 && reducedMotion.skip <= 0.001 && normalMotion.panel > 0.001,
+    JSON.stringify({ reducedMotion, normalMotion }));
 
   // Kilitliyken gövde sabit olduğu için window.scrollY 0 okunur; görsel konum
   // `main` öğesinin ekran konumuyla ölçülür (kaymadıysa değişmez).
@@ -528,6 +574,29 @@ try {
   check("Ctrl+Enter kopyalama penceresini kapatıyor", true);
   check("Ctrl+Enter sonrası odak \"Kopyala\" düğmesine döndü", await page.evaluate(
     () => document.activeElement?.textContent?.includes("Kopyala") === true));
+
+  // ── 6) Tablolar: adlandırılmış ve sütun başlıkları scope="col" ──
+  const tableReport = async () => page.evaluate(() => [...document.querySelectorAll("table")]
+    .filter((table) => table.getBoundingClientRect().width > 0)
+    .map((table) => ({
+      label: table.getAttribute("aria-label") || table.querySelector("caption")?.textContent?.trim() || "",
+      heads: [...table.querySelectorAll("thead th")].map((th) => th.getAttribute("scope")),
+    })));
+  const tableViolations = (tables) => tables.filter((table) => !table.label
+    || table.heads.length === 0
+    || table.heads.some((scope) => scope !== "col" && scope !== "colgroup"));
+  await clickByText("aside nav button", "Personel Yönetimi");
+  await page.waitForSelector("table[aria-label=\"Personel listesi\"]", { timeout: 10000 });
+  const personnelTables = await tableReport();
+  check("Personel tablosu adlandırılmış ve sütun başlıkları scope taşıyor",
+    personnelTables.length > 0 && tableViolations(personnelTables).length === 0,
+    JSON.stringify(tableViolations(personnelTables)));
+  await clickByText("aside nav button", "Puantaj");
+  await page.waitForSelector("table[aria-label=\"Aylık puantaj cetveli\"]", { timeout: 10000 });
+  const puantajTables = await tableReport();
+  check("Puantaj tabloları adlandırılmış ve sütun başlıkları scope taşıyor",
+    puantajTables.length >= 2 && tableViolations(puantajTables).length === 0,
+    JSON.stringify(tableViolations(puantajTables)));
 
   check("Tarayıcı çalışma hatası yok", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (error) {

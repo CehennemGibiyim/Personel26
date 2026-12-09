@@ -295,7 +295,11 @@ function NewLeaveModal({ personnel, onCreated, onClose }: {
   }
 
   return (
-    <Modal title={<><Plus className="w-4 h-4 text-emerald-400" /> Yeni İzin Talebi</>} onClose={onClose}>
+    <Modal
+      title={<><Plus className="w-4 h-4 text-emerald-400" /> Yeni İzin Talebi</>}
+      description="Personel, izin türü ve tarih aralığı seçin. Talep kaydedilince onay listesine düşer."
+      onClose={onClose}
+    >
       <div className="space-y-4">
         <Field label="Personel">
           <SelectInput value={pid} onChange={e => setPid(e.target.value)}>
