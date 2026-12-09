@@ -143,6 +143,11 @@ try {
     }
   }
   check('Global duyuru bölgesi her sayfada tek', await page.evaluate(() => document.querySelectorAll('[data-global-announcer]').length === 1));
+  // Denetim panelin kendi adresinden (127.0.0.1) yapılır; kaynak hatası görünmemeli.
+  await page.click('#tab-about');
+  await clickText('.update-strip-actions button', 'Güncellemeleri denetle');
+  await page.waitForFunction(() => ![...document.querySelectorAll('.update-strip-actions button')].some(el => el.textContent.includes('Denetleniyor')), { timeout: 45000 });
+  check('Güncelleme denetimi kaynak hatası vermiyor', await page.evaluate(() => !document.body.textContent.includes('farklı bir kaynaktan')));
   await page.goto(base + '/personel', { waitUntil: 'networkidle0' });
   check('Personel sorgu ekranı uygulama içinde açıldı', await page.$('input[inputmode="numeric"]') !== null);
   await page.locator('input[inputmode="numeric"]').fill('10000000146');

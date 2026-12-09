@@ -371,3 +371,27 @@ body.print-preview-open .print-toolbar {
     scroll-behavior: auto !important;
   }
 }
+
+/* Kendi kendine güncelleme sürerken altta görünen ilerleme şeridi. */
+.auto-update-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border: 1px solid rgba(56, 189, 248, .35);
+  border-radius: 12px;
+  background: #0b1626;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  color: #e2e8f0;
+  font-size: 12px;
+}
+.auto-update-bar .auto-update-icon { color: #38bdf8; display: inline-flex; }
+.auto-update-text { display: flex; flex-direction: column; gap: 1px; }
+.auto-update-text small { color: #94a3b8; font-size: 11px; }
+.auto-update-percent { margin-left: 6px; font-weight: 700; color: #38bdf8; }

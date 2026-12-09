@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.8.1",
+      "kind": "fix",
+      "title": "Kendi kendine güncelleme ve güncelleme denetimi düzeltmesi",
+      "date": "2026-12-09",
+      "notes": [
+        "Ayarlar ekranındaki güncelleme denetimi artık hata vermiyor; panel 127.0.0.1 üzerinden açılsa da denetim doğru kaynaktan gelmiş sayılıyor.",
+        "Yeni sürüm çıktığında uygulama kendi kendine indirir, SHA-256 ile doğrular, SQL güvenlik yedeğini alır ve yeniden başlar.",
+        "Güncelleme sürerken ekranın altında ilerleme şeridi görünür; işlem bitince sayfa kendini yeniler.",
+        "Güncelleme el ile de çalıştırılabilir; desteklenmeyen ortamlarda ve tarayıcı sürümünde otomatik kurulum kapalı kalır."
+      ]
+    },
+    {
       "version": "1.8.0",
       "kind": "feature",
       "title": "Ozel personel gruplari, erisilebilir pencereler ve guvenli onaylar",

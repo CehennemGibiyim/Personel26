@@ -20,8 +20,17 @@ const input = { mode: 'preview', fileName: 'test.csv', startRow: 2, mapping: { n
   ['DOSYADA TC TEKRARI', '11111111110', 'İşçi', 'Temizlik/Destek', serviceText],
   [personName, '22222222220', 'İşçi', 'Temizlik/Destek', serviceText],
 ] };
+async function postWithOrigin(path, origin) {
+  const response = await fetch(base + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}' });
+  return response.status;
+}
 try {
   check('Veritabanı bağlı ve şema güncel', original.status.connected && original.status.schemaVersion === '2026.01');
+  // Panel 127.0.0.1 üzerinden açılsa da sunucu isteği localhost sayabilir;
+  // iki yerel ad da kabul edilmeli, dış kaynak reddedilmeli.
+  check('Güncelleme denetimi 127.0.0.1 kaynağını kabul ediyor', (await postWithOrigin('/api/update/check', 'http://127.0.0.1:3000')) !== 403);
+  check('Güncelleme denetimi localhost kaynağını kabul ediyor', (await postWithOrigin('/api/update/check', 'http://localhost:3000')) !== 403);
+  check('Güncelleme denetimi yabancı kaynağı reddediyor', (await postWithOrigin('/api/update/check', 'https://baska-site.example')) === 403);
   const { response: settingResponse, data: saved } = await request('/api/settings', 'PUT', { ...original.settings, institution: 'TEST KURUM BİLGİSİ', theme: 'forest' });
   check('Ayarlar kalıcı kaydedildi', settingResponse.ok && saved.settings.theme === 'forest' && (await request('/api/settings')).data.settings.institution === 'TEST KURUM BİLGİSİ');
   const invalidSetting = await request('/api/settings', 'PUT', { ...original.settings, backupRetention: -2 });

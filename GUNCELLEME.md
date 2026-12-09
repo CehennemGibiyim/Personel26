@@ -20,6 +20,13 @@ Windows kurulumunda: **Ayarlar → Hakkında & Güncelleme**.
 4. Bir sorun çıkarsa önceki sürüm ve veriler geri yüklenir; hata günlüğü
    `data/updates/update.log` dosyasındadır.
 
+Uygulama açılıştan birkaç saniye sonra güncellemeyi **kendi kendine**
+denetler. Yeni sürüm varsa indirme ve kurulum kullanıcıya sorulmadan başlar;
+ekranın altında ilerleme şeridi görünür. İşlem bitince sayfa kendini yeniler.
+Bu akış yalnızca Windows kurulumunda çalışır; tarayıcı sürümünde ve geliştirme
+ortamında kapalıdır. Kurulumun başarısız olduğu durumda hata Ayarlar
+bölümünde görünür ve aynı oturumda yeniden denenmez.
+
 Güncelleme yalnızca **Windows taşınabilir/kurulum** paketinde çalışır. Geliştirme
 ortamında ve GitHub Pages (tarayıcı) sürümünde otomatik kurulum yoktur; panel bu
 durumda sürümler sayfasına yönlendirir.

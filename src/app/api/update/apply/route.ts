@@ -1,3 +1,4 @@
+import { isTrustedOrigin } from "@/lib/server/origin";
 import {
   appRoot,
   autoUpdateInfo,
@@ -22,15 +23,8 @@ function message(error: unknown): string {
  * İlerleme `GET /api/update/status` ile izlenir.
  */
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      if (new URL(origin).host !== new URL(request.url).host) {
-        return Response.json({ error: "Bu istek farklı bir kaynaktan geldi." }, { status: 403 });
-      }
-    } catch {
-      return Response.json({ error: "Geçersiz istek kaynağı." }, { status: 403 });
-    }
+  if (!isTrustedOrigin(request)) {
+    return Response.json({ error: "Bu istek farklı bir kaynaktan geldi." }, { status: 403 });
   }
 
   let body: { version?: unknown; confirm?: unknown };

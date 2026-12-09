@@ -1,3 +1,4 @@
+import { isTrustedOrigin } from "@/lib/server/origin";
 import { checkForUpdates } from "@/lib/server/update";
 
 export const dynamic = "force-dynamic";
@@ -12,15 +13,8 @@ function message(error: unknown): string {
  * yalnızca `P26_UPDATE_FEED` veya derlemeye gömülü varsayılan kullanılır.
  */
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      if (new URL(origin).host !== new URL(request.url).host) {
-        return Response.json({ error: "Bu istek farklı bir kaynaktan geldi." }, { status: 403 });
-      }
-    } catch {
-      return Response.json({ error: "Geçersiz istek kaynağı." }, { status: 403 });
-    }
+  if (!isTrustedOrigin(request)) {
+    return Response.json({ error: "Bu istek farklı bir kaynaktan geldi." }, { status: 403 });
   }
   try {
     const result = await checkForUpdates();

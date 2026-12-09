@@ -26,6 +26,7 @@ import SettingsPage from "@/components/SettingsPage";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/settings";
 import { DialogHost, alertDialog, confirmDialog } from "@/components/dialogs";
 import GlobalAnnouncer from "@/components/GlobalAnnouncer";
+import AutoUpdate from "@/components/AutoUpdate";
 import { announce, useAnnouncement } from "@/lib/announce";
 import { APP_VERSION, BROWSER_ONLY } from "@/lib/app-info";
 import { fetchUpdateCheck } from "@/lib/update-client";
@@ -484,6 +485,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
     <div className={cx("screen-root min-h-screen lg:flex", page === "ayarlar" && "settings-screen")}>
       {/* Klavye kullanıcısı ilk Tab'da menüyü atlayıp içeriğe geçer. */}
       <a href="#p26-main" className="skip-link">İçeriğe geç</a>
+      {/* Yeni sürüm varsa indirme ve kurulum kendi kendine başlar. */}
+      <AutoUpdate />
       {/* Mobil üst çubuk */}
       <div className="lg:hidden flex items-center gap-2 px-3 py-2.5 border-b border-white/10 bg-[#0a1020]/95 backdrop-blur sticky top-0 z-40">
         <button aria-label="Menüyü aç" onClick={() => setSidebarOpen(true)} className="p-2 rounded-lg bg-white/5 text-white/70 hover:text-white transition"><Menu className="w-4 h-4" /></button>
