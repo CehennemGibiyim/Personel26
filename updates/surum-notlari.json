@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "1.8.0",
+      "kind": "feature",
+      "title": "Ozel personel gruplari, erisilebilir pencereler ve guvenli onaylar",
+      "date": "2026-12-09",
+      "notes": [
+        "Ozel nobet gruplari olusturulabilir, yeniden adlandirilabilir ve silinebilir; silinen grup 5 dakika icinde Geri al ile geri gelir.",
+        "Gruplar arasinda toplu personel tasima ve grup birlestirme eklendi; kaynak grubun nobet sutunlari korunur.",
+        "Yerlesik nobet gruplari da duzenlenebilir; koyu temada metin kontrasti duzeltildi.",
+        "Tarayici onay ve uyari kutulari uygulama ici erisilebilir pencerelere tasindi; pencere odak icinde kalir, Esc ile kapanir ve odak eski yerine doner.",
+        "Izin reddi gerekcesi artik tarayici kutusu yerine uygulama ici pencereyle sorulur; metin kaybolmadan iptal edilebilir.",
+        "Pencere acikken arka sayfa kaydirilmaz; kapatma dugmelerine en az 24x24 piksel dokunma alani verildi.",
+        "Sayfa mesajlari tek bir ortak duyuru bolgesinde okunur; ayni mesaj art arda geldiginde de ekran okuyucu duyurur.",
+        "Kopyalama penceresi cok satirli metin alanina cevrildi; uzun baglantilar tek satirda kaybolmaz."
+      ]
+    },
+    {
       "version": "1.7.0",
       "kind": "feature",
       "title": "Gömülü Node.js çalışma zamanı Node 24'e yükseltildi",
