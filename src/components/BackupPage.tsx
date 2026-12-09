@@ -8,6 +8,7 @@ import { Btn, Spinner, EmptyState, Badge, Modal, cx } from "@/components/ui-kit"
 import { confirmDialog } from "@/components/dialogs";
 import { downloadFromApi, lastBackupDownload } from "@/lib/download";
 import LocalBackupCard from "@/components/LocalBackupCard";
+import { useAnnouncement } from "@/lib/announce";
 
 
 type BackupRow = {
@@ -37,6 +38,8 @@ export default function BackupPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  useAnnouncement(msg);
+  useAnnouncement(err);
   const [lastDl, setLastDl] = useState<Date | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [imported, setImported] = useState<{ name: string; data: unknown; counts: Record<string, number> } | null>(null);

@@ -12,6 +12,7 @@ import {
   personnelInDepartment, isNightRange, formatDutyColumn, normalizeTemplateColumns,
 } from "@/lib/shared";
 import { staffGroupMeta, defaultServiceName, type StaffGroup } from "@/lib/shared";
+import { useAnnouncement } from "@/lib/announce";
 import { getShiftRangeMetrics, parseShiftRange } from "@/lib/puantaj-engine";
 import { getDutyWarningSummary, warningText, isWarningFor } from "@/lib/roster-conflicts";
 import { Btn, Spinner, Modal, Field, TextInput, Badge, cx } from "@/components/ui-kit";
@@ -72,6 +73,7 @@ export default function NobetPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  useAnnouncement(msg);
 
   // Sütun formu
   const [newService, setNewService] = useState<string | null>(null);

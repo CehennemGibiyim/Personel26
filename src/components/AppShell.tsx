@@ -25,6 +25,8 @@ import HelpPage from "@/components/HelpPage";
 import SettingsPage from "@/components/SettingsPage";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/settings";
 import { DialogHost, alertDialog, confirmDialog } from "@/components/dialogs";
+import GlobalAnnouncer from "@/components/GlobalAnnouncer";
+import { announce, useAnnouncement } from "@/lib/announce";
 import { APP_VERSION, BROWSER_ONLY } from "@/lib/app-info";
 import { fetchUpdateCheck } from "@/lib/update-client";
 import { latestReleaseNotes } from "@/lib/release-notes";
@@ -110,6 +112,8 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
   const [undoDelete, setUndoDelete] = useState<{ group: StaffGroup; label: string; columns: number } | null>(null);
   useEffect(() => {
     if (!undoDelete) return;
+    // Silme mesajı tek global duyuru bölgesine gider; görsel çubuk düğme taşır.
+    announce(`"${undoDelete.label}" grubu silindi${undoDelete.columns ? ` (${undoDelete.columns} nöbet sütunu)` : ""}. "Geri al" düğmesiyle geri yükleyebilirsiniz.`);
     const timer = setTimeout(() => setUndoDelete(null), 20000);
     return () => clearTimeout(timer);
   }, [undoDelete]);
@@ -373,6 +377,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       if (!res.ok) throw new Error(data.error || (builtin ? "Grup gizlenemedi." : "Grup silinemedi."));
       applyGroupState(data);
       if (activeGroup === g) setStaffGroup("SAGLIK");
+      if (builtin) announce(`"${label}" grubu sekmelerden gizlendi.`);
       if (!builtin) {
         setUndoDelete({
           group: g,
@@ -398,6 +403,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       applyGroupState(data);
       setDeletedGroups(prev => prev.filter(row => row.group !== g));
       setStaffGroup(g);
+      announce(`"${staffGroupMeta(g).label}" grubu geri getirildi.`);
     } catch (e) {
       void alertDialog({ title: "Grup geri alınamadı", message: e instanceof Error ? e.message : "Grup geri alınamadı." });
     }
@@ -774,9 +780,10 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
       )}
 
       <DialogHost />
+      <GlobalAnnouncer />
 
       {undoDelete && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] w-[min(92vw,460px)] rounded-xl border border-white/15 bg-[#0f172a]/95 backdrop-blur shadow-2xl shadow-black/70 px-4 py-3 flex items-center gap-3" role="status" aria-live="polite">
+        <div data-undo-bar="" role="region" aria-label="Silme bildirimi" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] w-[min(92vw,460px)] rounded-xl border border-white/15 bg-[#0f172a]/95 backdrop-blur shadow-2xl shadow-black/70 px-4 py-3 flex items-center gap-3">
           <Trash2 className="w-4 h-4 text-rose-300 shrink-0" />
           <span className="text-white/85 text-xs flex-1 leading-snug">
             &quot;{undoDelete.label}&quot; grubu silindi{undoDelete.columns ? ` (${undoDelete.columns} nöbet sütunu)` : ""}.
@@ -857,6 +864,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
   const [editName, setEditName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  useAnnouncement(msg?.text);
 
   const load = useCallback(async () => {
     setLoading(true);

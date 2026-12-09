@@ -64,6 +64,18 @@ try {
   await page.locator('.institution-card .settings-form-grid label:first-child input').fill('TARAYICI TEST KURUMU');
   await page.click('.save-settings');
   await page.waitForFunction(() => document.querySelector('.settings-toast')?.textContent.includes('başarıyla'));
+  await page.waitForFunction(() => document.querySelector('[data-global-announcer]')?.textContent.includes('başarıyla'), { timeout: 8000 });
+  const saveAnnounce = await page.evaluate(() => {
+    const region = document.querySelector('[data-global-announcer]');
+    return {
+      count: document.querySelectorAll('[data-global-announcer]').length,
+      role: region?.getAttribute('role'),
+      live: region?.getAttribute('aria-live'),
+      text: region?.textContent ?? '',
+    };
+  });
+  check('Kaydetme mesajı tek global duyuru bölgesine düştü',
+    saveAnnounce.count === 1 && saveAnnounce.role === 'status' && saveAnnounce.live === 'polite' && saveAnnounce.text.includes('başarıyla kaydedildi'), JSON.stringify(saveAnnounce));
   check('Arayüzden ayar kalıcı kaydedildi', (await (await fetch(base + '/api/settings')).json()).settings.institution === 'TARAYICI TEST KURUMU');
   await page.click('#tab-import');
   await page.screenshot({ path: path.join(dir, 'import-upload.png'), fullPage: true });
@@ -130,6 +142,7 @@ try {
       check('Arayüz index.html olarak indirildi', panelHtml.length > 1000 && /<!doctype html/i.test(panelHtml) && panelHtml.includes('Personel26'));
     }
   }
+  check('Global duyuru bölgesi her sayfada tek', await page.evaluate(() => document.querySelectorAll('[data-global-announcer]').length === 1));
   await page.goto(base + '/personel', { waitUntil: 'networkidle0' });
   check('Personel sorgu ekranı uygulama içinde açıldı', await page.$('input[inputmode="numeric"]') !== null);
   await page.locator('input[inputmode="numeric"]').fill('10000000146');

@@ -8,6 +8,7 @@ import {
 import { staffGroupMeta, type StaffGroup } from "@/lib/shared";
 import { Btn, Modal, Field, TextInput, cx } from "@/components/ui-kit";
 import { confirmDialog } from "@/components/dialogs";
+import { useAnnouncement } from "@/lib/announce";
 
 async function api(path: string, method: string, body?: unknown) {
   const res = await fetch(path, {
@@ -44,6 +45,8 @@ export default function TemplatesPage({
   const [clearOnApply, setClearOnApply] = useState(true);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  useAnnouncement(msg);
+  useAnnouncement(err);
 
   const deptName = departments.find(d => d.id === selectedDept)?.name ?? "";
   const visible = templates.filter(t => !t.departmentId || t.departmentId === selectedDept);

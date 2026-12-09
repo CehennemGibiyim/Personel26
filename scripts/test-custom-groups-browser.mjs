@@ -449,14 +449,31 @@ try {
   check("Geri dönüşte sağlık grubunda kalem var, çöp kutusu yok", (await actions()).edit === 1 && (await actions()).del === 0);
 
   // ── 5b) Silme sonrası "Geri al" bildirimi grubu ve sekmesini geri getirir ──
+  // Silme metni, görsel çubuktan bağımsız olarak tek global duyuru bölgesine düşer.
   await page.waitForFunction(
-    `[...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    `document.querySelector('[data-global-announcer]')?.textContent.includes("grubu silindi")`,
     { timeout: 8000 },
   );
-  const undoText = await page.evaluate(() => [...document.querySelectorAll('[role="status"]')].map((bar) => bar.textContent).join(" | "));
+  const deleteAnnounce = await page.evaluate(() => {
+    const region = document.querySelector('[data-global-announcer]');
+    return {
+      count: document.querySelectorAll('[data-global-announcer]').length,
+      role: region?.getAttribute('role'),
+      live: region?.getAttribute('aria-live'),
+      text: region?.textContent ?? '',
+    };
+  });
+  check("Silme mesajı tek global duyuru bölgesine düştü",
+    deleteAnnounce.count === 1 && deleteAnnounce.role === "status" && deleteAnnounce.live === "polite", JSON.stringify(deleteAnnounce));
+  check("Duyuru silinen grubun adını taşıyor", deleteAnnounce.text.includes(RENAMED_LABEL), deleteAnnounce.text);
+  await page.waitForFunction(
+    `document.querySelector('[data-undo-bar]')?.textContent.includes("Geri al")`,
+    { timeout: 8000 },
+  );
+  const undoText = await page.evaluate(() => [...document.querySelectorAll('[data-undo-bar]')].map((bar) => bar.textContent).join(" | "));
   check("Silme sonrası geri al bildirimi göründü", undoText.includes(RENAMED_LABEL) && undoText.includes("Geri al"), undoText);
   const undoClicked = await page.evaluate(() => {
-    const bar = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent.includes("Geri al"));
+    const bar = [...document.querySelectorAll('[data-undo-bar]')].find((node) => node.textContent.includes("Geri al"));
     const button = bar && [...bar.querySelectorAll("button")].find((node) => node.textContent.includes("Geri al"));
     if (!button) return false;
     button.click();
@@ -466,8 +483,14 @@ try {
   await waitTab(RENAMED_LABEL, true);
   check("Geri alınan grup sekmesi yeniden seçildi", (await tabs()).some((tab) => tab.text.includes(RENAMED_LABEL) && tab.selected));
   check("Geri alınan grup sunucu listesine döndü", (await savedGroups()).includes(RENAMED));
+  await page.waitForFunction(
+    `document.querySelector('[data-global-announcer]')?.textContent.includes("geri getirildi")`,
+    { timeout: 8000 },
+  );
+  const restoreAnnounce = await page.$eval('[data-global-announcer]', (el) => el.textContent);
+  check("Geri alma mesajı global duyuru bölgesine düştü", restoreAnnounce.includes(RENAMED_LABEL), restoreAnnounce);
   check("Geri alma bildirimi kapandı", await page.evaluate(
-    `![...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    `!document.querySelector('[data-undo-bar]')`,
   ));
 
   // ── 6) Personelsiz grup: ekle, seç, çöp kutusuyla sil ──
@@ -487,11 +510,11 @@ try {
   const spareFallback = (await tabs()).find((tab) => tab.selected);
   check("İkinci silmede de sekme geçerli gruba döndü", Boolean(spareFallback) && spareFallback.text.includes("Hemşire / Sağlık"), JSON.stringify(spareFallback));
   await page.waitForFunction(
-    `[...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    `document.querySelector('[data-undo-bar]')?.textContent.includes("Geri al")`,
     { timeout: 8000 },
   );
   const closeUndo = await page.evaluate(() => {
-    const bar = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent.includes("Geri al"));
+    const bar = [...document.querySelectorAll('[data-undo-bar]')].find((node) => node.textContent.includes("Geri al"));
     const button = bar?.querySelector('button[aria-label="Bildirimi kapat"]');
     if (!button) return false;
     button.click();
@@ -499,7 +522,7 @@ try {
   });
   check("Geri al bildirimi kapatılabildi", closeUndo);
   check("Kapatınca bildirim kalktı", await page.evaluate(
-    `![...document.querySelectorAll('[role="status"]')].some((bar) => bar.textContent.includes("Geri al"))`,
+    `!document.querySelector('[data-undo-bar]')`,
   ));
   check("Kapatılan bildirim grubu geri getirmedi", !(await savedGroups()).includes(SPARE));
 
