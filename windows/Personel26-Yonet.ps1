@@ -154,6 +154,8 @@ function Wait-Health {
   throw 'Uygulama saglik kontrolu gecmedi. data/app-error.log dosyasini inceleyin.'
 }
 function Start-App {
+  # Onceki guncellemeden kalan, calisirken degistirilemeyen dosyalar.
+  Get-ChildItem -LiteralPath $Root -Filter '*.eski-*' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
   Ensure-Database
   if (Test-Path $RuntimeFile) {
     $runtime = Get-Content $RuntimeFile -Raw | ConvertFrom-Json
@@ -251,7 +253,19 @@ switch ($Action) {
       }
       foreach ($file in $rootFiles) {
         $source = Join-Path $PackagePath $file
-        if (Test-Path $source) { Copy-Item $source (Join-Path $Root $file) -Force }
+        if (-not (Test-Path $source)) { continue }
+        $target = Join-Path $Root $file
+        try {
+          Copy-Item $source $target -Force
+        } catch {
+          # Calisan dosya (ornegin Personel26.exe) uzerine yazilamaz. Windows
+          # calisan bir exe'nin adini degistirmeye izin verir: eski dosya yana
+          # alinir, yeni dosya yerine yazilir. Sonraki baslatmada eskisi silinir.
+          if (-not (Test-Path $target)) { throw }
+          $aside = "${target}.eski-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+          Move-Item -LiteralPath $target -Destination $aside -Force
+          Copy-Item $source $target -Force
+        }
       }
       Write-UpdateStatus 'restarting' 'Yeni surum baslatiliyor ve saglik kontrolu yapiliyor...'
       Start-App
