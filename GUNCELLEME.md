@@ -38,6 +38,22 @@ Yine de kurumsal kullanımda `backups/` klasörünü harici bir diske kopyalaman
 önerilir. Panelde **Ayarlar → Yedekleme & Veritabanı** bölümü klasör yolunu
 gösterir, elle yedek almanızı ve klasörü açmanızı sağlar.
 
+## 1.8.0 ve 1.8.1 kullananlar
+
+1.8.0 ve 1.8.1 sürümleri yeni sürümü kendi kendine kuramadı. Bu paneller bu
+uyarıyı göstermez; uyarı yalnız 1.8.2 ve sonraki sürümlerde vardır.
+
+Yapılması gereken tek adım:
+
+1. `Personel26-Kurulum.exe` dosyasını indirin
+   ([sürümler sayfası](https://github.com/CehennemGibiyim/Personel26/releases/latest)).
+2. Dosyayı bir kez çalıştırın.
+3. Kurulumdan sonra paneli açın; **Ayarlar → Hakkında & Güncelleme** bölümü
+   yeni sürümü göstermelidir.
+
+Kurulum `data/` klasörünü korur: personel, puantaj ve kurum ayarları silinmez.
+Bu tek adımdan sonra sonraki sürümler kendi kendine kurulur.
+
 ## Sürüm numarası
 
 Tek kaynak `package.json` içindeki `version` alanıdır:

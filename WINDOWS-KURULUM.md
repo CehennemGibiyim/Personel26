@@ -54,6 +54,18 @@ Güncelleme → Güncellemeleri denetle**. Yeni sürüm varsa (ara sürümler at
 tıkla kurulur; önce SQL güvenlik yedeği alınır, sorun çıkarsa önceki sürüme dönülür.
 Ayrıntılar ve yeni sürüm yayınlama adımları: **[GUNCELLEME.md](GUNCELLEME.md)**.
 
+### 1.8.0 ve 1.8.1 kullananlar
+
+Bu iki sürüm kendi kendine güncellenemez. Kurulum dosyasını **bir kez elle**
+çalıştırmanız gerekir:
+
+1. Panelde **Ayarlar → Hakkında & Güncelleme** bölümünü açın.
+2. **Windows kurulum paketi** bağlantısına tıklayın.
+3. İndirilen `Personel26-Kurulum.exe` dosyasını çalıştırın.
+
+Kurulum var olan `data/` klasörünü korur; personel ve ayarlar silinmez. Bu tek
+adımdan sonra güncellemeler yine kendi kendine kurulur.
+
 ## GitHub’dan web sitesi olarak yayınlama
 
 - **GitHub Pages** → arayüzün tanıtım sayfası (hazır iş akışı: `.github/workflows/pages.yml`)
