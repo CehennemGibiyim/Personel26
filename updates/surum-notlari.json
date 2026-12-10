@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.8.2",
+      "kind": "fix",
+      "title": "Otomatik güncelleme artık gerçekten kuruluyor",
+      "date": "2026-12-10",
+      "notes": [
+        "Panel açılınca yeni sürüm kendi kendine kuruluyor; güncelleme yardımcı süreci artık uygulama kapanınca durmuyor.",
+        "Panel açıkken çalışan Personel26.exe dosyası güncelleme sırasında yana alınıyor; dosya kilidi yüzünden geri alınan kurulum sorunu giderildi.",
+        "Windows testlerine uçtan uca otomatik güncelleme senaryosu eklendi: eski sürüm kurulur, panelden yeni sürüm kendi kurulur ve verilerin korunduğu doğrulanır.",
+        "Güncelleme hatası görünür oldu: reddedilen istekler ve yardımcı süreç sonucu sunucu günlüğüne yazılır."
+      ]
+    },
+    {
       "version": "1.8.1",
       "kind": "fix",
       "title": "Kendi kendine güncelleme ve güncelleme denetimi düzeltmesi",
