@@ -337,6 +337,11 @@ export function updateLogTail(maxChars = 4000): string | null {
   }
 }
 
+/** PowerShell tek tırnaklı metin; içteki tek tırnak iki katına çıkar. */
+function psLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
 /**
  * Windows PowerShell yolu; PATH kısıtlı olsa da System32 altından bulunur.
  */
@@ -359,14 +364,21 @@ export function startUpdater(pending: PendingUpdate): number {
   writeJson(pendingFile, pending);
   const script = path.join(root, UPDATER_SCRIPT);
   const shell = powerShellPath();
-  // Süreç ayrılmış (detached) başlatılır ki kurulum sırasında uygulama
-  // kapansa da devam etsin. `windowsHide` KULLANILMAZ: Windows'ta bu bayrak
-  // konsolu kaldırır ve PowerShell konsol bulamayınca hemen kapanır.
-  // PowerShell kendi konsolunu açar, `-WindowStyle Hidden` onu gizler.
+  // Windows'ta doğrudan ayrılmış (detached) süreç konsol bulamayınca hemen
+  // kapanır. Bu yüzden iki adım kullanılır: kısa ömürlü bir PowerShell,
+  // Start-Process ile gizli ve bağımsız bir PowerShell başlatır. Kurulum
+  // sırasında uygulama kapansa da ikinci süreç çalışmaya devam eder.
+  const argLine = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `"${script}"`, "-PendingFile", `"${pendingFile}"`].join(" ");
+  const command = [
+    `Start-Process -FilePath ${psLiteral(shell)}`,
+    `-ArgumentList ${psLiteral(argLine)}`,
+    "-WindowStyle Hidden",
+    `-WorkingDirectory ${psLiteral(root)}`,
+  ].join(" ");
   const child = spawn(
     shell,
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-PendingFile", pendingFile],
-    { cwd: root, detached: true, stdio: "ignore" },
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", command],
+    { cwd: root, stdio: "ignore", windowsHide: true },
   );
   child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
   child.on("exit", code => console.error(`[update] Güncelleme betiği sonlandı (kod ${code ?? "?"}).`));
