@@ -395,3 +395,7 @@ body.print-preview-open .print-toolbar {
 .auto-update-text { display: flex; flex-direction: column; gap: 1px; }
 .auto-update-text small { color: #94a3b8; font-size: 11px; }
 .auto-update-percent { margin-left: 6px; font-weight: 700; color: #38bdf8; }
+.auto-update-bar.auto-update-manual { border-color: rgba(251, 191, 36, .45); }
+.auto-update-bar.auto-update-manual .auto-update-icon { color: #fbbf24; }
+.auto-update-link { margin-left: 6px; padding: 5px 10px; border-radius: 8px; background: #fbbf24; color: #0b1626; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.auto-update-link:hover { background: #fcd34d; }

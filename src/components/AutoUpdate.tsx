@@ -1,9 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { BROWSER_ONLY } from "@/lib/app-info";
+import { APP_VERSION, BROWSER_ONLY, INSTALLER_URL } from "@/lib/app-info";
 import { fetchUpdateCheck } from "@/lib/update-client";
+import { isNewerVersion } from "@/lib/version-utils";
 import type { UpdateState, UpdateStatus } from "@/lib/update-types";
+
+/** Bu sürümden eski kurulumlar kendi kendine güncellenemez; bir kez kurulum dosyası gerekir. */
+const MANUAL_INSTALL_FLOOR = "1.8.2";
 
 const RUNNING_STATES: UpdateState[] = ["downloading", "verifying", "extracting", "stopping", "backing-up", "installing", "restarting"];
 
@@ -106,7 +110,21 @@ export default function AutoUpdate() {
     };
   }, []);
 
-  if (!status || !RUNNING_STATES.includes(status.state)) return null;
+  if (!status || !RUNNING_STATES.includes(status.state)) {
+    // 1.8.2 öncesi kurulumlarda güncelleme yardımcı süreci çalışmıyordu: bu
+    // kullanıcılar yeni sürüme yalnız kurulum dosyasıyla geçebilir.
+    if (!BROWSER_ONLY && isNewerVersion(MANUAL_INSTALL_FLOOR, APP_VERSION)) {
+      return <div className="auto-update-bar auto-update-manual" role="alert">
+        <span className="auto-update-icon"><Download size={16} /></span>
+        <div className="auto-update-text">
+          <b>Bir kez elle kurulum gerekli</b>
+          <small>Bu sürüm (v{APP_VERSION}) kendi kendine güncellenemiyor. Kurulum dosyasını bir kez çalıştırın.</small>
+        </div>
+        <a className="auto-update-link" href={INSTALLER_URL}>Kurulum dosyası</a>
+      </div>;
+    }
+    return null;
+  }
   const percent = typeof status.percent === "number" && status.percent > 0 ? status.percent : null;
 
   return <div className="auto-update-bar" role="status" aria-live="polite">
