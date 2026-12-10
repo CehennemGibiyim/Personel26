@@ -287,6 +287,7 @@ const SUITES = [
   { name: "API ve ayarlar", script: "scripts/test-settings-api.mjs" },
   { name: "Yedek dönüşü", script: "scripts/test-backup-roundtrip.mjs" },
   { name: "Arayüz (tarayıcı)", script: "scripts/test-settings-browser.mjs" },
+  { name: "Güncelleme zaman aşımı (tarayıcı)", script: "scripts/test-update-timeout-browser.mjs" },
   { name: "Özel grup API", script: "scripts/test-custom-groups.mjs" },
   { name: "Özel grup sekmeleri (tarayıcı)", script: "scripts/test-custom-groups-browser.mjs" },
   { name: "GitHub Pages köprüsü", script: "scripts/pages-smoke-test.mjs" },

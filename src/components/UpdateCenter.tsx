@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle, ArrowUpRight, CheckCircle2, Clock3, Download, ExternalLink, Loader2, RefreshCw, ShieldCheck, Sparkles, Wrench,
 } from "lucide-react";
-import { APP_NAME, APP_VERSION, BROWSER_ONLY, RELEASES_URL } from "@/lib/app-info";
+import { APP_NAME, APP_VERSION, BROWSER_ONLY, INSTALLER_URL, RELEASES_URL } from "@/lib/app-info";
 import type { UpdateCheckResult, UpdateInfo, UpdateState, UpdateStatus } from "@/lib/update-types";
 import { fetchUpdateCheck } from "@/lib/update-client";
+import { RESTART_TIMEOUT_MESSAGE, restartTimeoutMs } from "@/lib/update-restart";
 import { formatBytes, releaseKindLabel, type UpdateRelease } from "@/lib/version-utils";
 import { cx } from "@/components/ui-kit";
 
@@ -51,10 +52,14 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
   const [confirming, setConfirming] = useState(false);
   const [applying, setApplying] = useState(false);
   const [reloading, setReloading] = useState(false);
+  // Yeniden başlatma zaman aşımına düştüyse hata yerine kurulum dosyası önerilir.
+  const [timedOut, setTimedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<string | null>(null);
   const checkedOnce = useRef(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // "Yeniden başlatılıyor" durumunun ilk görüldüğü an.
+  const restartSince = useRef<number | null>(null);
 
   // Bileşen kaldırılırsa bekleyen sayfa yenilemesini iptal et.
   useEffect(() => () => { if (reloadTimer.current) clearTimeout(reloadTimer.current); }, []);
@@ -105,6 +110,24 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
     return () => { active = false; };
   }, [checkForUpdates]);
 
+  // "Yeniden başlatılıyor" durumu uzun sürerse takılı kalmış sayılır: belli bir
+  // süre sonra zaman aşımına düşer ve kurulum dosyası bağlantısı gösterilir.
+  // Durum izlenmeye devam eder; gecikmeli de olsa güncelleme tamamlanırsa uyarı
+  // kalkar ve sayfa kendini yeniler.
+  useEffect(() => {
+    if (status?.state !== "restarting" || timedOut) {
+      if (status?.state !== "restarting") restartSince.current = null;
+      return;
+    }
+    if (restartSince.current === null) restartSince.current = Date.now();
+    const remaining = restartTimeoutMs() - (Date.now() - restartSince.current);
+    const timer = setTimeout(() => {
+      restartSince.current = null;
+      setTimedOut(true);
+    }, Math.max(remaining, 0));
+    return () => clearTimeout(timer);
+  }, [status, timedOut]);
+
   // Yardım penceresinden gelindiğinde denetimi hemen başlat.
   useEffect(() => {
     if (checkRequest <= 0) return;
@@ -127,6 +150,7 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
           setStatus(data.status);
           if (data.status?.state === "done") {
             setApplying(false);
+            setTimedOut(false);
             setReloading(true);
             // Ayrı ref: effect temizliği bu zamanlayıcıyı iptal etmemeli.
             reloadTimer.current = setTimeout(() => window.location.reload(), 1600);
@@ -134,6 +158,7 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
           }
           if (data.status?.state === "error") {
             setApplying(false);
+            setTimedOut(false);
             setError(data.status.message);
             setLog(data.status.logTail ?? data.logTail ?? null);
             setInfo(current => current ? { ...current, currentVersion: APP_VERSION } : current);
@@ -155,6 +180,8 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
     setError(null);
     setLog(null);
     setConfirming(false);
+    setTimedOut(false);
+    restartSince.current = null;
     setApplying(true);
     setStatus({ state: "downloading", message: "Güncelleme başlatılıyor…" });
     try {
@@ -219,7 +246,7 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
       </p>
     </div>}
 
-    {runningStatus && <div className="update-progress" role="status" aria-live="polite">
+    {runningStatus && !timedOut && <div className="update-progress" role="status" aria-live="polite">
       <div className="update-progress-head">
         <Loader2 size={17} className="animate-spin" />
         <div><b>{STATE_LABEL[runningStatus.state]}</b><small>{runningStatus.message}</small></div>
@@ -227,6 +254,16 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
       </div>
       <div className="update-bar"><i style={runningStatus.percent && runningStatus.percent > 0 ? { width: `${runningStatus.percent}%` } : undefined} /></div>
       <p>Uygulama bu sırada kapanıp yeniden açılır; bu pencereyi kapatmayın. Verileriniz korunur ve önce otomatik SQL güvenlik yedeği alınır.</p>
+    </div>}
+
+    {timedOut && <div className="update-error update-timeout" role="alert">
+      <AlertCircle size={17} />
+      <div>
+        <b>Yeniden başlatma zaman aşımına uğradı</b>
+        <p>{RESTART_TIMEOUT_MESSAGE}</p>
+        <p>Durum izlenmeye devam ediyor. Güncelleme gecikmeli de olsa tamamlanırsa bu uyarı kalkar ve sayfa kendini yeniler.</p>
+        <a className="settings-btn small primary" href={INSTALLER_URL} target="_blank" rel="noreferrer"><Download size={13} /> Kurulum dosyasını indir</a>
+      </div>
     </div>}
 
     {reloading && <div className="settings-note success">
@@ -240,7 +277,7 @@ export default function UpdateCenter({ checkRequest = 0 }: { checkRequest?: numb
         <b>İşlem tamamlanamadı</b>
         <p>{error}</p>
         {(log || lastError?.logTail) && <details><summary>Güncelleme günlüğü</summary><pre>{log ?? lastError?.logTail}</pre></details>}
-        <button className="settings-btn small" onClick={() => { setError(null); setLog(null); void checkForUpdates(); }}><RefreshCw size={13} /> Yeniden dene</button>
+        <button className="settings-btn small" onClick={() => { setError(null); setLog(null); setTimedOut(false); restartSince.current = null; void checkForUpdates(); }}><RefreshCw size={13} /> Yeniden dene</button>
       </div>
     </div>}
 

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { APP_VERSION, BROWSER_ONLY, INSTALLER_URL } from "@/lib/app-info";
+import { RESTART_TIMEOUT_SHORT_MESSAGE, restartTimeoutMs } from "@/lib/update-restart";
 import { fetchUpdateCheck } from "@/lib/update-client";
 import { isNewerVersion } from "@/lib/version-utils";
 import type { UpdateState, UpdateStatus } from "@/lib/update-types";
@@ -34,11 +35,28 @@ const STATE_LABEL: Record<UpdateState, string> = {
  */
 export default function AutoUpdate() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
+  // Yeniden başlatma zaman aşımına düştüyse ilerleme yerine kurulum dosyası gösterilir.
+  const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
     if (BROWSER_ONLY) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // "Yeniden başlatılıyor" durumunun ilk görüldüğü an.
+    let restartSince = 0;
+
+    /**
+     * Şeridi "yeniden başlatılıyor" yapar. Süre dolduysa zaman aşımı uyarısı
+     * gösterilir; izleme sürer, güncelleme gecikmeli biterse sayfa yenilenir.
+     */
+    const markRestarting = () => {
+      if (!restartSince) restartSince = Date.now();
+      if (Date.now() - restartSince >= restartTimeoutMs()) {
+        setTimedOut(true);
+        return;
+      }
+      setStatus({ state: "restarting", message: "Uygulama yeniden başlatılıyor…" });
+    };
 
     const wait = (ms: number) => new Promise<void>(resolve => { timer = setTimeout(resolve, ms); });
 
@@ -49,11 +67,18 @@ export default function AutoUpdate() {
         try {
           const response = await fetch("/api/update/status", { cache: "no-store" });
           if (!response.ok) {
-            setStatus({ state: "restarting", message: "Uygulama yeniden başlatılıyor…" });
+            markRestarting();
             continue;
           }
           const data = await response.json() as { status: UpdateStatus | null };
           const next = data.status;
+          if (next?.state === "restarting") {
+            // Sunucu yeniden başlıyor; şerit zaman aşımından sonra da izler.
+            markRestarting();
+            continue;
+          }
+          restartSince = 0;
+          setTimedOut(false);
           setStatus(next);
           if (next?.state === "done") {
             // Yeni sürüm açılıyor; sayfa kendini yeniler.
@@ -64,7 +89,7 @@ export default function AutoUpdate() {
           if (next?.state === "error") return;
         } catch {
           // Sunucu yeniden başlarken istek birkaç saniye başarısız olur.
-          setStatus({ state: "restarting", message: "Uygulama yeniden başlatılıyor…" });
+          markRestarting();
         }
       }
     };
@@ -110,6 +135,16 @@ export default function AutoUpdate() {
     };
   }, []);
 
+  if (!BROWSER_ONLY && timedOut) {
+    return <div className="auto-update-bar auto-update-manual" role="alert">
+      <span className="auto-update-icon"><Download size={16} /></span>
+      <div className="auto-update-text">
+        <b>Yeniden başlatma zaman aşımına uğradı</b>
+        <small>{RESTART_TIMEOUT_SHORT_MESSAGE} Durum izleniyor; güncelleme tamamlanırsa sayfa yenilenir.</small>
+      </div>
+      <a className="auto-update-link" href={INSTALLER_URL}>Kurulum dosyası</a>
+    </div>;
+  }
   if (!status || !RUNNING_STATES.includes(status.state)) {
     // 1.8.2 öncesi kurulumlarda güncelleme yardımcı süreci çalışmıyordu: bu
     // kullanıcılar yeni sürüme yalnız kurulum dosyasıyla geçebilir.
