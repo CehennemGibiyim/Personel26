@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.8.3",
+      "kind": "fix",
+      "title": "Eski sürümler için elle kurulum uyarısı",
+      "date": "2026-12-10",
+      "notes": [
+        "1.8.0 ve 1.8.1 kullanıcıları: bu sürümler kendi kendine güncellenemediği için kurulum dosyasını bir kez elle çalıştırmanız gerekir. Sonraki sürümler otomatik kurulur.",
+        "Panel, kurulu sürüm 1.8.2'den eskiyse altta kısa bir uyarı gösterir ve kurulum dosyasına bağlantı verir.",
+        "Otomatik güncelleme düzeltmeleri bu sürümde de vardır: yardımcı süreç uygulama kapanınca durmaz ve çalışan Personel26.exe dosyası yana alınarak kurulum tamamlanır."
+      ]
+    },
+    {
       "version": "1.8.2",
       "kind": "fix",
       "title": "Otomatik güncelleme artık gerçekten kuruluyor",
