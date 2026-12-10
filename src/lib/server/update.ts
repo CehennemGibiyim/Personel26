@@ -359,14 +359,14 @@ export function startUpdater(pending: PendingUpdate): number {
   writeJson(pendingFile, pending);
   const script = path.join(root, UPDATER_SCRIPT);
   const shell = powerShellPath();
-  // `detached: true` Windows'ta DETACHED_PROCESS bayrağını kullanır; konsol
-  // uygulamaları (PowerShell) konsol bulamayınca hemen kapanır. Bu yüzden
-  // süreç ayrılmadan başlatılır. Windows, ebeveyn kapansa da çocuk süreci
-  // sonlandırmaz; güncelleme betiği kurulumu tamamlar.
+  // Süreç ayrılmış (detached) başlatılır ki kurulum sırasında uygulama
+  // kapansa da devam etsin. `windowsHide` KULLANILMAZ: Windows'ta bu bayrak
+  // konsolu kaldırır ve PowerShell konsol bulamayınca hemen kapanır.
+  // PowerShell kendi konsolunu açar, `-WindowStyle Hidden` onu gizler.
   const child = spawn(
     shell,
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, "-PendingFile", pendingFile],
-    { cwd: root, stdio: "ignore", windowsHide: true },
+    { cwd: root, detached: true, stdio: "ignore" },
   );
   child.on("error", error => console.error("[update] Güncelleme betiği başlatılamadı:", error.message));
   child.on("exit", code => console.error(`[update] Güncelleme betiği sonlandı (kod ${code ?? "?"}).`));

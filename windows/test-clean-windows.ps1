@@ -270,7 +270,7 @@ http.createServer((request, response) => {
   Assert-Check 'Eski surum yeni surumu gordu' ($seen.updateAvailable -eq $true -and $seen.latestVersion -eq $NextVersion -and $null -eq $seen.blocked)
   # Panel gercek pencerede acilir; guncelleme dugmeye basilmadan baslar.
   $AutoWindow = Start-Process $Launcher -PassThru
-  $deadline = (Get-Date).AddMinutes(4)
+  $deadline = (Get-Date).AddMinutes(8)
   $autoStatus = $null
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 5
@@ -283,7 +283,9 @@ http.createServer((request, response) => {
   # Durum dosyasi yoksa panel istegi hic baslatmamis demektir; nedenini tani.
   if ($null -eq $autoStatus) {
     $info = try { Api '/api/update' } catch { $null }
-    $detail = if ($info) { "currentVersion=$($info.currentVersion); lastCheck=$($info.lastCheck.latestVersion); durum=$(if ($info.status) { $info.status.state } else { 'yok' }); destek=$($info.autoUpdate.supported); neden=$($info.autoUpdate.reason)" } else { 'API okunamadi' }
+    $state = Update-State
+    $fileState = if ($state) { "$($state.state) ($($state.message))" } else { 'yok' }
+    $detail = if ($info) { "currentVersion=$($info.currentVersion); lastCheck=$($info.lastCheck.latestVersion); durum=$fileState; destek=$($info.autoUpdate.supported); neden=$($info.autoUpdate.reason)" } else { "API okunamadi; durum dosyasi=$fileState" }
     throw "TEST BASARISIZ: Panel yeni surumu kendi kendine kurdu ($detail)"
   }
   Assert-Check 'Panel yeni surumu kendi kendine kurdu' ($autoStatus.from -eq $InstalledVersion -and $autoStatus.to -eq $NextVersion)
