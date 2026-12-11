@@ -27,6 +27,21 @@ Bu akış yalnızca Windows kurulumunda çalışır; tarayıcı sürümünde ve 
 ortamında kapalıdır. Kurulumun başarısız olduğu durumda hata Ayarlar
 bölümünde görünür ve aynı oturumda yeniden denenmez.
 
+## Yeniden başlatma takılırsa
+
+Uygulama güncellemeden sonra 3 dakika içinde açılmazsa panel uyarı gösterir ve
+kurulum dosyasının bağlantısını verir. Panel izlemeye devam eder; güncelleme
+gecikmeli de olsa tamamlanırsa uyarı kalkar ve sayfa kendini yeniler.
+
+Uyarı kalkmazsa:
+
+1. Paneldeki bağlantıdan `Personel26-Kurulum.exe` dosyasını indirin.
+2. Kurulum dosyasını bir kez çalıştırın.
+3. Paneli açın; **Ayarlar → Hakkında & Güncelleme** bölümü yeni sürümü göstermelidir.
+
+Kurulum `data/` klasörünü korur; personel, puantaj ve kurum ayarları silinmez.
+Ayrıntı için `data/updates/update.log` dosyasına bakın.
+
 Güncelleme yalnızca **Windows taşınabilir/kurulum** paketinde çalışır. Geliştirme
 ortamında ve GitHub Pages (tarayıcı) sürümünde otomatik kurulum yoktur; panel bu
 durumda sürümler sayfasına yönlendirir.
