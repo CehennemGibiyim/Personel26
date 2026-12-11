@@ -1,0 +1,33 @@
+name: Yayinlanmis guncelleme testi
+# Yayindaki eski surumu (varsayilan 1.8.3) temiz bir Windows makinesine kurar,
+# panelin yayindaki yeni surumu (varsayilan 1.8.4) kendi kendine kurmasini ve
+# verilerin korunmasini dogrular.
+on:
+  workflow_dispatch:
+    inputs:
+      old_version:
+        description: 'Kurulacak eski surum (orn. 1.8.3)'
+        required: true
+        default: '1.8.3'
+      new_version:
+        description: 'Beklenen yeni surum (orn. 1.8.4)'
+        required: true
+        default: '1.8.4'
+permissions:
+  contents: read
+jobs:
+  published-update:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Yayinlanmis surumlerle guncelleme
+        shell: powershell
+        run: ./windows/test-published-update.ps1 -OldVersion '${{ inputs.old_version }}' -NewVersion '${{ inputs.new_version }}'
+      - name: Test raporu ve guncelleme gunlukleri
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: published-update-report
+          path: .artifacts/windows-tests
+          retention-days: 14
