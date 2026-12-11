@@ -42,6 +42,21 @@ Uyarı kalkmazsa:
 Kurulum `data/` klasörünü korur; personel, puantaj ve kurum ayarları silinmez.
 Ayrıntı için `data/updates/update.log` dosyasına bakın.
 
+### Sürüm notu (1.8.4)
+
+**Takılan güncellemede zaman aşımı ve kurulum dosyası önerisi**
+
+- Güncelleme kapanış sırasında 3 dakikadan uzun sürerse panel artık takılı kalmaz;
+  zaman aşımı uyarısı ve kurulum dosyası bağlantısı gösterilir.
+- Uyarı çıksa da durum izlenmeye devam eder; güncelleme gecikmeli de olsa
+  tamamlanırsa uyarı kalkar ve sayfa kendini yeniler.
+- Güncelleme başarısız olursa hata kutusu ayrı kalır; kurulum dosyasını bir kez
+  çalıştırmak verileri silmeden güncellemeyi tamamlar.
+- Zaman aşımı davranışı tarayıcı testine eklendi; kart ve ekran altındaki güncelleme
+  şeridi ayrı ayrı sınanır.
+
+Bu notlar yayındaki `update.json` dosyasındaki 1.8.4 kaydıyla aynıdır.
+
 Güncelleme yalnızca **Windows taşınabilir/kurulum** paketinde çalışır. Geliştirme
 ortamında ve GitHub Pages (tarayıcı) sürümünde otomatik kurulum yoktur; panel bu
 durumda sürümler sayfasına yönlendirir.
