@@ -42,6 +42,18 @@ Uyarı kalkmazsa:
 Kurulum `data/` klasörünü korur; personel, puantaj ve kurum ayarları silinmez.
 Ayrıntı için `data/updates/update.log` dosyasına bakın.
 
+### Sürüm notu (1.8.5)
+
+**Yeni program ikonu**
+
+- Program ikonu yenilendi: puantaj çizelgesi, saat ve nöbet döngüsü simgesini
+  taşıyan yeni ikon masaüstü kısayolunda, Başlat menüsünde, kurulum dosyasında
+  ve panel sekmesinde görünür.
+- İkon yazısız ve zemini şeffaftır; masaüstü ve görev çubuğu boyutlarında
+  (16, 24, 32, 48, 64, 128 ve 256 piksel) net görünecek biçimde üretildi.
+- Kurulum ve güncelleme ikonu kendiliğinden taşır; güncellemeden sonra ikon eski
+  görünürse masaüstünü F5 ile yenileyin.
+
 ### Sürüm notu (1.8.4)
 
 **Takılan güncellemede zaman aşımı ve kurulum dosyası önerisi**

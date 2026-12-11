@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.8.5",
+      "kind": "feature",
+      "title": "Yeni program ikonu",
+      "date": "2026-12-11",
+      "notes": [
+        "Program ikonu yenilendi: puantaj çizelgesi, saat ve nöbet döngüsü simgesini taşıyan yeni ikon masaüstü kısayolunda, Başlat menüsünde, kurulum dosyasında ve panel sekmesinde görünür.",
+        "İkon yazısız ve zemini şeffaftır; masaüstü ve görev çubuğu boyutlarında (16, 24, 32, 48, 64, 128 ve 256 piksel) net görünecek biçimde üretildi.",
+        "Kurulum ve güncelleme ikonu kendiliğinden taşır; güncellemeden sonra ikon eski görünürse masaüstünü F5 ile yenileyin."
+      ]
+    },
+    {
       "version": "1.8.4",
       "kind": "fix",
       "title": "Takılan güncellemede zaman aşımı ve kurulum dosyası önerisi",
