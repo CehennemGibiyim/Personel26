@@ -105,6 +105,8 @@ function Build-DesktopShell {
   if ($LASTEXITCODE -ne 0) { throw "Personel26.exe ikon/surum bilgisi yazilamadi (kod $LASTEXITCODE)." }
 
   Copy-Item (Join-Path $PSScriptRoot 'personel26.ico') (Join-Path $Out 'personel26.ico') -Force
+  # Acilis (yukleniyor) penceresi bu PNG'yi gosterir.
+  Copy-Item (Join-Path $PSScriptRoot 'personel26-icon.png') (Join-Path $Out 'personel26-icon.png') -Force
   return $electronVersion
 }
 $NodeFile = "node-v$NodeVersion-win-x64.zip"

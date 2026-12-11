@@ -1,6 +1,6 @@
 param(
   [string]$OldVersion = '1.8.3',
-  [string]$NewVersion = '1.8.5',
+  [string]$NewVersion = '1.8.6',
   [string]$Owner = 'CehennemGibiyim',
   [string]$Repo = 'Personel26'
 )

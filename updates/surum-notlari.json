@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.8.6",
+      "kind": "fix",
+      "title": "Açılış ekranı ikonu ve kısayol ikonlarının zorla yenilenmesi",
+      "date": "2026-12-11",
+      "notes": [
+        "Açılış (yükleniyor) penceresinde artık P26 yazısı yerine yeni program ikonu görünür.",
+        "Güncellemeden sonra masaüstü, Başlat menüsü ve görev çubuğundaki kısayol ikonları zorla yenilenir; eski ikon önbellekte kalmaz.",
+        "Personel26 Kaldır kısayolu da yeni ikonu taşır."
+      ]
+    },
+    {
       "version": "1.8.5",
       "kind": "feature",
       "title": "Yeni program ikonu",

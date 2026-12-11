@@ -175,6 +175,82 @@ function Start-App {
   @{pid=$app.Id; root=$Root} | ConvertTo-Json | Set-Content $RuntimeFile -Encoding UTF8
   try { Wait-Health } catch { Stop-App; throw }
 }
+function Get-P26IconFile {
+  # Surume ozel ikon dosyasi: yol degistigi icin Windows eski ikonu onbellekten
+  # gostermez. Ayni dosya adi kullanilsaydi guncellemeden sonra eski ikon kalirdi.
+  $source = Join-Path $Root 'personel26.ico'
+  if (-not (Test-Path -LiteralPath $source)) { return $null }
+  $version = ''
+  try {
+    $exe = Join-Path $Root 'Personel26.exe'
+    if (Test-Path -LiteralPath $exe) { $version = [string](Get-Item -LiteralPath $exe).VersionInfo.FileVersion }
+  } catch { }
+  $version = ($version -replace '[^0-9.]', '').Trim('.')
+  if (-not $version) { $version = 'current' }
+  $iconsDir = Join-Path $Root 'icons'
+  New-Item -ItemType Directory -Force -Path $iconsDir | Out-Null
+  $target = Join-Path $iconsDir ("personel26-$version.ico")
+  if (-not (Test-Path -LiteralPath $target)) {
+    Copy-Item -LiteralPath $source -Destination $target -Force
+  }
+  return $target
+}
+function Update-ShortcutIcons {
+  # Masaustu, Baslat menusu ve gorev cubugu kisayollarini yeni ikona baglar;
+  # Windows ikon onbellegini de yeniler. Boylece guncelleme eski ikonu birakmaz.
+  try {
+    $exe = Join-Path $Root 'Personel26.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { return }
+    $icon = Get-P26IconFile
+    if (-not $icon) { return }
+    $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+    $folders = @(
+      [Environment]::GetFolderPath('Desktop'),
+      [Environment]::GetFolderPath('CommonDesktopDirectory'),
+      [Environment]::GetFolderPath('Programs'),
+      [Environment]::GetFolderPath('CommonPrograms'),
+      [Environment]::GetFolderPath('StartMenu'),
+      [Environment]::GetFolderPath('CommonStartMenu'),
+      (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
+      (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu'),
+      (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\ImplicitAppShortcuts')
+    )
+    $iconPath = "$icon,0"
+    $changed = 0
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($folder in ($folders | Where-Object { $_ } | Select-Object -Unique)) {
+      if (-not (Test-Path -LiteralPath $folder)) { continue }
+      foreach ($file in Get-ChildItem -LiteralPath $folder -Filter '*.lnk' -File -Recurse -ErrorAction SilentlyContinue) {
+        try {
+          $shortcut = $shell.CreateShortcut($file.FullName)
+          $target = [string]$shortcut.TargetPath
+          if (-not $target) { continue }
+          $inside = [IO.Path]::GetFullPath($target).StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)
+          # Baska programlarin kisayollarina dokunma.
+          if (-not $inside -and $file.BaseName -notlike 'Personel26*') { continue }
+          if ($shortcut.IconLocation -eq $iconPath) { continue }
+          $shortcut.IconLocation = $iconPath
+          $shortcut.Save()
+          (Get-Item -LiteralPath $file.FullName).LastWriteTime = Get-Date
+          $changed++
+        } catch { }
+      }
+    }
+    try {
+      if (-not ('P26.ShellNotify' -as [type])) {
+        Add-Type -Namespace P26 -Name ShellNotify -MemberDefinition '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)] public static extern void SHChangeNotify(int eventId, uint flags, System.IntPtr item1, System.IntPtr item2);'
+      }
+      [P26.ShellNotify]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    } catch { }
+    $ie4uinit = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
+    if (Test-Path -LiteralPath $ie4uinit) {
+      Start-Process -FilePath $ie4uinit -ArgumentList '-show' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
+    }
+    if ($changed -gt 0) { Write-Host ("Kisayol ikonlari yenilendi ({0} kisayol)." -f $changed) }
+  } catch {
+    Write-Warning ('Kisayol ikonlari yenilenemedi: ' + $_.Exception.Message)
+  }
+}
 function Remove-OldBackups {
   if (-not (Test-Path $BackupsDir)) { return }
   $limit = (Get-Date).Date.AddDays(-$BackupRetentionDays)
@@ -213,7 +289,7 @@ function Backup-BeforeStop {
 if ($Action -eq 'Stop') { if (-not $SkipBackup) { Backup-BeforeStop }; Stop-All; exit 0 }
 if (-not (Test-Path (Join-Path $Root 'node\node.exe')) -or -not (Test-Path (Join-Path $PgBin 'postgres.exe'))) { throw 'Pakette tasinabilir Node.js veya PostgreSQL eksik.' }
 switch ($Action) {
-  'Start' { Start-App; if (-not $NoBrowser -and $env:P26_NO_BROWSER -ne '1') { Start-Process "http://127.0.0.1:$($Config.appPort)" }; Write-Host 'Personel26 hazir.' }
+  'Start' { Start-App; Update-ShortcutIcons; if (-not $NoBrowser -and $env:P26_NO_BROWSER -ne '1') { Start-Process "http://127.0.0.1:$($Config.appPort)" }; Write-Host 'Personel26 hazir.' }
   'Backup' { Native-Backup $BackupFile | Out-Null }
   'Restore' {
     if (-not $BackupFile -or -not (Test-Path $BackupFile) -or [IO.Path]::GetExtension($BackupFile) -ne '.sql') { throw 'Gecerli bir Personel26 SQL yedegi secin.' }
@@ -234,7 +310,7 @@ switch ($Action) {
     $resourcesOld = Join-Path $Data 'resources-before-update'
     $scriptBackup = Join-Path $Data 'root-before-update'
     # Kok dizindeki baslatici/sema dosyalari da yeni surumle gelir; geri donus icin sakla.
-    $rootFiles = @('Personel26.exe','personel26.ico','Personel26-Yonet.ps1','Personel26-Guncelle.ps1','Personel26-Baslat.bat','Personel26-Durdur.bat','Personel26-Yedekle.bat','schema.sql','schema-update.sql','BENIOKU.md')
+    $rootFiles = @('Personel26.exe','personel26.ico','personel26-icon.png','Personel26-Yonet.ps1','Personel26-Guncelle.ps1','Personel26-Baslat.bat','Personel26-Durdur.bat','Personel26-Yedekle.bat','schema.sql','schema-update.sql','BENIOKU.md')
     if (Test-Path $old) { Remove-Item $old -Recurse -Force }
     if (Test-Path $resourcesOld) { Remove-Item $resourcesOld -Recurse -Force }
     if (Test-Path $scriptBackup) { Remove-Item $scriptBackup -Recurse -Force }
@@ -272,6 +348,9 @@ switch ($Action) {
       Remove-Item $old -Recurse -Force
       Remove-Item $resourcesOld -Recurse -Force -ErrorAction SilentlyContinue
       Remove-Item $scriptBackup -Recurse -Force -ErrorAction SilentlyContinue
+      # Guncellemeyi baslatan surec onceki surumun betigi olabilir; fonksiyon
+      # yoksa atla. Yeni surum ilk acilista ikonlari zaten yeniler.
+      if (Get-Command Update-ShortcutIcons -ErrorAction SilentlyContinue) { Update-ShortcutIcons }
       $label = if ($ToVersion) { $ToVersion } else { 'yeni' }
       Write-UpdateStatus 'done' ("Personel26 {0} surumune guncellendi. Veriler korundu." -f $label)
       Write-Host "Guncelleme tamamlandi. Veriler korundu. Guvenlik yedegi: $safety"

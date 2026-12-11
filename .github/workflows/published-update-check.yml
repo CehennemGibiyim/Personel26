@@ -10,9 +10,9 @@ on:
         required: true
         default: '1.8.3'
       new_version:
-        description: 'Beklenen yeni surum (orn. 1.8.5)'
+        description: 'Beklenen yeni surum (orn. 1.8.6)'
         required: true
-        default: '1.8.5'
+        default: '1.8.6'
 permissions:
   contents: read
 jobs:

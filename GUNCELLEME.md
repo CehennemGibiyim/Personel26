@@ -42,6 +42,16 @@ Uyarı kalkmazsa:
 Kurulum `data/` klasörünü korur; personel, puantaj ve kurum ayarları silinmez.
 Ayrıntı için `data/updates/update.log` dosyasına bakın.
 
+### Sürüm notu (1.8.6)
+
+**Açılış ekranı ikonu ve kısayol ikonlarının zorla yenilenmesi**
+
+- Açılış (yükleniyor) penceresinde artık P26 yazısı yerine yeni program ikonu
+  görünür.
+- Güncellemeden sonra masaüstü, Başlat menüsü ve görev çubuğundaki kısayol
+  ikonları zorla yenilenir; eski ikon önbellekte kalmaz.
+- Personel26 Kaldır kısayolu da yeni ikonu taşır.
+
 ### Sürüm notu (1.8.5)
 
 **Yeni program ikonu**

@@ -31,17 +31,22 @@ Source: "{#PortableDir}\*"; DestDir: "{app}"; Excludes: "data\*,backups\*"; Flag
 [Dirs]
 ; Kullanici yedekleri burada toplanir; kaldirma/guncelleme bu dosyalara dokunmaz.
 Name: "{app}\backups"
+; Kisayol ikonlari burada surume ozel adla tutulur (uygulama ilk acilista doldurur).
+Name: "{app}\icons"
 [Icons]
 ; Tum kisayollar ikonlu Personel26.exe'yi acar; .bat dosyasi kullaniciya gosterilmez.
-Name: "{group}\{#AppName}"; Filename: "{app}\Personel26.exe"; WorkingDir: "{app}"; Comment: "Personel26 panelini ac"
-Name: "{group}\{#AppName} — Yedek Al"; Filename: "{app}\Personel26.exe"; Parameters: "--backup"; WorkingDir: "{app}"; Comment: "SQL yedegi olustur"
-Name: "{group}\{#AppName} — Durdur"; Filename: "{app}\Personel26.exe"; Parameters: "--stop"; WorkingDir: "{app}"; Comment: "Personel26'yi kapat"
-Name: "{group}\{#AppName} Kaldır"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Personel26.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\Personel26.exe"; IconFilename: "{app}\personel26.ico"; WorkingDir: "{app}"; Comment: "Personel26 panelini ac"
+Name: "{group}\{#AppName} — Yedek Al"; Filename: "{app}\Personel26.exe"; Parameters: "--backup"; IconFilename: "{app}\personel26.ico"; WorkingDir: "{app}"; Comment: "SQL yedegi olustur"
+Name: "{group}\{#AppName} — Durdur"; Filename: "{app}\Personel26.exe"; Parameters: "--stop"; IconFilename: "{app}\personel26.ico"; WorkingDir: "{app}"; Comment: "Personel26'yi kapat"
+Name: "{group}\{#AppName} Kaldır"; Filename: "{uninstallexe}"; IconFilename: "{app}\personel26.ico"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Personel26.exe"; IconFilename: "{app}\personel26.ico"; WorkingDir: "{app}"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; GroupDescription: "Kısayollar:"
 [Run]
 Filename: "{app}\Personel26.exe"; Description: "{#AppName} şimdi başlatılsın"; Flags: postinstall nowait skipifsilent
+[UninstallDelete]
+; Kisayol ikonlari calisirken uretildi; kaldirmada temizlenir. Yedekler ve data korunur.
+Type: filesandordirs; Name: "{app}\icons"
 [UninstallRun]
 Filename: "{app}\Personel26.exe"; Parameters: "--stop --quiet"; Flags: runhidden; RunOnceId: "StopP26"
 [Code]

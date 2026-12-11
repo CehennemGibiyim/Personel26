@@ -254,18 +254,34 @@ function showSplash() {
     alwaysOnTop: true,
     skipTaskbar: true,
     backgroundColor: '#070b14',
+    icon: fs.existsSync(iconFile) ? iconFile : undefined,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  // Pencere P26 yazisi yerine gercek program ikonunu gosterir. Ikon PNG olarak
+  // paketle gelir; yoksa .ico dosyasindan okunur, o da yoksa eski yazi kalir.
+  let logoHtml = '<div class="logo-fallback">P26</div>';
+  const pngFile = path.join(root, 'personel26-icon.png');
+  for (const [file, mime] of [[pngFile, 'image/png'], [iconFile, 'image/x-icon']]) {
+    if (!fs.existsSync(file)) continue;
+    try {
+      const base64 = fs.readFileSync(file).toString('base64');
+      logoHtml = `<img class="logo" alt="" src="data:${mime};base64,${base64}">`;
+      break;
+    } catch {
+      /* okunamayan ikon acilisi engellemesin */
+    }
+  }
   const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Personel26</title>
   <style>
     html,body{margin:0;height:100%;background:#070b14;color:#e7eefc;font:14px/1.5 Inter,system-ui,sans-serif}
     .box{height:100%;display:flex;align-items:center;justify-content:center;gap:18px;padding:28px;box-sizing:border-box}
-    .logo{width:54px;height:54px;border-radius:15px;background:linear-gradient(145deg,#5b4bff,#22c7a9);display:flex;align-items:center;justify-content:center;font:700 22px/1 'Segoe UI',sans-serif;color:white;box-shadow:0 10px 30px rgba(91,75,255,.35)}
+    .logo{width:92px;height:92px;flex:none;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(0,0,0,.5))}
+    .logo-fallback{width:54px;height:54px;flex:none;border-radius:15px;background:linear-gradient(145deg,#5b4bff,#22c7a9);display:flex;align-items:center;justify-content:center;font:700 22px/1 'Segoe UI',sans-serif;color:white;box-shadow:0 10px 30px rgba(91,75,255,.35)}
     h1{margin:0;font-size:19px;letter-spacing:.2px}p{margin:4px 0 0;color:#8fa4c4;font-size:12px}
     .bar{margin-top:14px;width:190px;height:3px;border-radius:999px;background:#142039;overflow:hidden}
     .bar:after{content:'';display:block;width:45%;height:100%;background:#31d3b0;border-radius:999px;animation:load 1.15s ease-in-out infinite alternate}
     @keyframes load{from{transform:translateX(-20%)}to{transform:translateX(140%)}}
-  </style></head><body><div class="box"><div class="logo">P26</div><div><h1>Personel26</h1>
+  </style></head><body><div class="box">${logoHtml}<div><h1>Personel26</h1>
   <p>Veritabanı ve panel hazırlanıyor…</p><div class="bar"></div></div></div></body></html>`;
   splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 }
