@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.8.4",
+      "kind": "fix",
+      "title": "Takılan güncellemede zaman aşımı ve kurulum dosyası önerisi",
+      "date": "2026-12-11",
+      "notes": [
+        "Güncelleme kapanış sırasında 3 dakikadan uzun sürerse panel artık takılı kalmaz; zaman aşımı uyarısı ve kurulum dosyası bağlantısı gösterilir.",
+        "Uyarı çıksa da durum izlenmeye devam eder; güncelleme gecikmeli de olsa tamamlanırsa uyarı kalkar ve sayfa kendini yeniler.",
+        "Güncelleme başarısız olursa hata kutusu ayrı kalır; kurulum dosyasını bir kez çalıştırmak verileri silmeden güncellemeyi tamamlar.",
+        "Zaman aşımı davranışı tarayıcı testine eklendi; kart ve ekran altındaki güncelleme şeridi ayrı ayrı sınanır."
+      ]
+    },
+    {
       "version": "1.8.3",
       "kind": "fix",
       "title": "Eski sürümler için elle kurulum uyarısı",
