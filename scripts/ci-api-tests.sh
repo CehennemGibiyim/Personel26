@@ -13,3 +13,7 @@ curl -fsS -X POST "$TEST_BASE_URL/api/database" \
 node scripts/test-settings-api.mjs
 node scripts/test-backup-roundtrip.mjs
 node scripts/test-settings-browser.mjs
+# Açılış (bootstrap) davranışı: paneli her açılışta yeniden başlatmayı gerektirdiği
+# için sunucuyu kendisi başlatır (P26_TEST_PORT, varsayılan 3123). En sonda koşar;
+# dokunma hakkı olmayan 2031-03 tarihli kendi satırlarını kurar ve temizler.
+node scripts/test-boot-recalc.mjs

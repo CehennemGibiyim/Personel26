@@ -1,23 +1,27 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** Üç tur düzeltme yapıldı.
+> **Durum (19.12.2026):** Beş tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
 >    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
 >    (`src/lib/server/api-error.ts`); 24 route'un tüm `catch` blokları ve 10 okuma ucu.
 > 3) **O-1, O-3, O-4, D-1…D-4** — `pages:*` betikleri, `esbuild`/`puppeteer`
 >    devDependencies'e, CI `npm ci`, `engines`, paket adı ve doküman tazeliği.
-> Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
-> `test-server-smoke` **75 kontrol** (31 yenisi girdi doğrulama, okuma ucu, izin
-> bakiyesi/kesişimi ve hız sınırı), `test-settings-api` 21,
-> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 —
-> **279 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
 > 4. tur: **Y-4'ün hız sınırı** (`src/lib/server/rate-limit.ts`, 25 sorgu/dk → 429) ve
 > izin **bakiyesi + kesişen talep** kontrolleri eklendi; README'nin "hız sınırlı"
-> iddiası artık doğru.
+> iddiası artık doğru (commit `bd71445`).
+> 5. tur: **Y-6 bulundu ve düzeltildi** — açılıştaki nöbet yeniden hesabı *her*
+> açılışta çalışıyor, `clampDayHours` tavanını atlıyor ve kullanıcının puantaj
+> ekranında elle düzelttiği saati geri yazıyordu. Yeni `scripts/test-boot-recalc.mjs`
+> paneli gerçekten yeniden başlatarak (8 kontrol) bunu doğruluyor; CI'a bağlandı.
+> Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
+> `test-server-smoke` **75 kontrol** (girdi doğrulama, okuma ucu, izin
+> bakiyesi/kesişimi ve hız sınırı dahil), `test-settings-api` 21,
+> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75,
+> `test-boot-recalc` 8 → **287 kontrol, 0 başarısız** (taze PGlite veritabanında,
+> `drizzle-kit migrate` sonrası).
 > **Kalan:** Y-4 (a) — tek faktörlü sorgu ekranı (ürün kararı), `next` caretunun
 > sabitlenmesi ve D-5'in kalanı.
-> Kozmetik olarak D-5 (kısmen) ve `next` caretunun sabitlenmesi bekliyor.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -129,6 +133,9 @@ günde en fazla **24 saat** olarak puantaja işlenir.
 **Tercih:** bozuk veriyi sessizce "düzeltmek" (08:00'e çekmek) yerine **yazarken reddetmek**
 seçildi; böylece kullanıcı hatayı anında, Türkçe mesajla görüyor. Regresyon: `25:00`
 sütun güncellemesi, bozuk şablon slotu ve ay sınırındaki puantaj saatleri test edildi.
+**Sonraki turda ortaya çıktı:** yazma yolu tavanlanmış olsa da **açılıştaki yeniden
+hesap** (`recalcNobetHours`) bu tavanı atlıyor ve bozuk satırı puantuya geri yazıyordu —
+bkz. **Y-6**.
 
 ### Y-3 · Reddedilen izin tek adımda yeniden onaylanabiliyor (onay akışı ihlali) — ✅ DÜZELTİLDİ
 `src/app/api/leaves/route.ts:44` (`approve-stage`) durum kontrolü yapmıyor;
@@ -203,6 +210,50 @@ desenler **yalnızca sunucu günlüğüne** (`[api] … :: Failed query: …`) y
 Türkçe jenerik mesaj gidiyor; yanıtlar her zaman JSON + `Cache-Control: no-store`.
 **Kanıt (canlı):** bozuk `id` ile `DELETE /api/backup` → `500 {"error":"Yedek silinemedi.
 Lütfen tekrar deneyin."}`; günlükte `Failed query: delete from "db_backups" …`.
+
+
+### Y-6 · Açılıştaki nöbet yeniden hesabı: elle veriyi siliyor ve Y-2 tavanını atlıyor — ✅ DÜZELTİLDİ
+`src/lib/server/core.ts → ensureSeeded()` panel her açıldığında (process-içi
+`seeded` bayrağı taze olduğunda) `recalcNobetHours()` çağırıyor ve yorumu
+**"bir kez düzelt"** diyor; kod ise **her açılışta** çalışıyordu. İki somut sonuç:
+
+1. **Kullanıcı verisinin sessizce geri yazılması.** Nöbet satırının saatini puantaj
+   ekranından düzelten kullanıcı (ör. 8 → 6 saat), paneli kapatıp açtığında değerini
+   çizelge hesabına dönmüş buluyor. Oysa aynı dosyadaki
+   `syncTimesheetFromSchedules()` bilerek **"elle girilen veri önceliklidir"**
+   kuralını uyguluyor; açılış yolu bu kuralı çürütüyordu.
+2. **Y-2 tavanının baypas edilmesi.** Yeniden hesap `clampDayHours()` kullanmadığı
+   için, eski kurulumlarda duran bozuk aralıklar (`25:00–99:99`) her açılışta
+   puantuya **74,15 saat** olarak geri yazılıyor; yazma uçlarındaki doğrulama ve
+   tavan bu yoldan dolanılmış oluyordu.
+
+**Kanıt (canlı, 5. tur):** düzeltme geri alınarak `scripts/test-boot-recalc.mjs`
+koşuldu; betik gerçekten düşüyor:
+`tavan onarımı (74 → 24) (bulunan: 74.15)` ve
+`Göç bir kez çalışır (8,5 olduğu gibi kaldı) (bulunan: 8)`.
+Aynı betik düzeltilmiş kodla 8/8 geçiyor.
+**Çözüm:** göç, sürüm işaretine bağlandı; tavan ise her açılışta tek SQL deyiminde.
+**Yapılan:**
+- `recalcNobetHours()` artık `schema_versions` tablosuna
+  `2026-01-nobet-net-saat-v2` işaretini düşüyor ve işaret varsa **hiçbir satıra
+  dokunmuyor** → gerçek "kurulum başına bir kez". İşaret yedek kapsamı dışında bir
+  altyapı tablosunda durur, bu yüzden geri yükleme sonrası da kalıcıdır.
+- Göç sırasında hesaplanan değere `clampDayHours()` uygulandı.
+- Yeni `repairTimesheetHours()`: `hours_worked > 24` ve negatif değerleri her
+  açılışta **tek deyimle** (`LEAST(hours_worked, 24)`) tavanlar — tablo taraması ve
+  satır satır `UPDATE` yok; göçten bağımsız çalıştığı için sonradan bozulan
+  (ör. bozuk yedekten dönen) satırlar da düzelir.
+- `ensureSeeded()` içinde ikisi **sıralı** çağrılır (onarım, göçün bayat okuması
+  olmasın) ve her biri `.catch(() => {})` ile sarılı: bozuk veri paneli açmaz.
+**Regresyon:** `scripts/test-boot-recalc.mjs` (8 kontrol) sunucuyu her senaryo için
+gerçekten yeniden başlatır: (A) eski kural değeri 8,5 → 8 göçü + 74 → 24 tavanı +
+işaretin düşmesi, (B) göçün tekrarlanmaması, (C) `PUT /api/timesheet` ile elle
+girilen 5,5 saatin açılışta korunması, (D) tavan onarımının her açılışta çalışması.
+Betik `DATABASE_URL`'i paylaşır, bu yüzden **2031-03** gibi diğer süitlerin
+dokunmadığı tarihlerde kendi satırlarını kurar ve sonunda siler; CI'da
+`scripts/ci-api-tests.sh` içinde en son koşar.
+**Not:** açılışta `shift_schedules` üzerinden kurulan toplam haritası (tam okuma)
+korundu — artık yalnızca göç gerektiğinde, yani kurulum başına bir kez okunuyor.
 
 ---
 
@@ -346,6 +397,17 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    400 JSON) ve avatar UUID denetimi. Ayrıca `test-settings-api` artık şema işaretini kendisi kuruyor
    (`test-backup-roundtrip`'in TRUNCATE'ı yüzünden sıraya bağımlıydı — **bu bir test
    borcuydu, giderildi**).
+7. ~~**Kalan teknik borçların denetlenmesi:**~~ **YAPILDI (5. tur)** — önceki
+   turların kapanış notlarında geçen şüpheler kaynağında tek tek doğrulandı:
+   **Y-6 bulundu ve kapatıldı** (yukarıda). Doğrulanamayanlar madde madde
+   bölüm 7'de düzeltildi: `api/backup` DELETE'in "dosya silmediği" iddiası **yanlış**
+   (panelden alınan yedekler dosya sisteminde değil `db_backups` tablosunda durur;
+   dosya yedekleri ayrı bir uçtur ve orada `rmSync` ile retention uygulanır),
+   `toISOString().slice(0, 10)` gün anahtarları **bilinçli UTC** (tüm tarih üretimi
+   `T00:00:00Z` ile kuruluyor, `weekKey` Pazartesi başlangıcını UTC taşırmayacak
+   şekilde hesaplıyor) ve `xlsx` tarball erişimi **sandbox ağ kısıtı**, depo hatası
+   değil. Test borcuna yeni bir kalem: açılış/yeniden başlatma davranışını ölçen
+   süit yoktu → `test-boot-recalc.mjs` eklendi.
 
 ---
 
@@ -361,8 +423,22 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   arayüz tarafındaki bulgular bu raporda **yer almıyor**.
 - `xlsx` bağımlılığı `cdn.sheetjs.com` adresinden geliyor; sandbox yalnızca
   `github.com / registry.npmjs.org / pypi.org` gibi birkaç anaftara izin veriyor.
-  Araçları koşabilmek için `package.json`'da geçici olarak registry sürümüne çevrildi;
-  **`package.json` ve `package-lock.json` inceleme sonunda orijinal hâline geri
-  yüklendi** (`git status` temiz). Depo kodunda hiçbir değişiklik yapılmadı.
+  Bu yüzden `npm ci` bu ortamda **xlsx adımında düşüyor** (`ECONNRESET`);
+  doğrulama zincirini koşturabilmek için `package.json`/`package-lock.json` geçici
+  olarak registry'de bulunan `xlsx@0.18.5`'e çevrildi ve commit öncesi **geri alındı**
+  (`git status` temiz, kilit dosyası hâlâ SheetJS CDN adresini gösteriyor).
+  Bu bir **ortam kısıtıdır, depo hatası değildir**; kullanıcı kurulumunda ağ
+  erişimi olduğundan sorun çıkmaz. Not: npm registry'de 0.20.x serisi **yok** —
+  "registry sürümüne sabitle" önerisi bu nedenle uygulanabilir değil.
+- **Doğrulanamayan iddialar geri alındı.** 4. turun kapanışında teknik borç olarak
+  sıralanan maddeler raporda bulgu olarak durmuyordu; kaynağında denetlendi:
+  `api/backup` DELETE "dosyaları silmiyor" → **yanlış** (JSON yedekler `db_backups`
+  tablosundadır, `writeBackup` zaten `backupRetention` ile eski kayıtları siliyor;
+  dosya tabanlı yedekler `api/backup/folder` + `backup-folder.ts` içindedir ve
+  `rmSync` retention orada mevcuttur). `recalcNobetHours` "tam tablo UPDATE" yapıyor
+  iddiası → **kısmen doğru**: UPDATE yalnızca farklı satırlara gidiyordu, ama
+  **her açılışta** çalışması gerçek bir kusurdu ve Y-6 olarak kapatıldı.
+  "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
+  `next` caretunun sabitlenmesi → **bilinçli erteleme**, değişmedi.
 - Yoklama betikleri `.artifacts/` altında (gitignore kapsamında, depoya girmez):
   `pglite-tcp.mjs`, `probe.mjs`, `probe2.mjs`, `probe3.mjs`.
