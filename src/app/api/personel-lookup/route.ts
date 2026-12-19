@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { personnel, departments, shiftSchedules, leaveRequests, timesheetEntries, holidays } from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -174,6 +175,6 @@ export async function POST(req: Request) {
       holidays: hols,
     });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Sorgu sırasında beklenmeyen bir hata oluştu." }, { status: 500 });
+    return apiError(e, "Sorgu yapılamadı. Lütfen tekrar deneyin.");
   }
 }

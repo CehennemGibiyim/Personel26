@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { replaceColumns, createDraft } from "@/lib/server/roster";
 import { normalizeTemplateColumns, parseStaffGroup } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,6 @@ export async function POST(req: Request) {
       skipped: draft.skipped,
     });
   } catch (e) {
-    const status = (e as { status?: number })?.status ?? 500;
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status });
+    return apiError(e, "Şablon işlenemedi. Lütfen tekrar deneyin.");
   }
 }

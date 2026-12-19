@@ -3,6 +3,8 @@ import { dbBackups } from "@/db/schema";
 import { desc, inArray } from "drizzle-orm";
 import { writeBackup } from "@/lib/server/core";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
     const res = await writeBackup("MANUAL");
     return Response.json(res);
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Yedek alınamadı" }, { status: 500 });
+    return apiError(e, "Yedek kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -37,9 +39,12 @@ export async function DELETE(req: Request) {
   try {
     const { ids } = await req.json();
     if (!Array.isArray(ids) || !ids.length) return Response.json({ error: "ids gerekli" }, { status: 400 });
+    // UUID olmayan bir değer inArray() içinde Postgres'i patlatırdı (ham SQL hatası
+    // yerine 400 döner); listede tek geçersiz kayıt bile tüm işlemi durdurur.
+    ids.forEach((id) => requireUuid(id, "yedek"));
     await db.delete(dbBackups).where(inArray(dbBackups.id, ids));
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Yedek silinemedi. Lütfen tekrar deneyin.");
   }
 }

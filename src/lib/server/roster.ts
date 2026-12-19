@@ -7,6 +7,7 @@ import { and, eq, gte, lte, inArray, asc, desc } from "drizzle-orm";
 import { dutyColumnKey, normalizeTemplateColumns, type DutyColumn, type StaffGroup } from "@/lib/shared";
 import { rangesOverlap, staffGroupMeta } from "@/lib/shared";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
+import { requireClock } from "@/lib/validate";
 
 // ═════════════════════════════════════════════════════════════
 // Nöbet çizelgesi ızgarası — dönem (ay) + PERSONEL GRUBU bazlı sütun yönetimi
@@ -63,8 +64,12 @@ async function groupPersonnelIds(deptId: string, group: StaffGroup): Promise<Set
 export async function addColumn(deptId: string, year: number, month: number, input: {
   service: string; shiftLabel?: string; startTime: string; endTime: string;
 }, group: StaffGroup = "SAGLIK"): Promise<DutyColumn> {
-  const service = input.service.trim();
-  const label = (input.shiftLabel?.trim() || `${input.startTime}–${input.endTime}`);
+  const service = String(input.service ?? "").trim();
+  // Saatler HH:MM olmak zorunda: geçersiz bir değer (örn. "25:00") puantaj
+  // motorunda sessizce saçma bir çalışma saatine dönüşüyor (tek günde ~74 saat).
+  const startTime = requireClock(input.startTime, "vardiya başlangıç saati");
+  const endTime = requireClock(input.endTime, "vardiya bitiş saati");
+  const label = (input.shiftLabel?.trim() || `${startTime}–${endTime}`);
   if (!service || !label) throw new Error("Hizmet ve saat etiketi gerekli");
   const all = await getColumns(deptId, year, month);
   const mine = all.filter(c => c.staffGroup === group);
@@ -73,7 +78,7 @@ export async function addColumn(deptId: string, year: number, month: number, inp
   const rows = await db.insert(dutyColumns).values({
     departmentId: deptId, periodYear: year, periodMonth: month, staffGroup: group,
     key, service, shiftLabel: label,
-    startTime: input.startTime, endTime: input.endTime, position,
+    startTime, endTime, position,
   }).returning();
   return rows[0];
 }
@@ -90,8 +95,8 @@ export async function updateColumn(id: string, input: {
   const patch: Partial<typeof current> = {};
   if (input.service !== undefined) patch.service = input.service.trim();
   if (input.shiftLabel !== undefined) patch.shiftLabel = input.shiftLabel.trim();
-  if (input.startTime !== undefined) patch.startTime = input.startTime;
-  if (input.endTime !== undefined) patch.endTime = input.endTime;
+  if (input.startTime !== undefined) patch.startTime = requireClock(input.startTime, "vardiya başlangıç saati");
+  if (input.endTime !== undefined) patch.endTime = requireClock(input.endTime, "vardiya bitiş saati");
   const rows = await db.update(dutyColumns).set(patch).where(eq(dutyColumns.id, id)).returning();
   const col = rows[0];
 
@@ -311,13 +316,17 @@ export async function replaceColumns(
   let pos = 0;
   for (const c of cols) {
     const svc = c.service.trim() || "Genel Servis";
-    const label = c.shiftLabel.trim() || `${c.startTime}–${c.endTime}`;
+    // Şablondan gelen saatler de denetlenir: aksi hâlde geçersiz bir değer
+    // doğrudan sütunlara kopyalanıp puantaja işlenir.
+    const startTime = requireClock(c.startTime, "şablon vardiya başlangıç saati");
+    const endTime = requireClock(c.endTime, "şablon vardiya bitiş saati");
+    const label = c.shiftLabel.trim() || `${startTime}–${endTime}`;
     const key = uniqueKey(dutyColumnKey(svc, label), taken);
     taken.add(key);
     const ins = await db.insert(dutyColumns).values({
       departmentId: deptId, periodYear: scope.year, periodMonth: scope.month, staffGroup: group,
       key, service: svc, shiftLabel: label,
-      startTime: c.startTime, endTime: c.endTime, position: pos++,
+      startTime, endTime, position: pos++,
     }).returning();
     created.push(ins[0]);
   }

@@ -1,5 +1,6 @@
 import { setRosterCell } from "@/lib/server/roster";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,6 @@ export async function PUT(req: Request) {
     const res = await setRosterCell(departmentId, date, columnKey, personnelId || null);
     return Response.json(res);
   } catch (e) {
-    const status = (e as { status?: number })?.status ?? 500;
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status });
+    return apiError(e, "Hücre güncellenemedi. Lütfen tekrar deneyin.");
   }
 }

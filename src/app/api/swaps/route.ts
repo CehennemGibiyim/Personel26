@@ -3,8 +3,14 @@ import { shiftSwapRequests, shiftSchedules } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireIsoDate, requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
+
+const STATUS_LABEL: Record<string, string> = {
+  APPROVED: "onaylanmış", REJECTED: "reddedilmiş", CANCELLED: "vazgeçilmiş",
+};
 
 export async function GET() {
   const rows = await db.select().from(shiftSwapRequests);
@@ -21,6 +27,11 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { requesterId, requesterShiftId, targetPersonnelId, targetShiftId, swapDate, reason } = body;
     if (!requesterId || !swapDate) return Response.json({ error: "Eksik alan" }, { status: 400 });
+    requireUuid(requesterId, "personel");
+    if (targetPersonnelId) requireUuid(targetPersonnelId, "personel");
+    if (requesterShiftId) requireUuid(requesterShiftId, "nöbet kaydı");
+    if (targetShiftId) requireUuid(targetShiftId, "nöbet kaydı");
+    requireIsoDate(swapDate, "takas tarihi");
     const rows = await db.insert(shiftSwapRequests).values({
       requesterId, requesterShiftId: requesterShiftId || null,
       targetPersonnelId: targetPersonnelId || null, targetShiftId: targetShiftId || null,
@@ -28,7 +39,7 @@ export async function POST(req: Request) {
     }).returning();
     return Response.json({ swap: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Mesai değişimi kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -41,8 +52,15 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
     const { id, action, by } = body;
+    if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "mesai değişimi");
     const current = (await db.select().from(shiftSwapRequests).where(eq(shiftSwapRequests.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
+    // Sonuçlanmış talepler yeniden işlenemez: onaylanmış bir takasın ikinci kez
+    // "approve" edilmesi iki vardiyayı yer değiştirip eski durumuna döndürürdü.
+    if (current.status !== "PENDING") {
+      return Response.json({ error: `Bu talep zaten ${STATUS_LABEL[current.status] ?? current.status}.` }, { status: 409 });
+    }
     const now = new Date();
 
     if (action === "approve") {
@@ -79,7 +97,7 @@ export async function PATCH(req: Request) {
     }
     return Response.json({ error: "Geçersiz aksiyon" }, { status: 400 });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Mesai değişimi güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -91,9 +109,10 @@ export async function DELETE(req: Request) {
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "mesai değişimi");
     await db.delete(shiftSwapRequests).where(eq(shiftSwapRequests.id, id));
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Mesai değişimi silinemedi. Lütfen tekrar deneyin.");
   }
 }

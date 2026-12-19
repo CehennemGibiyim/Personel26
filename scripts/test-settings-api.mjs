@@ -10,6 +10,11 @@ const { data: boot } = await request('/api/bootstrap');
 const { data: original } = await request('/api/settings');
 const { data: backup } = await request('/api/backup', 'POST');
 const snapshot = (await request(`/api/backup/${backup.id}`)).data;
+// Bu suite test-backup-roundtrip ile AYNI veritabanını kullanır ve o test
+// "boş kurulum" senaryosu için tüm tabloları TRUNCATE eder — şema sürüm işareti
+// (schema_versions) de silinir. Bu yüzden beklenen son durumu kendimiz kurarız;
+// aksi halde testler sıraya bağlı olarak kırılır.
+await request('/api/database', 'POST', { action: 'update', confirm: 'GÜNCELLE' });
 const personName = 'OTOMATİK AKTARIM TESTİ';
 const serviceText = boot.departments.slice(0, 2).map(d => d.name).join(';');
 const existing = boot.personnel.find(p => p.tcNo);

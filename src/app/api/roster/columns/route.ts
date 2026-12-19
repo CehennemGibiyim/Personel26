@@ -1,6 +1,7 @@
 import { addColumn, updateColumn, moveColumn, removeColumn, ensureColumns } from "@/lib/server/roster";
 import { parseStaffGroup } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     }, parseStaffGroup(body.staffGroup));
     return Response.json({ column });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu eklenemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -49,7 +50,7 @@ export async function PATCH(req: Request) {
     });
     return Response.json({ column });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -63,6 +64,6 @@ export async function DELETE(req: Request) {
     const res = await removeColumn(id);
     return Response.json(res);
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu silinemedi. Lütfen tekrar deneyin.");
   }
 }

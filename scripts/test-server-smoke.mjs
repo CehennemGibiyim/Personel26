@@ -36,6 +36,7 @@ const LAST_DAY = "2025-11-30"; // ay sınırı: 30 günlük ay
 const OVERLAP_DAY = "2025-11-10";
 const WRONG_GROUP_DAY = "2025-11-11";
 const CSRF_DAY = "2025-11-27";
+const VALID_DAY = "2025-11-26"; // doğrulama denemelerinin yazdığı gün
 const LEAVE_START = "2025-11-24";
 const LEAVE_END = "2025-11-25";
 /** Tarayıcının preflight YAPMADIĞI istek biçimi: CSRF denemesinin özü. */
@@ -242,6 +243,8 @@ try {
 
   // 4) Puantaj: yaz → güncelle → oku, ayın ilk ve son günü ────────────────
   const person = boot.personnel.find((p) => p.staffGroup === "SAGLIK") ?? boot.personnel[0];
+  const existingTcNo = boot.personnel.map((p) => p.tcNo).find((tc) => /^\d{11}$/.test(tc ?? ""));
+  check("TC çakışması testi için örnek kayıt bulundu", Boolean(existingTcNo));
   const created = await putTimesheet(person.id, FIRST_DAY, 7.5);
   check(
     "Puantaj kaydı ayın ilk gününe yazıldı",
@@ -445,7 +448,144 @@ try {
   const leavesAfterDelete = await request(`/api/leaves?personnel=${person.id}`);
   check("Test izin kaydı silindi", !(leavesAfterDelete.leaves ?? []).some((row) => row.id === leaveId));
 
-  // 9) Temizlik: test kayıtları geride kalmamalı ──────────────────────────
+  // 9) Girdi doğrulama: bozuk değer veritabanına değil yanıt mesajına dönmeli ─
+  // Bu kontroller 1. sürümde sessizce veri bozan / ham SQL sızdıran yolları
+  // kilitler (rapor: Y-1, Y-2, Y-5, O-5).
+  const RAW_SQL = /ERROR:|invalid input syntax|violates|does not exist|relation|failed query/i;
+
+  /** Beklenen 400: JSON gövde + Türkçe mesaj + ham SQL/İç hata sızmamalı. */
+  async function expectBadRequest(name, method, path, body, messagePart) {
+    const response = await fetchWithTimeout(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => null);
+    const leaked = RAW_SQL.test(String(data?.error ?? ""));
+    check(
+      name,
+      response.status === 400 && typeof data?.error === "string" &&
+        data.error.includes(messagePart) && !leaked,
+      `${response.status} ${data?.error ?? ""}`.trim(),
+    );
+    return response.status;
+  }
+
+  // Puantaj saati: negatif, 24 üstü ve virgüllü girdi
+  await expectBadRequest(
+    "Negatif puantaj saati reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: person.id, entryDate: VALID_DAY, shiftType: "MANUAL", hoursWorked: -8 }, "negatif olamaz",
+  );
+  await expectBadRequest(
+    "24 saati aşan puantaj saati reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: person.id, entryDate: VALID_DAY, shiftType: "MANUAL", hoursWorked: 999 }, "en fazla 24 saat",
+  );
+  await expectBadRequest(
+    "Metne dönüşen puantaj saati reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: person.id, entryDate: VALID_DAY, shiftType: "MANUAL", hoursWorked: "sekiz" }, "Çalışma saati sayı olmalı",
+  );
+  const commaHours = await putTimesheet(person.id, VALID_DAY, "7,5");
+  check(
+    "Virgüllü saat tek ondalığa çevrilip kaydedildi",
+    commaHours.entry?.hoursWorked === 7.5,
+    String(commaHours.entry?.hoursWorked),
+  );
+  const afterInvalidHours = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
+  check(
+    "Reddedilen puantaj denemeleri gün sayısını bozmadı",
+    afterInvalidHours.entries.filter((entry) => entry.entryDate === VALID_DAY).length === 1,
+  );
+
+  // Tarih: biçim ve gerçek gün denetimi
+  await expectBadRequest(
+    "Olmayan gün (30 Şubat) reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: person.id, entryDate: "2025-02-30", hoursWorked: 8 }, "YYYY-AA-GG",
+  );
+  await expectBadRequest(
+    "GG.AA.YYYY biçimli tarih reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: person.id, entryDate: "30.11.2025", hoursWorked: 8 }, "YYYY-AA-GG",
+  );
+
+  // Kimlik: UUID olmayan personel/personel arama anahtarı
+  await expectBadRequest(
+    "UUID olmayan personel kimliği reddedildi (400)", "PUT", "/api/timesheet",
+    { personnelId: "1234", entryDate: VALID_DAY, hoursWorked: 8 }, "Geçersiz personel numarası",
+  );
+  await expectBadRequest(
+    "UUID olmayan izin talebi reddedildi (400)", "PATCH", "/api/leaves",
+    { id: "abc", action: "approve-stage" }, "Geçersiz izin talebi numarası",
+  );
+
+  // Dönem: ay 0–11, yıl makar aralıkta
+  await expectBadRequest(
+    "Ay 12 olan puantaj sorgusu reddedildi (400)", "GET", "/api/timesheet?year=2025&month=12&personnel=" + person.id,
+    undefined, "Geçersiz ay",
+  );
+  await expectBadRequest(
+    "Yıl 1800 olan puantaj sorgusu reddedildi (400)", "GET", "/api/timesheet?year=1800&month=10&personnel=" + person.id,
+    undefined, "Geçersiz yıl",
+  );
+
+  // Vardiya saati: eskiden 74,15 saat üreten "25:00" girdisi
+  await expectBadRequest(
+    "Geçersiz vardiya saati (25:00) reddedildi (400)", "PATCH", "/api/roster/columns",
+    { id: column.id, startTime: "25:00" }, "HH:MM",
+  );
+  const columnsAfterBadTime = await request(`/api/roster/columns?dept=${dept.id}&year=${YEAR}&month=${MONTH}`);
+  const stillSame = (columnsAfterBadTime.columns ?? []).find((c) => c.id === column.id);
+  check(
+    "Reddedilen vardiya saati sütunu bozmadı",
+    stillSame?.startTime === column.startTime && stillSame?.endTime === column.endTime,
+    `${stillSame?.startTime}–${stillSame?.endTime}`,
+  );
+
+  // Şablon slotları
+  await expectBadRequest(
+    "Geçersiz slot içeren şablon reddedildi (400)", "POST", "/api/templates",
+    { name: "Duman Bozuk Şablon", slots: [{ label: "Kusurlu", startTime: "08:00", endTime: "99:99" }] },
+    "HH:MM",
+  );
+  const templatesAfterBad = await request("/api/templates");
+  check(
+    "Reddedilen şablon listede oluşmadı",
+    !(templatesAfterBad.templates ?? []).some((tpl) => tpl.name === "Duman Bozuk Şablon"),
+  );
+
+  // TC Kimlik No
+  await expectBadRequest(
+    "10 haneli TC reddedildi (400)", "POST", "/api/personnel",
+    { name: "Duman Deneme", departmentId: dept.id, tcNo: "1234567890" }, "11 haneli olmalıdır",
+  );
+  const tcClash = await fetchWithTimeout("/api/personnel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Duman Deneme", departmentId: dept.id, tcNo: existingTcNo }),
+  });
+  const tcClashBody = await tcClash.json().catch(() => null);
+  check(
+    "Başkasına ait TC ile yeni personel reddedildi (409)",
+    tcClash.status === 409 && typeof tcClashBody?.error === "string" && !RAW_SQL.test(String(tcClashBody?.error ?? "")),
+    `${tcClash.status} ${tcClashBody?.error ?? ""}`.trim(),
+  );
+
+  // Kimlik listeleri de denenir: UUID olmayan değer inArray() içinde Postgres'i
+  // patlatıp ham SQL metnini müşteriye taşıyordu.
+  await expectBadRequest(
+    "UUID olmayan yedek silme isteği reddedildi (400)", "DELETE", "/api/backup",
+    { ids: ["not-a-uuid"] }, "Geçersiz yedek numarası",
+  );
+  await expectBadRequest(
+    "UUID olmayan birim silme isteği reddedildi (400)", "DELETE", "/api/departments",
+    { id: "not-a-uuid" }, "Geçersiz birim numarası",
+  );
+  await expectBadRequest(
+    "UUID olmayan duyuru güncellemesi reddedildi (400)", "PATCH", "/api/announcements",
+    { id: "not-a-uuid", title: "kırık" }, "Geçersiz duyuru numarası",
+  );
+
+  await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: VALID_DAY }) });
+
+  // 10) Temizlik: test kayıtları geride kalmamalı ─────────────────────────
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: LAST_DAY }) });
   const afterDelete = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);

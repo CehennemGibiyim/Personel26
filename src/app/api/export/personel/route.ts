@@ -1,4 +1,5 @@
 import { buildPersonelExport, xlsxResponse, safeFileName } from "@/lib/server/export";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,6 @@ export async function GET(req: Request) {
     });
     return xlsxResponse([{ name: "Personel", rows: data.rows }], safeFileName("personel_listesi") + ".xlsx");
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Dışa aktarma hatası" }, { status: 500 });
+    return apiError(e, "Excel dosyası oluşturulamadı. Lütfen tekrar deneyin.");
   }
 }

@@ -7,6 +7,7 @@ import {
 import { sortByName } from "@/lib/shared";
 import { and, eq, gte, lte, inArray, desc } from "drizzle-orm";
 import { getShiftRangeMetrics } from "@/lib/puantaj-engine";
+import { MAX_SHIFT_HOURS } from "@/lib/validate";
 import { daysBetween } from "@/lib/shared";
 
 // ═════════════════════════════════════════════════════════════
@@ -212,7 +213,7 @@ async function seedDatabase() {
   const tsRows = [...totals.entries()]
     .map(([k, hrs]) => {
       const [personnelId, entryDate] = k.split("|");
-      return { personnelId, entryDate, shiftType: "NOBET", hoursWorked: Math.round(hrs * 100) / 100 };
+      return { personnelId, entryDate, shiftType: "NOBET", hoursWorked: clampDayHours(hrs) };
     })
     .filter(r => r.hoursWorked > 0);
   for (let i = 0; i < tsRows.length; i += 200) {
@@ -248,13 +249,26 @@ async function seedDatabase() {
   ]);
 }
 
+/**
+ * Bir güne yazılacak saati fiziksel aralığa çeker.
+ *
+ * Yazma uçları artık `HH:MM` dışındaki girdiyi reddediyor (bkz. `lib/validate`),
+ * ama eski/bozuk nöbet kayıtları (ör. `25:00–99:99`) hâlâ veritabanında durabilir.
+ * Bu hesap onların toplamını **olduğu gibi** puantuja taşıyıp tek günde ~74 saat
+ * üretmesin; uçuk değer burada durur ve günlük puantaj raporu gerçeği yansıtır.
+ */
+function clampDayHours(hours: number): number {
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.round(Math.min(hours, MAX_SHIFT_HOURS) * 100) / 100;
+}
+
 // ═════════════════════════════════════════════════════════════
 // Nöbet → Puantaj otomatik senkronu (kaynak projedeki DB trigger karşılığı)
 // ═════════════════════════════════════════════════════════════
 export async function syncTimesheetFromSchedules(personnelId: string, date: string) {
   const scheds = await db.select().from(shiftSchedules)
     .where(and(eq(shiftSchedules.personnelId, personnelId), eq(shiftSchedules.scheduleDate, date)));
-  const total = Math.round(scheds.reduce((s, x) => s + getShiftRangeMetrics(x.startTime, x.endTime).worked, 0) * 100) / 100;
+  const total = clampDayHours(scheds.reduce((s, x) => s + getShiftRangeMetrics(x.startTime, x.endTime).worked, 0));
   const existing = await db.select().from(timesheetEntries)
     .where(and(eq(timesheetEntries.personnelId, personnelId), eq(timesheetEntries.entryDate, date)));
   const row = existing[0];

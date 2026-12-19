@@ -1,10 +1,14 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** K-1, K-2 ve Y-3 **düzeltildi** (commit `cbb4784`).
+> **Durum (19.12.2026):** K-1, K-2, Y-3 (commit `cbb4784`) ve ardından **Y-1, Y-2, Y-5,
+> O-5, O-2 ve Y-4'ün TC kısmı düzeltildi** — girdi doğrulama katmanı (`src/lib/validate.ts`)
+> ve ortak hata yanıtı (`src/lib/server/api-error.ts`).
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
-> `test-server-smoke` **44 kontrol** (14 yenisi CSRF + onay akışı), `test-settings-api` 21,
-> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 — hepsi geçti.
-> Kalan bulgular (Y-1, Y-2, Y-4, Y-5, O-1…O-5, D-1…D-5) aşağıda "açık" olarak duruyor.
+> `test-server-smoke` **65 kontrol** (21 yenisi girdi doğrulama), `test-settings-api` 21,
+> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 —
+> **269 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
+> Kalan bulgular: **Y-4** (lookup hız sınırı + ikinci faktör, izin bakiyesi),
+> **O-1…O-4**, **D-1…D-5** ve bölüm 4'teki "açık" başlıkları.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -20,7 +24,7 @@ depo testlerinin çalıştırılması ve canlı sunucuya karşı yazılmış ba�
 | ESLint | `npm run lint` | ✅ 0 hata, 0 uyarı |
 | Üretim derlemesi | `npm run build` | ✅ başarılı, `.next/standalone/server.js` üretiliyor |
 | Statik (Pages) derleme | `node scripts/pages-build.mjs` | ✅ `_site/` hazır (14.9 MB WASM dâhil) |
-| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 30/30 |
+| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 65/65 (girdi doğrulama + CSRF + onay akışı dâhil) |
 | API/veritabanı testleri | `node scripts/test-settings-api.mjs` | ✅ 21/21 |
 | Yedek–geri yükleme | `node scripts/test-backup-roundtrip.mjs` | ✅ 29/29 |
 | Özel grup akışı | `node scripts/test-custom-groups.mjs` | ✅ 79/79 |
@@ -83,15 +87,19 @@ pool.on("error", (err) => console.error("[db] boşta bağlantı hatası:", err.m
 
 ## 3. Yüksek
 
-### Y-1 · Puantaj saatlerinde alt/üst sınır yok
+### Y-1 · Puantaj saatlerinde alt/üst sınır yok — ✅ DÜZELTİLDİ
 `src/app/api/timesheet/route.ts:35` — `Number(hoursWorked) || 0`.
 **Kanıt:** `PUT /api/timesheet {hoursWorked:-8}` → **kayıt `-8` olarak yazıldı**;
 `999` → `999` yazıldı. Haftalık/aylık toplamlar ve Excel çıktısı bu değeri olduğu gibi kullanır.
 (`NaN`/metin → 0'a düşürülmesi doğru.)
 **Çözüm:** `0 ≤ saat ≤ 24` aralık kontrolü + `entryDate` için `^\d{4}-\d{2}-\d{2}$` ve
 gerçek tarih doğrulaması; geçersizse 400 + kullanıcı dilinde mesaj.
+**Yapılan:** `src/lib/validate.ts` → `parseTimesheetHours()` (virgüllü ondalık kabul eder,
+`0 ≤ saat ≤ 24`, 2 basamağa yuvarlar), `requireIsoDate()` (biçim + gerçek gün + 1900–2200),
+`requireUuid()`. `PUT/DELETE /api/timesheet` ve `GET` (yıl/ay) bu bekçileri kullanıyor;
+`shiftType` 24 karaktere kırpılıyor. Regresyon: `test-server-smoke` 9) bölümü.
 
-### Y-2 · Vardiya saatleri doğrulanmıyor → tek günde 74,15 saat
+### Y-2 · Vardiya saatleri doğrulanmıyor → tek günde 74,15 saat — ✅ DÜZELTİLDİ
 `src/lib/server/roster.ts:63` (`addColumn`) ve `src/lib/server/roster.ts:85` (`updateColumn`)
 `startTime`/`endTime` değerini **biçim denetimi olmadan** kaydediyor;
 `src/lib/shared.ts:333` (`normalizeTemplateColumns`) de aynısını yapıyor.
@@ -103,6 +111,15 @@ Arayüz `<input type="time">` kullandığı için elle zor; ancak API, Pages kö
 **Çözüm:** `parseShiftRange` içinde `^([01]\d|2[0-3]):[0-5]\d$` doğrulaması ve
 `addColumn`/`updateColumn`/`normalizeTemplateColumns` çağrılarında ortak bir
 `isValidClock()` bekçisi.
+**Yapılan:** `isValidClock()` + `requireClock()` yazma uçlarının tamamına bağlandı —
+`roster.ts` (`addColumn`, `updateColumn`, `replaceColumns`), `POST/PATCH /api/templates`
+(`requireTemplateSlots`, `start`/`end` eski adları da kabul edilir, en fazla 60 slot),
+`POST/PATCH /api/schedules`. Okuma/puantaj yolunda ek olarak
+`core.ts → clampDayHours()`: eski/bozuk satırlar (ör. yedekten dönen `25:00–99:99`) tek
+günde en fazla **24 saat** olarak puantaja işlenir.
+**Tercih:** bozuk veriyi sessizce "düzeltmek" (08:00'e çekmek) yerine **yazarken reddetmek**
+seçildi; böylece kullanıcı hatayı anında, Türkçe mesajla görüyor. Regresyon: `25:00`
+sütun güncellemesi, bozuk şablon slotu ve ay sınırındaki puantaj saatleri test edildi.
 
 ### Y-3 · Reddedilen izin tek adımda yeniden onaylanabiliyor (onay akışı ihlali) — ✅ DÜZELTİLDİ
 `src/app/api/leaves/route.ts:44` (`approve-stage`) durum kontrolü yapmıyor;
@@ -113,7 +130,7 @@ onaya döndürebiliyor; üstelik izin puantaja tekrar yazılıyor.
 **Çözüm:** `if (current.status !== "PENDING") return 400`; `approvalStage === "DONE"` iken
 onay adımı reddedilsin; izin bakiyesi/düşümü de buna göre korunsun.
 
-### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok
+### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — 🟡 KISMEN DÜZELTİLDİ
 `src/app/api/personel-lookup/route.ts:71` — "yalnızca TC" modu, TC'yi bilen herkese
 o kişinin **nöbet, izin (gerekçe dâhil), puantaj ve bakiye** verisini veriyor.
 Ayrıca README "şifresiz … (TC + soyad doğrulamalı, **hız sınırlı**)" diyor;
@@ -127,8 +144,22 @@ bir kişi başkasının kaydını görebilir.
 (b) IP bazlı basit bir hız sınırı (ör. 10 istek/dk) ekleyin;
 (c) `personnel.tcNo`'ya unique index + `POST/PATCH /api/personnel`'de 11 hane ve
 mükerrerlik kontrolü (`personnel-import.ts:38`'deki TC doğrulaması yeniden kullanılabilir).
+**Yapılan (c şıkkı, uygulama düzeyinde):** `normalizeTcNo()` → 11 hane kuralı arayüzle
+birebir aynı; `POST/PATCH /api/personnel` aynı TC başka bir kişide kayıtlıysa **409**
+dönüyor ve hangi kişede olduğunu söylüyor.
+**Bilinçli sapmalar:**
+- *Unique index eklenmedi.* Mevcut kurulumlarda mükerrer TC'li kayıtlar bulunabiliyor;
+  `0000_baseline.sql`'e eklenecek bir indeks hem eski veritabanlarında şema
+  güncellemesini patlatır hem de kişiyi düzenlemeye kapatır. Uygulama kuralı yeni
+  mükerrer kaydı engelliyor; veri temizlendikten sonra indekse geçilebilir.
+- *Kontrol basamağı (`validTc`) doğrulama olarak kullanılmıyor.* Ölçüldü: tohumlama
+  verisindeki TC'lerin bir kısmı (`10000000236`, `10000009999`) ve `test-backup-roundtrip`
+  tarafından üretilen TC'ler basamak kuralını kırmıyor ama mevcut `personel-import.ts`
+  kuralından farklı; API'ye basamak zorunluluğu getirmek içe aktarma ile API arasındaki
+  davranışı bozacağı için 11 hane ile yetinildi (içe aktarma kendi katı kuralını koruyor).
+**Kalan:** (a) ikinci faktör ve (b) hız sınırı; izin **bakiyesi** kontrolü de hâlâ yok.
 
-### Y-5 500 yanıtları ham SQL ve iç hata metnini müşteriye sızdırıyor
+### Y-5 500 yanıtları ham SQL ve iç hata metnini müşteriye sızdırıyor — ✅ DÜZELTİLDİ
 **Kanıt:** `POST /api/leaves {startDate:"2027-02-30"}` →
 `500 {"error":"Failed query: insert into \"leave_requests\" (\"id\", \"personnel_id\", … params: "}`;
 `GET /api/timesheet?year=abc` → aynı biçimde tam sorgu metni;
@@ -138,6 +169,13 @@ Bu metinler arayüzde kırmızı uyarı olarak **son kullanıcıya** gösteriliy
 bilinmeyen hatalar → jenerik mesaj + ayrıntı yalnızca `console.error` ile sunucu günlüğüne.
 Ortak bir `apiError(e, fallbackMsg)` yardımcı fonksiyonu 20'yi aşkın `catch` bloğunda
 tek satıra iner.
+**Yapılan:** `src/lib/server/api-error.ts` yazıldı ve **24 route dosyasındaki tüm `catch`
+bloklarına** uygulandı. Davranış: `ValidationError`/`status` taşıyan 4xx'ler kullanıcıya
+doğru kodla; `Failed query`, `violates`, `does not exist`, `portal`, `ECONNREFUSED` gibi
+desenler **yalnızca sunucu günlüğüne** (`[api] … :: Failed query: …`) yazılıp kullanıcıya
+Türkçe jenerik mesaj gidiyor; yanıtlar her zaman JSON + `Cache-Control: no-store`.
+**Kanıt (canlı):** bozuk `id` ile `DELETE /api/backup` → `500 {"error":"Yedek silinemedi.
+Lütfen tekrar deneyin."}`; günlükte `Failed query: delete from "db_backups" …`.
 
 ---
 
@@ -155,7 +193,7 @@ dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
 "pages:test":  "node scripts/pages-smoke-test.mjs"
 ```
 
-### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500
+### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500 — 🟡 KISMEN DÜZELTİLDİ
 `announcements (GET)`, `backup (GET)`, `backup/[id] (GET)`, `backup/folder (GET)`,
 `personnel (GET)`, `personnel/avatar/[id] (GET)`, `roster/columns (GET)`, `swaps (GET)`,
 `templates (GET)`, `update/status (GET)`.
@@ -163,6 +201,14 @@ dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
 (istemci `res.json()` içinde patlar, kullanıcı "beklenmeyen hata" görür).
 `GET /api/personnel/avatar/abc` de aynı. UUID parametre doğrulaması
 `backup/[id]` route'unda var; diğerlerinde yok — deseni tümüne taşıyın.
+**Yapılan:** `DELETE /api/backup {ids}` ve `PATCH/DELETE /api/departments`,
+`/api/announcements`, `/api/templates`, `/api/swaps`, `/api/schedules`, `/api/personnel`
+artık kimlikleri `requireUuid()` ile denetliyor ( UUID olmayan değer → 400, ham SQL yok).
+Tüm `catch` blokları JSON üreten `apiError()`'a bağlandı.
+**Kalan:** `try/catch`'i hiç olmayan **salt okuma** uçları (`announcements (GET)`,
+`backup (GET)`, `personnel (GET)`, `personnel/avatar/[id] (GET)`, `roster/columns (GET)`,
+`swaps (GET)`, `templates (GET)`, `update/status (GET)`, `backup/folder (GET)`) ve
+`GET /api/personel-lookup` sorgu uzunluğu sınırı.
 
 ### O-3 · `dependencies` içindeki geliştirme araçları
 `puppeteer` (yalnızca `scripts/*-browser.mjs` ve `e2e-local.mjs`) ve `esbuild`
@@ -181,12 +227,22 @@ gereksiz bir değişken.
 Ayrıca `package.json`'a `"engines": { "node": ">=24" }` ekleyin (README Node 24+ diyor,
 zorlayan bir şey yok).
 
-### O-5 · Girdi doğrulama boşlukları (verisi bozuk ama sessiz kayıtlar)
+### O-5 · Girdi doğrulama boşlukları (verisi bozuk ama sessiz kayıtlar) — ✅ DÜZELTİLDİ
 - `POST /api/leaves`: var olmayan `personnelId` → 500; `leaveType` serbest metin
   (`KEYFI` kabul edildi); aynı personelin **kesişen izinleri** engellenmiyor;
   `annualLeaveBalance` bakiyesi kontrol edilmiyor.
 - `POST /api/personnel`: TC doğrulaması/mükerrerlik yok (bkz. Y-4).
 - `POST /api/templates`: `slots` içeriği doğrulanmadan jsonb olarak saklanıyor (bkz. Y-2).
+**Yapılan:** `POST /api/leaves` artık `personnelId`/`id` için UUID, `startDate`/`endDate`
+için gerçek tarih ve `leaveType` için `LEAVE_TYPES` listesi denetimi yapıyor (bilinmeyen
+tür → 400); `POST/PATCH/DELETE /api/personnel` TC'yi (11 hane + mükerrerlik 409), işe
+başlama tarihini ve izin bakiyelerini (0–365 gün, tam sayı) denetliyor;
+`POST/PATCH /api/templates` slotları `requireTemplateSlots()` ile süzüp
+`shiftCount`'u temizlenmiş listeden hesaplıyor; `PUT /api/overrides` dönem/hafta
+indeksini ve sayısal değerleri sınırlıyor; `POST/PATCH /api/schedules` saat + tarih +
+kimlik denetimi yapıyor; `PATCH/DELETE /api/swaps` da öyle (ayrıca `PENDING` dışı talep
+409 — Y-3 deseniyle tutarlı). **Kalan:** aynı personelin kesişen izinleri ve bakiye
+kontrolü.
 
 ---
 
@@ -212,17 +268,25 @@ zorlayan bir şey yok).
 
 1. ~~**Hemen:** tüm mutating route'lara kaynak denetimi (K-1) + `pool.on("error")` (K-2).~~
    **YAPILDI** — `src/lib/server/guard.ts` ve `src/db/index.ts` (commit `cbb4784`).
-2. **Bu haftada:** saat/veri doğrulama katmanı — `isValidClock`, `isValidIsoDate`,
-   `0 ≤ saat ≤ 24`, `tcNo` 11 hane + unique index (Y-1, Y-2, Y-4, O-5).
+2. ~~**Bu haftada:** saat/veri doğrulama katmanı — `isValidClock`, `isValidIsoDate`,
+   `0 ≤ saat ≤ 24`, `tcNo` 11 hane~~ **YAPILDI** — `src/lib/validate.ts` (Y-1, Y-2, O-5).
+   TC mükerrerliği uygulama düzeyinde; **unique index bilinçli olarak eklenmedi**
+   (eski kurulumlarda şema güncellemesini kırmaması için — bkz. Y-4 notu).
 3. ~~**Bu haftada:** `approve-stage` durum bekçisi.~~ **YAPILDI** — artık yalnızca
    `PENDING` talep onaylanır (409). Kalan iş: izin **bakiyesi** kontrolü (Y-4 ile birlikte).
-4. **Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
-   eksik `try/catch` + UUID doğrulaması (O-2).
+4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5)~~
+   **YAPILDI** (24 route). UUID doğrulaması yazma/silme uçlarına taşındı (O-2 kısmen);
+   **kalan:** salt okuma uçlarının `try/catch`'e alınması.
 5. **Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines` (O-1…O-4),
    doküman tazeliği (D-1…D-5).
-6. ~~**Test borçlusu:**~~ **KISMEN YAPILDI** — K-1 ve Y-3 için 14 regresyon kontrolü
-   `scripts/test-server-smoke.mjs` içine eklendi (30 → 44). Y-1, Y-2, Y-4 ve Y-5
-   kontrolleri hâlâ eklenmeyi bekliyor.
+6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
+   (44 → **65**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
+   30 Şubat ve `GG.AA.YYYY`, UUID olmayan kimlikler, ay 12 / yıl 1800, `25:00` vardiya
+   saati (ve sütunun bozulmadığının kanıtı), bozuk şablon slotu (ve şablonun
+   oluşmadığının kanıtı), 10 haneli TC, mükerrer TC → 409 ve "yanıtta ham SQL yok"
+   denetimi. Ayrıca `test-settings-api` artık şema işaretini kendisi kuruyor
+   (`test-backup-roundtrip`'in TRUNCATE'ı yüzünden sıraya bağımlıydı — **bu bir test
+   borcuydu, giderildi**).
 
 ---
 

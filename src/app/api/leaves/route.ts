@@ -2,8 +2,10 @@ import { db } from "@/db";
 import { leaveRequests } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
-import { daysBetween, nextStage } from "@/lib/shared";
+import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
+import { requireIsoDate, requireUuid } from "@/lib/validate";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +27,7 @@ export async function GET(req: Request) {
     rows.sort((a, b) => (b.createdAt?.toString() ?? "").localeCompare(a.createdAt?.toString() ?? ""));
     return Response.json({ leaves: rows });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talepleri alınamadı. Lütfen tekrar deneyin.");
   }
 }
 
@@ -41,6 +43,14 @@ export async function POST(req: Request) {
       return Response.json({ error: "Eksik alan" }, { status: 400 });
     }
     if (endDate < startDate) return Response.json({ error: "Bitiş tarihi başlangıçtan önce olamaz" }, { status: 400 });
+    // Yazmadan önce biçim/tür denetimi: bozuk tarih Postgres'te patlayıp ham SQL
+    // hatası üretmesin, Puantaja yalnızca bilinen izin kodları işlensin.
+    requireUuid(personnelId, "personel");
+    requireIsoDate(startDate, "başlangıç tarihi");
+    requireIsoDate(endDate, "bitiş tarihi");
+    if (!LEAVE_TYPES.some(t => t.key === leaveType)) {
+      return Response.json({ error: "Geçersiz izin türü. Listeden seçtiğiniz bir türü kullanın." }, { status: 400 });
+    }
     const rows = await db.insert(leaveRequests).values({
       personnelId, leaveType, startDate, endDate,
       daysCount: daysBetween(startDate, endDate),
@@ -49,7 +59,7 @@ export async function POST(req: Request) {
     }).returning();
     return Response.json({ leave: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi oluşturulamadı. Lütfen tekrar deneyin.");
   }
 }
 
@@ -62,6 +72,8 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
     const { id, action, by, note } = body;
+    if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
 
@@ -116,7 +128,7 @@ export async function PATCH(req: Request) {
 
     return Response.json({ error: "Geçersiz aksiyon" }, { status: 400 });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -128,11 +140,12 @@ export async function DELETE(req: Request) {
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
     await db.delete(leaveRequests).where(eq(leaveRequests.id, id));
     if (current?.status === "APPROVED") await removeLeaveFromTimesheet(current);
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi silinemedi. Lütfen tekrar deneyin.");
   }
 }

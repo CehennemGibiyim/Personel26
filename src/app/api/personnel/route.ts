@@ -3,8 +3,10 @@ import { personnel, personnelDepartments, departments } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { isValidPersonnelType, parseStaffGroup, suggestedGroupForTitle } from "@/lib/shared";
 import { personnelListColumns, toClientPersonnel } from "@/lib/server/core";
+import { badRequest, normalizeTcNo, requireIsoDate, requireUuid } from "@/lib/validate";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,22 @@ const EDITABLE = [
   "annualLeaveBalance", "sickLeaveBalance", "unpaidLeaveBalance", "departmentId", "isActive", "staffGroup",
 ] as const;
 
+/**
+ * TC Kimlik No benzersizliği (uygulama düzeyinde).
+ *
+ * Veritabanına UNIQUE indeks konmaz: kurumların mevcut kayıtlarında aynı TC'yi
+ * taşıyan kişiler bulunabilir ve böyle bir indeks hem eski kurulumlarda şema
+ * güncellemesini patlatır hem de düzenlemeyi tamamen engellerdi. Burada amaç
+ * yeni bir mükerrer kaydın oluşmasını ve iki kişinin aynı TC ile sorgu
+ * ekranında karışmasını engellemek.
+ */
+async function tcConflict(tcNo: string, exceptId?: string): Promise<{ id: string; name: string } | null> {
+  const rows = await db.select({ id: personnel.id, name: personnel.name, isActive: personnel.isActive })
+    .from(personnel).where(eq(personnel.tcNo, tcNo)).limit(5);
+  const other = rows.find(r => r.id !== exceptId);
+  return other ? { id: other.id, name: other.name } : null;
+}
+
 async function setAssignments(personnelId: string, deptIds: string[]) {
   await db.delete(personnelDepartments).where(eq(personnelDepartments.personnelId, personnelId));
   if (deptIds.length) {
@@ -65,16 +83,29 @@ export async function POST(req: Request) {
     if (deptRows.length !== deptIds.length) {
       return Response.json({ error: "Geçersiz departman seçimi" }, { status: 400 });
     }
+    // TC: boş bırakılabilir; doluysa 11 hane olmalı ve başka kişide kullanılmıyor olmalı.
+    const tcNo = normalizeTcNo(body.tcNo);
+    if (tcNo) {
+      const clash = await tcConflict(tcNo);
+      if (clash) {
+        return Response.json({ error: `Bu TC Kimlik No "${clash.name}" adlı personelde kayıtlı. Kayıtları ayırmak için TC'yi düzenleyin.` }, { status: 409 });
+      }
+    }
     const ptype = normalizeType(body.personnelType);
+    // İzin bakiyeleri gün sayısıdır: ondalık/sonsuz değer puantaj uyarılarını
+    // anlamsızlaştırır, bu yüzden tam sayıya çevrilip sınırlanır.
     const numOr = (v: unknown, fallback: number | null) => {
       if (v === null || v === undefined || v === "") return fallback;
-      const n = Number(v);
-      return Number.isFinite(n) ? n : fallback;
+      const n = Number(String(v).replace(",", "."));
+      if (!Number.isFinite(n) || n < 0 || n > 365) {
+        throw badRequest("İzin bakiyesi 0 ile 365 gün arasında bir sayı olmalı.");
+      }
+      return Math.round(n);
     };
     const rows = await db.insert(personnel).values({
       name: body.name.trim().toUpperCase(),
       fullName: (body.fullName ?? body.name).trim().toUpperCase(),
-      tcNo: body.tcNo?.trim() || null,
+      tcNo,
       personnelType: ptype,
       // Grup: açıkça seçilmediyse ünvandan önerilir (temizlik/destek → DESTEK)
       staffGroup: body.staffGroup ? parseStaffGroup(body.staffGroup) : (suggestedGroupForTitle(String(body.title ?? "")) ?? "SAGLIK"),
@@ -84,7 +115,7 @@ export async function POST(req: Request) {
       email: body.email?.trim() || null,
       emergencyContact: body.emergencyContact?.trim() || null,
       address: body.address?.trim() || null,
-      startDate: body.startDate || null,
+      startDate: body.startDate ? requireIsoDate(body.startDate, "işe başlama tarihi") : null,
       notes: body.notes?.trim() || null,
       annualLeaveBalance: numOr(body.annualLeaveBalance, ptype === "ISCI" ? 14 : 20),
       sickLeaveBalance: numOr(body.sickLeaveBalance, 30),
@@ -95,7 +126,7 @@ export async function POST(req: Request) {
     scheduleMutationBackup();
     return Response.json({ personnel: { ...toClientPersonnel(rows[0]), departmentIds: deptIds } });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Personel kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -108,8 +139,30 @@ export async function PATCH(req: Request) {
     const body = await req.json();
     const { id, departmentIds, ...rest } = body;
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "personel");
     const patch: Record<string, unknown> = {};
     for (const k of EDITABLE) if (k in rest) patch[k] = rest[k];
+    if ("tcNo" in patch) {
+      const tcNo = normalizeTcNo(patch.tcNo);
+      if (tcNo) {
+        const clash = await tcConflict(tcNo, id);
+        if (clash) {
+          return Response.json({ error: `Bu TC Kimlik No "${clash.name}" adlı başka bir personelde kayıtlı.` }, { status: 409 });
+        }
+      }
+      patch.tcNo = tcNo;
+    }
+    if (patch.startDate !== undefined) {
+      patch.startDate = patch.startDate ? requireIsoDate(patch.startDate, "işe başlama tarihi") : null;
+    }
+    for (const k of ["annualLeaveBalance", "sickLeaveBalance", "unpaidLeaveBalance"]) {
+      if (patch[k] === undefined || patch[k] === null || patch[k] === "") continue;
+      const n = Number(String(patch[k]).replace(",", "."));
+      if (!Number.isFinite(n) || n < 0 || n > 365) {
+        throw badRequest("İzin bakiyesi 0 ile 365 gün arasında bir sayı olmalı.");
+      }
+      patch[k] = Math.round(n);
+    }
     if (patch.name) patch.name = String(patch.name).toUpperCase();
     if (patch.fullName) patch.fullName = String(patch.fullName).toUpperCase();
     if (patch.personnelType !== undefined) patch.personnelType = normalizeType(patch.personnelType);
@@ -136,7 +189,7 @@ export async function PATCH(req: Request) {
       personnel: { ...toClientPersonnel(rows[0]), departmentIds: assignments.map(a => a.departmentId) },
     });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Personel güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -149,6 +202,7 @@ export async function DELETE(req: Request) {
   try {
     const { id, hard } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "personel");
     if (hard) {
       await db.delete(personnel).where(eq(personnel.id, id));
     } else {
@@ -156,7 +210,7 @@ export async function DELETE(req: Request) {
     }
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Personel silinemedi. Lütfen tekrar deneyin.");
   }
 }
 
