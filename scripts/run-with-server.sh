@@ -20,6 +20,15 @@ if [ -z "$COMMAND" ]; then
   exit 2
 fi
 
+# Test adımı düştüğünde sunucu günlüğünün sonu buraya basılır. Düşen kontrolün
+# adı ise scripts/ci-suite.sh içinde `::error::` satırı olarak yayınlanır —
+# Actions ham günlüğü (blob yönlendirmesi nedeniyle) her yerden okunamazken
+# anotasyonlar API ile okunabiliyor:
+#   gh api repos/<depo>/check-runs/<id>/annotations --jq '.[].message'
+# (Doğrulandı: PR #8 koşusunda "Giriş sonrası panel açılmadı — ekranda yazan: …"
+# satırı bu yolla okundu. Aynı yolla check-run oluşturmak ise bu depo/koşum
+# biçiminde çalışmadı; yetki isteyen ölü kod bırakmamak için kaldırıldı.)
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 

@@ -1,58 +1,82 @@
 import { db } from "@/db";
 import { shiftTemplates } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireTemplateSlots, requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const rows = await db.select().from(shiftTemplates).orderBy(desc(shiftTemplates.createdAt));
-  return Response.json({ templates: rows });
+  try {
+    const rows = await db.select().from(shiftTemplates).orderBy(desc(shiftTemplates.createdAt));
+    return Response.json({ templates: rows });
+  } catch (e) {
+    return apiError(e, "Şablonlar alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { departmentId, name, slots } = await req.json();
-    if (!name?.trim() || !Array.isArray(slots) || !slots.length) {
-      return Response.json({ error: "Şablon adı ve en az bir vardiya gerekli" }, { status: 400 });
-    }
+    if (!name?.trim()) return Response.json({ error: "Şablon adı gerekli" }, { status: 400 });
+    // Vardiya saatleri yazarken denetlenir: şablon "İşle" dediğinde bu değerler
+    // doğrudan nöbet sütunlarına ve oradan puantaja taşınır.
+    const clean = requireTemplateSlots(slots);
     const rows = await db.insert(shiftTemplates).values({
       departmentId: departmentId ?? null,
       name: name.trim(),
-      shiftCount: slots.length,
-      slots,
+      shiftCount: clean.length,
+      slots: clean,
     }).returning();
     return Response.json({ template: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Şablon kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "şablon");
     const patch: Record<string, unknown> = {};
     if (fields.name !== undefined) patch.name = fields.name;
     if (fields.slots !== undefined) {
-      patch.slots = fields.slots;
-      patch.shiftCount = fields.slots.length;
+      const clean = requireTemplateSlots(fields.slots);
+      patch.slots = clean;
+      patch.shiftCount = clean.length;
     }
     if (fields.departmentId !== undefined) patch.departmentId = fields.departmentId;
     const rows = await db.update(shiftTemplates).set(patch).where(eq(shiftTemplates.id, id)).returning();
+    if (!rows[0]) return Response.json({ error: "Şablon bulunamadı" }, { status: 404 });
     return Response.json({ template: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Şablon güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "şablon");
     await db.delete(shiftTemplates).where(eq(shiftTemplates.id, id));
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Şablon silinemedi. Lütfen tekrar deneyin.");
   }
 }

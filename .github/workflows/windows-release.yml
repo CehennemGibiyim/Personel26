@@ -51,7 +51,7 @@ jobs:
           Write-Host "Yayınlanacak sürüm: $version (v$version)" -ForegroundColor Cyan
 
       - name: Bağımlılıkları kur
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Next.js tiplerini üret
         run: npx next typegen

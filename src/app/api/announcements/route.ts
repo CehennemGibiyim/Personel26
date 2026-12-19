@@ -1,15 +1,26 @@
 import { db } from "@/db";
 import { announcements } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const rows = await db.select().from(announcements).orderBy(desc(announcements.createdAt));
-  return Response.json({ announcements: rows });
+  try {
+    const rows = await db.select().from(announcements).orderBy(desc(announcements.createdAt));
+    return Response.json({ announcements: rows });
+  } catch (e) {
+    return apiError(e, "Duyurular alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { departmentId, title, body, kind, createdBy } = await req.json();
     if (!title?.trim() || !body?.trim()) return Response.json({ error: "Başlık ve içerik gerekli" }, { status: 400 });
@@ -21,31 +32,43 @@ export async function POST(req: Request) {
     }).returning();
     return Response.json({ announcement: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Duyuru kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
+    if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "duyuru");
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     const patch: Record<string, unknown> = {};
     for (const k of ["title", "body", "kind", "departmentId"]) if (k in fields) patch[k] = fields[k];
     const rows = await db.update(announcements).set(patch).where(eq(announcements.id, id)).returning();
     return Response.json({ announcement: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Duyuru güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
+    if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "duyuru");
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     await db.delete(announcements).where(eq(announcements.id, id));
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Duyuru silinemedi. Lütfen tekrar deneyin.");
   }
 }

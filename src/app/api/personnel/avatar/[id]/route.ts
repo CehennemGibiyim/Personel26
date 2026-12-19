@@ -1,6 +1,8 @@
 import { db } from "@/db";
 import { personnel } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { apiError } from "@/lib/server/api-error";
+import { isValidUuid } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
@@ -19,29 +21,36 @@ function base64ToBytes(base64: string): Uint8Array {
 
 /** Personel profil fotoğrafını görsel olarak sunar (ETag + uzun önbellek). */
 export async function GET(req: Request, { params }: Params) {
-  const { id } = await params;
-  const row = (await db
-    .select({ data: personnel.avatarData, mime: personnel.avatarMime, updatedAt: personnel.avatarUpdatedAt })
-    .from(personnel)
-    .where(eq(personnel.id, id)))[0];
+  try {
+    const { id } = await params;
+    // UUID olmayan bir değer doğrudan where() içine girerse Postgres "invalid
+    // input syntax for uuid" üretir; görsel talep ettiği için burada 404 döneriz.
+    if (!isValidUuid(id)) return new Response(null, { status: 404 });
+    const row = (await db
+      .select({ data: personnel.avatarData, mime: personnel.avatarMime, updatedAt: personnel.avatarUpdatedAt })
+      .from(personnel)
+      .where(eq(personnel.id, id)))[0];
 
-  if (!row?.data || !row.mime) {
-    return new Response(null, { status: 404 });
+    if (!row?.data || !row.mime) {
+      return new Response(null, { status: 404 });
+    }
+
+    const etag = `"${id}-${row.updatedAt ? new Date(row.updatedAt).getTime() : 0}"`;
+    if (req.headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag } });
+    }
+
+    const bytes = base64ToBytes(row.data);
+    const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return new Response(body, {
+      headers: {
+        "Content-Type": row.mime,
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, max-age=31536000, immutable",
+        ETag: etag,
+      },
+    });
+  } catch (e) {
+    return apiError(e, "Fotoğraf okunamadı. Lütfen tekrar deneyin.");
   }
-
-  const etag = `"${id}-${row.updatedAt ? new Date(row.updatedAt).getTime() : 0}"`;
-  if (req.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304, headers: { ETag: etag } });
-  }
-
-  const bytes = base64ToBytes(row.data);
-  const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return new Response(body, {
-    headers: {
-      "Content-Type": row.mime,
-      "Content-Length": String(bytes.byteLength),
-      "Cache-Control": "private, max-age=31536000, immutable",
-      ETag: etag,
-    },
-  });
 }

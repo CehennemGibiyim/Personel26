@@ -775,3 +775,20 @@ html[data-p26-light="true"] .week-tab.is-active {
 /* Seçili olmayan grup sekmeleri: tema metnine bağlı, okunaklı bir ton */
 .sg-tab-off { color: color-mix(in srgb, var(--theme-text, #e2e8f0) 72%, transparent); }
 .sg-tab-off:hover { color: var(--theme-text, #ffffff); }
+
+/* ── Ayarlar → Güvenlik (yönetici parolası) ─────────────────────────────
+   Mevcut kart düzenini (settings-card) kullanır; yalnızca form alanları
+   ve düğme sırası için eklenmiştir. */
+.security-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:14px 21px 4px; }
+.security-field { display:flex; flex-direction:column; gap:6px; font-size:10px; color:#8ea6c4; margin:0 21px 10px; }
+.security-grid .security-field { margin:0; }
+.security-field .settings-input { width:100%; }
+.security-actions { display:flex; flex-wrap:wrap; gap:9px; padding:14px 21px 20px; }
+.security-error { margin:0 21px 6px; color:#eb98a7; font-size:10px; display:flex; align-items:center; gap:6px; }
+.settings-note code { background:#0d1728; border:1px solid #2c425f; border-radius:4px; padding:1px 5px; color:#a9c1df; font-size:9px; }
+.security-field .input-with-icon button { color:#7d91ad; }
+.security-field .input-with-icon button:hover { color:#c8dbf2; }
+@media (max-width:900px) { .security-grid { grid-template-columns:1fr; } }
+
+.sidebar-logout { display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 6px; border:1px solid #2c425f; border-radius:4px; background:#0d1728; color:#7d91ad; font-size:8px; cursor:pointer; }
+.sidebar-logout:hover { color:#c8dbf2; border-color:#3d5a7d; }

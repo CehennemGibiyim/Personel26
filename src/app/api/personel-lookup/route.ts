@@ -1,6 +1,8 @@
 import { db } from "@/db";
 import { personnel, departments, shiftSchedules, leaveRequests, timesheetEntries, holidays } from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
+import { apiError } from "@/lib/server/api-error";
+import { clientKey, createRateLimiter, envNumber } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -60,16 +62,42 @@ function matchesFullName(person: { name?: string | null; fullName?: string | nul
 }
 
 /**
- * Şifresiz, salt-okunur personel sorgusu. Üç yöntem desteklenir:
- *   • yalnızca TC Kimlik No (11 hane),
- *   • yalnızca Ad Soyad (en az 2 sözcük; birden fazla kişiyle eşleşirse reddedilir),
- *   • TC + soyad (eski yöntem, geriye dönük uyumluluk).
+ * Şifresiz, salt-okunur personel sorgusu. İki yöntem desteklenir:
+ *   • **TC + soyad** (ikisi birlikte zorunlu),
+ *   • yalnızca **Ad Soyad** (en az 2 sözcük; birden fazla kişiyle eşleşirse reddedilir).
  * Doğrulanan kişinin kendi nöbet, izin ve puantaj verisi döner.
- * Eski açıklama:
- * 11 haneli TC + soyad doğrulanırsa o kişinin kendi nöbet, izin ve puantaj verisi döner.
+ *
+ * **Neden tek başına TC yetmiyor?** TC Kimlik Numarası bir kimlik doğrulama
+ * aracına dönüşmez: kurumdaki bir kişinin TC'sini öğrenmek (eski belge, fotoğraf,
+ * sözlü) yeterli olduğundan, tek faktörle tüm personelin izin gerekçesi ve puantajı
+ * dökülebilirdi. Soyad, körlemesine listeye karşı (sırayla TC deneyerek veri
+ * çekme) ek bir engel oluşturur. Bu **güçlü bir faktör değil, sayım engelidir**:
+ * gerçek çözüm şifreli oturumdur (bkz. İNCELEME-RAPORU.md Y-4 notu). Ekran
+ * salt-okunur kalır ve yalnızca sorgulanan kişinin kendi kaydını döndürür.
  */
+/**
+ * Şifresiz sorgu ekranı için davranış hız sınırı.
+ *
+ * TC Kimlik Numarası tahmin edilebilir bir değer değildir ama kurumdaki bir
+ * kişinin TC'sini öğrenmek (fotoğraf, eski belge, sözlü) yeterlidir; sınır
+ * olmadan tek bir kişi tüm personelin izin gerekçelerini ve puantajını
+ * çekebilir. Varsayılan: dakika başına 25 sorgu/istemci.
+ * P26_LOOKUP_RATE_LIMIT / P26_LOOKUP_WINDOW_MS ile değiştirilebilir.
+ */
+const lookupLimiter = createRateLimiter(
+  envNumber("P26_LOOKUP_RATE_LIMIT", 25),
+  envNumber("P26_LOOKUP_WINDOW_MS", 60_000),
+);
+
 export async function POST(req: Request) {
   try {
+    const rate = lookupLimiter.check(clientKey(req, "lookup"));
+    if (!rate.allowed) {
+      return Response.json(
+        { error: `Çok fazla sorgu yaptınız. ${rate.retryAfterSec} saniye sonra tekrar deneyin.` },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSec), "Cache-Control": "no-store" } },
+      );
+    }
     const body = await req.json().catch(() => ({}));
     const tc = String(body.tcNo ?? "").replace(/\D/g, "");
     const surname = String(body.surname ?? "").trim();
@@ -92,18 +120,13 @@ export async function POST(req: Request) {
       }
       person = found[0];
     } else if (tc && !surname) {
-      // — Yalnızca TC Kimlik No ile sorgu —
-      if (tc.length !== 11) {
-        return Response.json({ error: "Lütfen 11 haneli TC Kimlik Numaranızı girin." }, { status: 400 });
-      }
-      const matches = await db.select().from(personnel)
-        .where(and(eq(personnel.tcNo, tc), eq(personnel.isActive, true))).limit(2);
-      if (matches.length === 0) {
-        return Response.json({ error: "Girdiğiniz TC Kimlik Numarasına ait aktif personel kaydı bulunamadı." }, { status: 404 });
-      }
-      person = matches[0];
+      // — Yalnızca TC ile sorgu KAPALI (Y-4a): ikinci faktör zorunlu —
+      return Response.json(
+        { error: "Güvenlik nedeniyle TC ile sorgu için soyadınızı da girmeniz gerekiyor. Alternatif olarak Ad Soyad ile sorgulayabilirsiniz." },
+        { status: 400 },
+      );
     } else {
-      // — TC + soyad (eski yöntem) —
+      // — TC + soyad —
       if (!tc || tc.length !== 11) {
         return Response.json({ error: "Lütfen 11 haneli TC Kimlik Numaranızı girin." }, { status: 400 });
       }
@@ -174,6 +197,6 @@ export async function POST(req: Request) {
       holidays: hols,
     });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Sorgu sırasında beklenmeyen bir hata oluştu." }, { status: 500 });
+    return apiError(e, "Sorgu yapılamadı. Lütfen tekrar deneyin.");
   }
 }

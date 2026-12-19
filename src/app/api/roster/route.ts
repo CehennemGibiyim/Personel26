@@ -3,6 +3,7 @@ import { shiftSchedules, leaveRequests } from "@/db/schema";
 import { and, eq, gte, lte, inArray } from "drizzle-orm";
 import { ensureColumns } from "@/lib/server/roster";
 import { parseStaffGroup } from "@/lib/shared";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,6 @@ export async function GET(req: Request) {
       : [];
     return Response.json({ columns, schedules, approvedLeaves: leaves });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet çizelgesi alınamadı. Lütfen tekrar deneyin.");
   }
 }

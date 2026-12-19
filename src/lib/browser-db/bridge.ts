@@ -13,6 +13,8 @@
 import { pg, BROWSER_DB_NAME } from "./pglite-client";
 import { createSchema, dropSchema, schemaExists, schemaStamp } from "./schema";
 import { dispatchApi } from "./routes";
+import { ADMIN_HEADER } from "@/lib/admin-auth";
+import { ensureBrowserSessionSecret, getStoredAdminToken } from "@/lib/admin-client";
 
 export const BRIDGE_VERSION = "1.0.0";
 
@@ -101,12 +103,29 @@ export async function resetBrowserDb(): Promise<void> {
 /** Panel uçlarını tarayıcıda çalıştırır. */
 export async function handleApiRequest(req: Request): Promise<Response> {
   await bootBrowserDb();
-  const res = await dispatchApi(req);
+  // Yönetici kilidi: sunucudaki `src/proxy.ts` ile aynı karar fonksiyonu.
+  // Pages'te çerez işlenmediği için oturum etiketi localStorage'dan okunup
+  // `x-p26-admin` başlığı olarak eklenir; imza sırrı da tarayıcıda tutulur.
+  ensureBrowserSessionSecret();
+  const guarded = withAdminHeader(req);
+  const { decideAccess } = await import("@/lib/server/admin");
+  const denied = await decideAccess(guarded);
+  if (denied) return denied;
+  const res = await dispatchApi(guarded);
   if (res) return res;
   return new Response(
     JSON.stringify({ error: `Bu uç statik sürümde tanımlı değil: ${new URL(req.url).pathname}` }),
     { status: 404, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } },
   );
+}
+
+/** Saklı oturum etiketini isteğe ekler (yoksa isteği olduğu gibi bırakır). */
+function withAdminHeader(req: Request): Request {
+  const token = getStoredAdminToken();
+  if (!token || req.headers.has(ADMIN_HEADER)) return req;
+  const copy = req.clone();
+  copy.headers.set(ADMIN_HEADER, token);
+  return copy;
 }
 
 /** Site kök adresi (pglite/app.js'in bulunduğu klasörün bir üstü). */

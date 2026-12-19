@@ -41,7 +41,7 @@ jobs:
           node-version: 24
 
       - name: Bağımlılıkları kur
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
         env:
           # Tarayıcı testleri için Chrome indirmeye gerek yok
           PUPPETEER_SKIP_DOWNLOAD: "1"

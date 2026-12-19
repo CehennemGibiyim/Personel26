@@ -3,6 +3,9 @@ import { shiftSchedules, leaveRequests } from "@/db/schema";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { rangesOverlap, slotByKey } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireClock, requireIsoDate, requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +43,7 @@ export async function GET(req: Request) {
       : [];
     return Response.json({ schedules, approvedLeaves: leaves });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet kayıtları alınamadı. Lütfen tekrar deneyin.");
   }
 }
 
@@ -62,6 +65,10 @@ async function onApprovedLeave(personnelId: string, date: string) {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { departmentId, scheduleDate, personnelId, shiftSlot } = body;
@@ -69,8 +76,11 @@ export async function POST(req: Request) {
       return Response.json({ error: "Eksik alan" }, { status: 400 });
     }
     const preset = slotByKey(shiftSlot);
-    const startTime = body.startTime ?? preset?.start ?? "08:00";
-    const endTime = body.endTime ?? preset?.end ?? "16:00";
+    const startTime = requireClock(body.startTime ?? preset?.start ?? "08:00", "başlangıç saati");
+    const endTime = requireClock(body.endTime ?? preset?.end ?? "16:00", "bitiş saati");
+    requireUuid(departmentId, "birim");
+    requireUuid(personnelId, "personel");
+    requireIsoDate(scheduleDate, "nöbet tarihi");
 
     const leave = await onApprovedLeave(personnelId, scheduleDate);
     if (leave) return Response.json({ error: "Onaylı izinli personel nöbete atanamaz." }, { status: 409 });
@@ -90,15 +100,26 @@ export async function POST(req: Request) {
     await syncTimesheetFromSchedules(personnelId, scheduleDate);
     return Response.json({ schedule: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "nöbet kaydı");
+    // Gelen alanlar yazılmadan önce denenir: çakışma kontrolü HH:MM varsayar,
+    // bozuk bir saat yanlız puantaja değil "çakışma yok" kararına da sızar.
+    if (fields.scheduleDate !== undefined) requireIsoDate(fields.scheduleDate, "nöbet tarihi");
+    if (fields.startTime !== undefined) fields.startTime = requireClock(fields.startTime, "başlangıç saati");
+    if (fields.endTime !== undefined) fields.endTime = requireClock(fields.endTime, "bitiş saati");
+    if (fields.personnelId !== undefined) requireUuid(fields.personnelId, "personel");
     const current = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
 
@@ -132,19 +153,24 @@ export async function PATCH(req: Request) {
     }
     return Response.json({ schedule: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "nöbet kaydı");
     const current = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, id)))[0];
     await db.delete(shiftSchedules).where(eq(shiftSchedules.id, id));
     if (current) await syncTimesheetFromSchedules(current.personnelId, current.scheduleDate);
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet silinemedi. Lütfen tekrar deneyin.");
   }
 }

@@ -3,6 +3,8 @@ import { shiftTemplates } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { replaceColumns } from "@/lib/server/roster";
 import { normalizeTemplateColumns, parseStaffGroup } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,10 @@ export const dynamic = "force-dynamic";
  * temizlenir; geçmiş aylar korunur.
  */
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { templateId, departmentId, clearAssignments, year, month, staffGroup } = await req.json();
     if (!templateId || !departmentId) {
@@ -30,6 +36,6 @@ export async function POST(req: Request) {
     const created = await replaceColumns(departmentId, cols, clearAssignments !== false, scope, parseStaffGroup(staffGroup));
     return Response.json({ columns: created.length, scope });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Şablon uygulanamadı. Lütfen tekrar deneyin.");
   }
 }

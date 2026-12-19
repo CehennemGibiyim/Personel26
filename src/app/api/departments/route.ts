@@ -3,6 +3,9 @@ import { departments, personnel, personnelDepartments, shiftSchedules, dutyColum
 import { eq, sql } from "drizzle-orm";
 import { sortByName } from "@/lib/shared";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -46,15 +49,20 @@ export async function GET() {
       })),
     });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Birim alınamadı. Lütfen tekrar deneyin.");
   }
 }
 
 /** Ad ve imza alanlarını güncelleme. */
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
+    if (id) requireUuid(id, "birim");
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     const allowed = ["sorumluHemsire", "hemsireUnvan", "saglikBakimMuduru", "saglikBakimUnvan", "bashekim", "bashekimUnvan", "name", "managerName"];
     const patch: Record<string, unknown> = {};
@@ -71,12 +79,16 @@ export async function PATCH(req: Request) {
     scheduleMutationBackup();
     return Response.json({ department: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Birim güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 /** Yeni servis ekleme. */
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const name = clean(body.name);
@@ -87,7 +99,7 @@ export async function POST(req: Request) {
     scheduleMutationBackup();
     return Response.json({ department: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Birim kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }
 
@@ -97,8 +109,13 @@ export async function POST(req: Request) {
  * personele bağlı olduğu için korunur.
  */
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
+    requireUuid(id, "birim");
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     const dept = (await db.select().from(departments).where(eq(departments.id, id)))[0];
     if (!dept) return Response.json({ error: "Servis bulunamadı" }, { status: 404 });
@@ -116,6 +133,6 @@ export async function DELETE(req: Request) {
     await db.delete(departments).where(eq(departments.id, id));
     return Response.json({ ok: true, name: dept.name, personnelKept: affected.length, movedToOther: moved });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Birim silinemedi. Lütfen tekrar deneyin.");
   }
 }

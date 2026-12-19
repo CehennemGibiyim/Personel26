@@ -1,20 +1,31 @@
 import { addColumn, updateColumn, moveColumn, removeColumn, ensureColumns } from "@/lib/server/roster";
 import { parseStaffGroup } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
+import { parsePeriod, requireUuid } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const deptId = url.searchParams.get("dept") ?? "";
-  const year = Number(url.searchParams.get("year"));
-  const month = Number(url.searchParams.get("month"));
-  if (!deptId || !year || Number.isNaN(month)) {
-    return Response.json({ error: "dept, year, month gerekli" }, { status: 400 });
+  try {
+    const url = new URL(req.url);
+    const deptId = url.searchParams.get("dept") ?? "";
+    if (!deptId) return Response.json({ error: "dept, year, month gerekli" }, { status: 400 });
+    requireUuid(deptId, "birim");
+    // Yıl/ay denetlenir: ensureColumns() eksik dönemde sütun üretmek için
+    // tabloya yazıyor, yani bozuk bir dönem okuma isteğinde bile yazma yapar.
+    const { year, month } = parsePeriod(url.searchParams.get("year"), url.searchParams.get("month"));
+    return Response.json({ columns: await ensureColumns(deptId, year, month, parseStaffGroup(url.searchParams.get("group"))) });
+  } catch (e) {
+    return apiError(e, "Nöbet sütunları alınamadı. Lütfen tekrar deneyin.");
   }
-  return Response.json({ columns: await ensureColumns(deptId, year, month, parseStaffGroup(url.searchParams.get("group"))) });
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     if (body.action === "move") {
@@ -27,11 +38,15 @@ export async function POST(req: Request) {
     }, parseStaffGroup(body.staffGroup));
     return Response.json({ column });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu eklenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const column = await updateColumn(body.id, {
@@ -40,16 +55,20 @@ export async function PATCH(req: Request) {
     });
     return Response.json({ column });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     const res = await removeColumn(id);
     return Response.json(res);
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Nöbet sütunu silinemedi. Lütfen tekrar deneyin.");
   }
 }

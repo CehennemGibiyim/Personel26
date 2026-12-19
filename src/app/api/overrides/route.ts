@@ -1,16 +1,39 @@
 import { db } from "@/db";
 import { weeklyOverrides } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { badRequest, parsePeriod, requireUuid } from "@/lib/validate";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 
 /** Haftalık çalışılan/gece/fazla/bayram manuel düzeltmesi (upsert). */
 export async function PUT(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
-    const { departmentId, personnelId, periodYear, periodMonth, weekIndex, worked, night, extra, holiday } = body;
+    const { departmentId, personnelId, worked, night, extra, holiday } = body;
     if (!departmentId || !personnelId) return Response.json({ error: "Eksik alan" }, { status: 400 });
-    const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+    requireUuid(departmentId, "birim");
+    requireUuid(personnelId, "personel");
+    // Dönem ve hafta indeksi: bozuk değer where() koşulunu sessizce bozmasın
+    // diye sayıya çevrilip sınırlanır (hafta 0–5 arası anlamlıdır).
+    const { year: periodYear, month: periodMonth } = parsePeriod(body.periodYear, body.periodMonth);
+    const weekIndex = Number.parseInt(String(body.weekIndex ?? "0"), 10);
+    if (!Number.isInteger(weekIndex) || weekIndex < 0 || weekIndex > 5) {
+      return Response.json({ error: "Hafta indeksi 0 ile 5 arasında olmalı." }, { status: 400 });
+    }
+    const num = (v: unknown) => {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(String(v).replace(",", "."));
+      if (!Number.isFinite(n) || n < -999 || n > 999) {
+        throw badRequest("Değişiklik değeri sayı olarak girilmeli (-999 … 999).");
+      }
+      return Math.round(n * 100) / 100;
+    };
     const existing = await db.select().from(weeklyOverrides).where(and(
       eq(weeklyOverrides.personnelId, personnelId),
       eq(weeklyOverrides.periodYear, periodYear),
@@ -27,6 +50,6 @@ export async function PUT(req: Request) {
     }).returning();
     return Response.json({ override: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "Haftalık değişiklik kaydedilemedi. Lütfen tekrar deneyin.");
   }
 }

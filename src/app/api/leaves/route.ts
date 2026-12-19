@@ -1,10 +1,26 @@
 import { db } from "@/db";
-import { leaveRequests } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { leaveRequests, personnel } from "@/db/schema";
+import { and, eq, inArray, lte, gte } from "drizzle-orm";
 import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
-import { daysBetween, nextStage } from "@/lib/shared";
+import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
+import { requireIsoDate, requireUuid } from "@/lib/validate";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
+
+/** İzin kodu → görünen ad (hata mesajlarında kullanılır). */
+const LEAVE_CODE_LABEL: Record<string, string> = Object.fromEntries(
+  LEAVE_TYPES.map((t) => [t.key, t.label ?? t.key]),
+);
+
+/** Kullanıcıya gösterilecek durum adları (onay akışı hatalarında kullanılır). */
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: "Bekliyor",
+  APPROVED: "Onaylandı",
+  REJECTED: "Reddedildi",
+  CANCELLED: "İptal edildi",
+};
 
 export async function GET(req: Request) {
   try {
@@ -16,11 +32,15 @@ export async function GET(req: Request) {
     rows.sort((a, b) => (b.createdAt?.toString() ?? "").localeCompare(a.createdAt?.toString() ?? ""));
     return Response.json({ leaves: rows });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talepleri alınamadı. Lütfen tekrar deneyin.");
   }
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { personnelId, leaveType, startDate, endDate, reason } = body;
@@ -28,28 +48,93 @@ export async function POST(req: Request) {
       return Response.json({ error: "Eksik alan" }, { status: 400 });
     }
     if (endDate < startDate) return Response.json({ error: "Bitiş tarihi başlangıçtan önce olamaz" }, { status: 400 });
+    // Yazmadan önce biçim/tür denetimi: bozuk tarih Postgres'te patlayıp ham SQL
+    // hatası üretmesin, Puantaja yalnızca bilinen izin kodları işlensin.
+    requireUuid(personnelId, "personel");
+    requireIsoDate(startDate, "başlangıç tarihi");
+    requireIsoDate(endDate, "bitiş tarihi");
+    if (!LEAVE_TYPES.some(t => t.key === leaveType)) {
+      return Response.json({ error: "Geçersiz izin türü. Listeden seçtiğiniz bir türü kullanın." }, { status: 400 });
+    }
+    const daysCount = daysBetween(startDate, endDate);
+    if (daysCount <= 0) {
+      return Response.json({ error: "İzin süresi en az 1 gün olmalı. Tarihleri kontrol edin." }, { status: 400 });
+    }
+
+    // Kesişen talep engellenir: aynı kişiye aynı gün için iki izin kaydı,
+    // puantajda çift sayım ve bakiyede çift düşüm üretir.
+    const existingLeaves = await db.select().from(leaveRequests).where(and(
+      eq(leaveRequests.personnelId, personnelId),
+      inArray(leaveRequests.status, ["PENDING", "APPROVED"]),
+      lte(leaveRequests.startDate, endDate), gte(leaveRequests.endDate, startDate),
+    ));
+    if (existingLeaves.length) {
+      const clash = existingLeaves[0];
+      return Response.json({
+        error: `${clash.startDate}–${clash.endDate} aralığında zaten bir ${LEAVE_CODE_LABEL[clash.leaveType] ?? clash.leaveType} talebiniz var (${clash.status === "PENDING" ? "beklemede" : "onaylı"}).`,
+      }, { status: 409 });
+    }
+
+    // Yıllık izin bakiyesi: onaylı kullanımlar + yeni talep, kalan hakkı aşamaz.
+    // Bakiye alanı boşsa (eski kayıtlar) kontrol atlanır — kullanıcı kilitlenmez.
+    if (leaveType === "YILLIK") {
+      const [person] = await db.select({ annualLeaveBalance: personnel.annualLeaveBalance })
+        .from(personnel).where(eq(personnel.id, personnelId)).limit(1);
+      const balance = person?.annualLeaveBalance;
+      if (typeof balance === "number" && Number.isFinite(balance)) {
+        const year = Number(startDate.slice(0, 4));
+        const approved = await db.select().from(leaveRequests).where(and(
+          eq(leaveRequests.personnelId, personnelId), eq(leaveRequests.leaveType, "YILLIK"),
+          eq(leaveRequests.status, "APPROVED"),
+          gte(leaveRequests.startDate, `${year}-01-01`), lte(leaveRequests.endDate, `${year}-12-31`),
+        ));
+        const used = approved.reduce((sum, l) => sum + (Number(l.daysCount) || 0), 0);
+        if (used + daysCount > balance) {
+          const left = Math.max(0, balance - used);
+          return Response.json({
+            error: `${year} yılı için yıllık izin bakiyeniz ${balance} gün; ${used} gün kullandınız, ${left} gün kaldı. Bu talep ${daysCount} gün.`,
+          }, { status: 409 });
+        }
+      }
+    }
+
     const rows = await db.insert(leaveRequests).values({
       personnelId, leaveType, startDate, endDate,
-      daysCount: daysBetween(startDate, endDate),
+      daysCount,
       reason: reason ?? null, status: "PENDING", approvalStage: "HEMSIRE",
       requestedBy: body.requestedBy ?? null,
     }).returning();
     return Response.json({ leave: rows[0] });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi oluşturulamadı. Lütfen tekrar deneyin.");
   }
 }
 
 /** Onay akışı: HEMSIRE → MUDUR → BASHEKIM → DONE; red veya iptal. */
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, action, by, note } = body;
+    if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
 
     const now = new Date();
     if (action === "approve-stage") {
+      // Üç aşamalı akış yalnızca BEKLEYEN talep için işler. Bu olmadan
+      // reddedilmiş (veya iptal edilmiş) bir talep tek adımda yeniden
+      // "onaylanmış" yapılabilir ve puantaja izin kodu tekrar yazılabilirdi.
+      if (current.status !== "PENDING") {
+        return Response.json(
+          { error: `Bu talep zaten sonuçlandırılmış (durum: ${STATUS_LABEL[current.status] ?? current.status}). Yeniden onaylanamaz.` },
+          { status: 409 },
+        );
+      }
       const stage = current.approvalStage || "HEMSIRE";
       const patch: Record<string, unknown> = { updatedStage: true };
       if (stage === "HEMSIRE") { patch.stageHemsireBy = by ?? null; patch.stageHemsireAt = now; }
@@ -90,19 +175,24 @@ export async function PATCH(req: Request) {
 
     return Response.json({ error: "Geçersiz aksiyon" }, { status: 400 });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi güncellenemedi. Lütfen tekrar deneyin.");
   }
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
+    requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
     await db.delete(leaveRequests).where(eq(leaveRequests.id, id));
     if (current?.status === "APPROVED") await removeLeaveFromTimesheet(current);
     return Response.json({ ok: true });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Hata" }, { status: 500 });
+    return apiError(e, "İzin talebi silinemedi. Lütfen tekrar deneyin.");
   }
 }

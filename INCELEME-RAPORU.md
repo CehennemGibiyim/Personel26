@@ -1,0 +1,604 @@
+# Personel26 — Hata / Risk İnceleme Raporu
+
+> **Durum (19.12.2026):** Sekiz tur düzeltme yapıldı.
+> 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
+> 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
+>    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
+>    (`src/lib/server/api-error.ts`); 24 route'un tüm `catch` blokları ve 10 okuma ucu.
+> 3) **O-1, O-3, O-4, D-1…D-4** — `pages:*` betikleri, `esbuild`/`puppeteer`
+>    devDependencies'e, CI `npm ci`, `engines`, paket adı ve doküman tazeliği.
+> 4. tur: **Y-4'ün hız sınırı** (`src/lib/server/rate-limit.ts`, 25 sorgu/dk → 429) ve
+> izin **bakiyesi + kesişen talep** kontrolleri eklendi; README'nin "hız sınırlı"
+> iddiası artık doğru (commit `bd71445`).
+> 5. tur: **Y-6 bulundu ve düzeltildi** — açılıştaki nöbet yeniden hesabı *her*
+> açılışta çalışıyor, `clampDayHours` tavanını atlıyor ve kullanıcının puantaj
+> ekranında elle düzelttiği saati geri yazıyordu. Yeni `scripts/test-boot-recalc.mjs`
+> paneli gerçekten yeniden başlatarak (8 kontrol) bunu doğruluyor; CI'a bağlandı.
+> 6. tur: **Y-4 (a) kapandı** — "yalnızca TC" modu kaldırıldı; TC ile sorgu artık
+> **soyad** ister (ekran + API + iki süit + README birlikte güncellendi).
+> **D-5 kapandı** — `npm start` artık standalone sunucuyu tercih eden akıllı
+> başlatıcı (`scripts/start.mjs`); `next start` yalnızca yedek yol.
+> Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
+> `test-server-smoke` **79 kontrol** (girdi doğrulama, okuma ucu, izin
+> bakiyesi/kesişimi, hız sınırı ve ikinci faktör dahil), `test-settings-api` 21,
+> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` **76**,
+> `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
+> `drizzle-kit migrate` sonrası). 8. turda +51 yönetici kilidi kontrolü ve
+> `pages-smoke-test` 76 → **89**; yerelde koşabilen süitlerin toplamı
+> **357 kontrol, 0 başarısız** (79 smoke · 21 settings-api · 29 backup-roundtrip ·
+> 8 boot-recalc · 79 custom-groups · 52 admin-auth · 89 pages). Chrome gereken
+> `test-settings-browser` (17) ve yeni `test-admin-ui-browser` (14) yerelde değil,
+> CI'da koşuyor — ve 8. turda CI'da üç kez kırmızıya düşerek **test tarafındaki**
+> iki hatayı (SSR "Panel yükleniyor" gerilemesi, React kontrollü girdi temizliği)
+> ve ürün tarafındaki bir hatayı (yukarıda 4. madde) ortaya çıkardı.
+> 7. tur: **O-4'ün kalanı kapandı** — `dependencies` içindeki 12 paketin tamamı tam
+> sürümle sabitlendi (`next ^16.3.7 → 16.4.5`; kilit zaten 16.4.5'teydi, yani aralık
+> fiilen sürüm kaydırıyordu) ve bekçisi yazıldı: `npm run check:deps` + CI adımı.
+> 8. tur: **Y-7 kapatıldı** — panele **tek yönetici parolası + oturum** eklendi
+> (kullanıcı kararı; "tüm panel" kapsamı, PIN/rol seçenekleri reddedildi).
+> Yeni: `src/lib/admin-auth.ts`, `src/lib/server/admin.ts`, `src/proxy.ts`,
+> `src/app/api/admin/{session,password}/route.ts`, `src/components/AdminGate.tsx`,
+> `src/components/SecuritySettings.tsx` (Ayarlar → Güvenlik). Yeni süitler:
+> `test-admin-auth.mjs` (52) ve köprü bölümü (13) + `test-admin-ui-browser.mjs` (14).
+> Ayrıca hız sınırı yalnızca **hatası** denemeleri sayıyor (başarılı işlem
+> kilitlemiyordu) ve yedekten geri yükleme parolayı sessizce kaldırmıyor.
+> Ayrıca **O-6 kapatıldı** (CI tanısı): altı süit tek adımda koşuyordu ve
+> Actions'ın ham günlüğü kısıtlı ağlardan okunamadığı için "hangi kontrol düştü"
+> sorusu yanıtlanamıyordu. Süitler ayrı adıma bölündü; `scripts/ci-suite.sh`
+> düşen kontrolün adını `::error::` anotasyonu olarak yayınlıyor (anotasyonlar
+> API ile okunabiliyor). Bu mekanizma 8. turda iki test hatasının gerçek
+> nedenini böyle buldu: (i) `AdminGate` başlangıçta durumu sunucudan almadığı
+> için her açılışta "Panel yükleniyor…" çiziyordu (SSR çıktısı gidiyordu) —
+> `src/app/page.tsx` artık `initial` geçiriyor, (ii) React kontrollü girdide
+> üçlü tıkla + Backspace temizliği güvenilir değil (native setter + `input`
+> olayı kullanılıyor) ve bir bekleme koşulu fazla gevşekti.
+> **Kalan:** `main`'e PR birleştirme adımı (koşular yeşil; karar kullanıcıda) ve
+> Dependabot depo ayarının elle açılması (sandbox token'ı 403 verdi).
+
+**Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
+**Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
+depo testlerinin çalıştırılması ve canlı sunucuya karşı yazılmış bağımsız uç-durum yoklamaları.
+
+---
+
+## 1. Sağlık durumu — yeşil olan şeyler
+
+| Kontrol | Komut | Sonuç |
+|---|---|---|
+| TypeScript | `npx next typegen && npx tsc --noEmit` | ✅ 0 hata (112 dosya / ~16.8k satır) |
+| ESLint | `npm run lint` | ✅ 0 hata, 0 uyarı |
+| Üretim derlemesi | `npm run build` | ✅ başarılı, `.next/standalone/server.js` üretiliyor |
+| Statik (Pages) derleme | `node scripts/pages-build.mjs` | ✅ `_site/` hazır (14.9 MB WASM dâhil) |
+| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 75/75 (girdi doğrulama + CSRF + onay akışı + hız sınırı) |
+| API/veritabanı testleri | `node scripts/test-settings-api.mjs` | ✅ 21/21 |
+| Yedek–geri yükleme | `node scripts/test-backup-roundtrip.mjs` | ✅ 29/29 |
+| Özel grup akışı | `node scripts/test-custom-groups.mjs` | ✅ 79/79 |
+| Pages köprüsü | `node scripts/pages-smoke-test.mjs` | ✅ 75/75 |
+| Şema tutarlılığı | `src/db/schema.ts` ↔ `drizzle/0000_baseline.sql` ↔ `windows/schema.sql` ↔ `public/database/personel26-schema.sql` | ✅ 16 tablo, kolonlar birebir aynı |
+
+Ayrıca tarih–saat hesaplarında klasik UTC tuzağı **yok**: `applyLeaveToTimesheet`,
+`warnings.ts` ve `weekKey` gün anahtarlarını `T00:00:00Z` + `getUTC*` + `toISOString` ile
+bilinçli olarak UTC sabitliyor. Yedek geri yüklemede path traversal koruması
+(`path.basename` + uzantı denetimi) doğru kurulmuş. `.npmrc` içindeki `allow-remote=root`
+gerçek ve doğru bir npm ayarı (npm ≥ 11.15); kendi `xlsx` URL bağımlılığına izin verip
+bağımlılık içindeki URL'leri kesiyor.
+
+**Toplam: depo testleri + Pages dumanı = 234 otomatik kontrol geçti.** Bu testlerin
+hiçbiri düşmedi; aşağıdaki bulgular test kapsamının dışındaki yollardandır.
+
+---
+
+## 2. Kritik
+
+### K-1 · Yabancı kaynaktan (CSRF) veri silme/yazma — ✅ DÜZELTİLDİ
+`requireSameOrigin` yalnızca 6 uçta var (`personnel/import`, `database`, `settings`,
+`backup/[id]`, `backup/folder`, `update/*`). **15 yazan uçta hiç yok:**
+
+`announcements (POST/PATCH/DELETE)`, `backup (POST/DELETE)`, `departments (POST/PATCH/DELETE)`,
+`leaves (POST/PATCH/DELETE)`, `overrides (PUT)`, `personnel (POST/PATCH/DELETE)`,
+`roster/cell (PUT)`, `roster/columns (POST/PATCH/DELETE)`, `roster/draft (POST)`,
+`schedules (POST/PATCH/DELETE)`, `swaps (POST/PATCH/DELETE)`, `templates (POST/PATCH/DELETE)`,
+`templates/apply (POST)`, `templates/process (POST)`, `timesheet (PUT/DELETE)`.
+
+**Kanıt (canlı sunucuda doğrulandı):** `Origin: https://kotu-site.example` ve
+`Content-Type: text/plain` ile gönderilen bir `DELETE /api/backup` isteği **200 döndü ve
+yedek kaydını sildi**. `text/plain` "simple request" olduğu için tarayıcı preflight yapmaz;
+`Content-Type: application/json` gereksinimi tek başına savunma değildir.
+
+**Etki:** Kurum bilgisayarında panel açıkken, ziyaret edilen herhangi bir web sayfası
+puantaj/nöbet/izin verilerini değiştirebilir, yedekleri silebilir. (CORS başlığı yok,
+saldırgan yanıtı *okuyamaz* — ancak yazabilir/silebilir.)
+
+**Çözüm:** Mutating tüm uçların ilk satırına `requireSameOrigin(request)` ekleyin
+(veya bir `middleware.ts` ile `/api/**` üzerinde PUT/PATCH/POST/DELETE'u merkezi denetleyin).
+
+### K-2 · `pg.Pool` için hata yakalayıcı yok → panel süreci çökebilir — ✅ DÜZELTİLDİ
+`src/db/index.ts:12-16` havuzu oluşturuyor ama `pool.on("error", …)` dinleyicisi tanımlı değil.
+`pg` dokümantasyonu: boştaki (idle) bir client hata verdiğinde Pool `error` olayı yayar ve
+**yakalayıcı yoksa hata `uncaughtException` olarak fırlatılır.**
+Windows paketinde PostgreSQL panel tarafından yönetildiği için (uykuya geçme, servis
+yeniden başlatma, güncelleme sırasında Postgres durdurma) bu senaryo gerçekçidir ve
+sonucu "Personel26'ya ulaşılamıyor" olur.
+
+**Kanıt:** İnceleme sırasında sunucu günlüğüne `⨯ uncaughtException: error: …` yansıdı
+(bu tetikleyici yerel test köprümüzden geldi; eksik olan savunma gerçek).
+
+**Çözüm:**
+```ts
+pool.on("error", (err) => console.error("[db] boşta bağlantı hatası:", err.message));
+```
+
+---
+
+## 3. Yüksek
+
+### Y-1 · Puantaj saatlerinde alt/üst sınır yok — ✅ DÜZELTİLDİ
+`src/app/api/timesheet/route.ts:35` — `Number(hoursWorked) || 0`.
+**Kanıt:** `PUT /api/timesheet {hoursWorked:-8}` → **kayıt `-8` olarak yazıldı**;
+`999` → `999` yazıldı. Haftalık/aylık toplamlar ve Excel çıktısı bu değeri olduğu gibi kullanır.
+(`NaN`/metin → 0'a düşürülmesi doğru.)
+**Çözüm:** `0 ≤ saat ≤ 24` aralık kontrolü + `entryDate` için `^\d{4}-\d{2}-\d{2}$` ve
+gerçek tarih doğrulaması; geçersizse 400 + kullanıcı dilinde mesaj.
+**Yapılan:** `src/lib/validate.ts` → `parseTimesheetHours()` (virgüllü ondalık kabul eder,
+`0 ≤ saat ≤ 24`, 2 basamağa yuvarlar), `requireIsoDate()` (biçim + gerçek gün + 1900–2200),
+`requireUuid()`. `PUT/DELETE /api/timesheet` ve `GET` (yıl/ay) bu bekçileri kullanıyor;
+`shiftType` 24 karaktere kırpılıyor. Regresyon: `test-server-smoke` 9) bölümü.
+
+### Y-2 · Vardiya saatleri doğrulanmıyor → tek günde 74,15 saat — ✅ DÜZELTİLDİ
+`src/lib/server/roster.ts:63` (`addColumn`) ve `src/lib/server/roster.ts:85` (`updateColumn`)
+`startTime`/`endTime` değerini **biçim denetimi olmadan** kaydediyor;
+`src/lib/shared.ts:333` (`normalizeTemplateColumns`) de aynısını yapıyor.
+**Kanıt (uçtan uca):** `startTime:"25:00", endTime:"99:99"` ile şablon oluştur →
+`POST /api/templates/apply` → nöbet sütunu oluşur → hücreye atama →
+**puanjanta `74,15` saat yansır** ve CSV/Excel çıktısına taşınır.
+Arayüz `<input type="time">` kullandığı için elle zor; ancak API, Pages köprüsü ve
+şablon/Excel ile gelen veri üzerinden ulaşılabilir.
+**Çözüm:** `parseShiftRange` içinde `^([01]\d|2[0-3]):[0-5]\d$` doğrulaması ve
+`addColumn`/`updateColumn`/`normalizeTemplateColumns` çağrılarında ortak bir
+`isValidClock()` bekçisi.
+**Yapılan:** `isValidClock()` + `requireClock()` yazma uçlarının tamamına bağlandı —
+`roster.ts` (`addColumn`, `updateColumn`, `replaceColumns`), `POST/PATCH /api/templates`
+(`requireTemplateSlots`, `start`/`end` eski adları da kabul edilir, en fazla 60 slot),
+`POST/PATCH /api/schedules`. Okuma/puantaj yolunda ek olarak
+`core.ts → clampDayHours()`: eski/bozuk satırlar (ör. yedekten dönen `25:00–99:99`) tek
+günde en fazla **24 saat** olarak puantaja işlenir.
+**Tercih:** bozuk veriyi sessizce "düzeltmek" (08:00'e çekmek) yerine **yazarken reddetmek**
+seçildi; böylece kullanıcı hatayı anında, Türkçe mesajla görüyor. Regresyon: `25:00`
+sütun güncellemesi, bozuk şablon slotu ve ay sınırındaki puantaj saatleri test edildi.
+**Sonraki turda ortaya çıktı:** yazma yolu tavanlanmış olsa da **açılıştaki yeniden
+hesap** (`recalcNobetHours`) bu tavanı atlıyor ve bozuk satırı puantuya geri yazıyordu —
+bkz. **Y-6**.
+
+### Y-3 · Reddedilen izin tek adımda yeniden onaylanabiliyor (onay akışı ihlali) — ✅ DÜZELTİLDİ
+`src/app/api/leaves/route.ts:44` (`approve-stage`) durum kontrolü yapmıyor;
+`src/lib/shared.ts:452` `nextStage("DONE") → "DONE"` döndürüyor.
+**Kanıt:** onayla(3 adım) → REJECT → tek `approve-stage` → **durum yeniden `APPROVED`**,
+aşama `DONE`. Yani Müdür reddettikten sonra herhangi bir istemci/ekran tek tıkla
+onaya döndürebiliyor; üstelik izin puantaja tekrar yazılıyor.
+**Çözüm:** `if (current.status !== "PENDING") return 400`; `approvalStage === "DONE"` iken
+onay adımı reddedilsin; izin bakiyesi/düşümü de buna göre korunsun.
+
+### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — ✅ DÜZELTİLDİ (hız sınırı, TC mükerrerliği, izin bakiyesi ve ikinci faktör)
+`src/app/api/personel-lookup/route.ts:71` — "yalnızca TC" modu, TC'yi bilen herkese
+o kişinin **nöbet, izin (gerekçe dâhil), puantaj ve bakiye** verisini veriyor.
+Ayrıca README "şifresiz … (TC + soyad doğrulamalı, **hız sınırlı**)" diyor;
+**deponun hiçbir yerinde hız sınırı yok** (grep: `rate-limit|throttle` → 0 sonuç).
+**Kanıt:** art arda 30 istek → hepsi `200`.
+**Ek risk:** `tcNo` için veritabanında **unique kısıtı yok**; `POST /api/personnel`
+mükerrer TC'yi kabul ediyor (içe aktarma route'u ise mükerrer TC'yi "duplicate" sayıyor —
+iki yol tutarsız). Bu durumda sorgu `.limit(2)/limit(5)` ile **ilk eşleşeni** döndürdüğünden
+bir kişi başkasının kaydını görebilir.
+**Çözüm:** (a) TC+soyad veya TC+doğum tarihi gibi ikinci faktörü zorunlu tutun;
+(b) IP bazlı basit bir hız sınırı (ör. 10 istek/dk) ekleyin;
+(c) `personnel.tcNo`'ya unique index + `POST/PATCH /api/personnel`'de 11 hane ve
+mükerrerlik kontrolü (`personnel-import.ts:38`'deki TC doğrulaması yeniden kullanılabilir).
+**Yapılan (c şıkkı, uygulama düzeyinde):** `normalizeTcNo()` → 11 hane kuralı arayüzle
+birebir aynı; `POST/PATCH /api/personnel` aynı TC başka bir kişide kayıtlıysa **409**
+dönüyor ve hangi kişede olduğunu söylüyor.
+**Bilinçli sapmalar:**
+- *Unique index eklenmedi.* Mevcut kurulumlarda mükerrer TC'li kayıtlar bulunabiliyor;
+  `0000_baseline.sql`'e eklenecek bir indeks hem eski veritabanlarında şema
+  güncellemesini patlatır hem de kişiyi düzenlemeye kapatır. Uygulama kuralı yeni
+  mükerrer kaydı engelliyor; veri temizlendikten sonra indekse geçilebilir.
+- *Kontrol basamağı (`validTc`) doğrulama olarak kullanılmıyor.* Ölçüldü: tohumlama
+  verisindeki TC'lerin bir kısmı (`10000000236`, `10000009999`) ve `test-backup-roundtrip`
+  tarafından üretilen TC'ler basamak kuralını kırmıyor ama mevcut `personel-import.ts`
+  kuralından farklı; API'ye basamak zorunluluğu getirmek içe aktarma ile API arasındaki
+  davranışı bozacağı için 11 hane ile yetinildi (içe aktarma kendi katı kuralını koruyor).
+**Yapılan (b şıkkı):** `src/lib/server/rate-limit.ts` — saf JS kayan pencere
+(süreç içi bellek, `MAX_KEYS` ile sınırlı; Node API'si yok, Pages köprüsünde de çalışır).
+`POST /api/personel-lookup` istemci başına **dakikada 25** sorguya sınırlandı
+(`P26_LOOKUP_RATE_LIMIT`, `P26_LOOKUP_WINDOW_MS` ile değiştirilebilir); aşımında
+`429 + Retry-After` ve Türkçe mesaj dönüyor. Anahtar `X-Forwarded-For` ilk adresi,
+yoksa `yerel` — çok süreçli/dağıtık kurulumda sınır **paylaşılmazdır**, orada ters
+vekil tarafında da uygulanmalı (modül başlığında notlu).
+**Yapılan (izin tarafı, O-5 kalanı):** `POST /api/leaves` artık (i) aynı kişinin
+`PENDING`/`APPROVED` **kesişen** taleplerini 409 ile reddediyor, (ii) `YILLIK`
+türünde o yılın onaylı kullanımını `annualLeaveBalance` ile karşılaştırıp
+aşımda 409 veriyor (bakiye alanı boşsa kontrol atlanır — eski kayıtlar kilitlenmez),
+(iii) `daysCount ≤ 0` üreten tarih aralığı 400'e düşüyor.
+**Yapılan (a şıkkı — 6. tur):** "yalnızca TC" modu kaldırıldı; TC ile sorgu artık
+**soyad** ister (ad soyad modu aynı kalır). Ekran, API, her iki süit ve README birlikte
+güncellendi — kullanıcı akışı bilinçli olarak değiştirildi (onay: 6. tur).
+- `POST /api/personel-lookup`: `tcNo` var ama `surname` yoksa → **400**
+  "Güvenlik nedeniyle TC ile sorgu için soyadınızı da girmeniz gerekiyor…"
+  (mevcut `.limit(2)` "ilk eşleşeni döndür" yolu böylece tamamen kalktı;
+  mükerrer TC durumunda artık yalnızca `.limit(5)` + soyad eşleşmesi var.)
+- `src/app/personel/page.tsx`: TC moduna **Soyad** alanı eklendi; düğme
+  11 hane + en az 2 karakter soyad olmadan etkin değil; hızlı örnek düğmeleri
+  (AYŞE ÇELİK / MEHMET ŞAHİN) soyadla birlikte dolduruluyor; ekran altındaki
+  "şifre gerektirmez" notu doğrulamayı anlatacak biçimde güncellendi.
+- Doğrulanmış regresyon: `test-server-smoke` 12) bölümü (yalnızca TC → 400,
+  TC + yanlış soyad → 400, bozuk TC + soyad → 400, TC + doğru soyad → 200 ve
+  harf duyarsız eşleşme) ve `pages-smoke-test` (400 + Türkçe mesaj, yanlış
+  soyad 400, ad soyad modu aynı kişiyi buluyor).
+**Dürüst sınırlandırma:** soyad, TC kadar gizli değildir — genelde aynı kimlik
+belgesinde birlikte durur. Bu değişiklik **kimlik doğrulama değil, sayım
+engeli**dir: rastgele TC üreterek toplu veri çekmeyi durdurur, ama belirli bir
+kişiyi hedef alan (TC + soyad bilen) birini durdurmaz. Gerçek çözüm şifreli
+oturumdur; o ayrı bir ürün kararısıdır ve bu raporun kapsamı dışında bırakılmıştır.
+Regresyon: `test-server-smoke` 11) ve 12) bölümleri (bakiye 409, kesişen talep 409,
+art arda sorguların 429 + `Retry-After` üretmesi).
+
+### Y-5 500 yanıtları ham SQL ve iç hata metnini müşteriye sızdırıyor — ✅ DÜZELTİLDİ
+**Kanıt:** `POST /api/leaves {startDate:"2027-02-30"}` →
+`500 {"error":"Failed query: insert into \"leave_requests\" (\"id\", \"personnel_id\", … params: "}`;
+`GET /api/timesheet?year=abc` → aynı biçimde tam sorgu metni;
+bozuk JSON gövdesi → `500 {"error":"Expected property name or '}' in JSON at position 1"}`.
+Bu metinler arayüzde kırmızı uyarı olarak **son kullanıcıya** gösteriliyor.
+**Çözüm:** Route'ları iki katmana ayırın: beklenen girdi hataları → 400 + Türkçe mesaj;
+bilinmeyen hatalar → jenerik mesaj + ayrıntı yalnızca `console.error` ile sunucu günlüğüne.
+Ortak bir `apiError(e, fallbackMsg)` yardımcı fonksiyonu 20'yi aşkın `catch` bloğunda
+tek satıra iner.
+**Yapılan:** `src/lib/server/api-error.ts` yazıldı ve **24 route dosyasındaki tüm `catch`
+bloklarına** uygulandı. Davranış: `ValidationError`/`status` taşıyan 4xx'ler kullanıcıya
+doğru kodla; `Failed query`, `violates`, `does not exist`, `portal`, `ECONNREFUSED` gibi
+desenler **yalnızca sunucu günlüğüne** (`[api] … :: Failed query: …`) yazılıp kullanıcıya
+Türkçe jenerik mesaj gidiyor; yanıtlar her zaman JSON + `Cache-Control: no-store`.
+**Kanıt (canlı):** bozuk `id` ile `DELETE /api/backup` → `500 {"error":"Yedek silinemedi.
+Lütfen tekrar deneyin."}`; günlükte `Failed query: delete from "db_backups" …`.
+
+
+### Y-6 · Açılıştaki nöbet yeniden hesabı: elle veriyi siliyor ve Y-2 tavanını atlıyor — ✅ DÜZELTİLDİ
+`src/lib/server/core.ts → ensureSeeded()` panel her açıldığında (process-içi
+`seeded` bayrağı taze olduğunda) `recalcNobetHours()` çağırıyor ve yorumu
+**"bir kez düzelt"** diyor; kod ise **her açılışta** çalışıyordu. İki somut sonuç:
+
+1. **Kullanıcı verisinin sessizce geri yazılması.** Nöbet satırının saatini puantaj
+   ekranından düzelten kullanıcı (ör. 8 → 6 saat), paneli kapatıp açtığında değerini
+   çizelge hesabına dönmüş buluyor. Oysa aynı dosyadaki
+   `syncTimesheetFromSchedules()` bilerek **"elle girilen veri önceliklidir"**
+   kuralını uyguluyor; açılış yolu bu kuralı çürütüyordu.
+2. **Y-2 tavanının baypas edilmesi.** Yeniden hesap `clampDayHours()` kullanmadığı
+   için, eski kurulumlarda duran bozuk aralıklar (`25:00–99:99`) her açılışta
+   puantuya **74,15 saat** olarak geri yazılıyor; yazma uçlarındaki doğrulama ve
+   tavan bu yoldan dolanılmış oluyordu.
+
+**Kanıt (canlı, 5. tur):** düzeltme geri alınarak `scripts/test-boot-recalc.mjs`
+koşuldu; betik gerçekten düşüyor:
+`tavan onarımı (74 → 24) (bulunan: 74.15)` ve
+`Göç bir kez çalışır (8,5 olduğu gibi kaldı) (bulunan: 8)`.
+Aynı betik düzeltilmiş kodla 8/8 geçiyor.
+**Çözüm:** göç, sürüm işaretine bağlandı; tavan ise her açılışta tek SQL deyiminde.
+**Yapılan:**
+- `recalcNobetHours()` artık `schema_versions` tablosuna
+  `2026-01-nobet-net-saat-v2` işaretini düşüyor ve işaret varsa **hiçbir satıra
+  dokunmuyor** → gerçek "kurulum başına bir kez". İşaret yedek kapsamı dışında bir
+  altyapı tablosunda durur, bu yüzden geri yükleme sonrası da kalıcıdır.
+- Göç sırasında hesaplanan değere `clampDayHours()` uygulandı.
+- Yeni `repairTimesheetHours()`: `hours_worked > 24` ve negatif değerleri her
+  açılışta **tek deyimle** (`LEAST(hours_worked, 24)`) tavanlar — tablo taraması ve
+  satır satır `UPDATE` yok; göçten bağımsız çalıştığı için sonradan bozulan
+  (ör. bozuk yedekten dönen) satırlar da düzelir.
+- `ensureSeeded()` içinde ikisi **sıralı** çağrılır (onarım, göçün bayat okuması
+  olmasın) ve her biri `.catch(() => {})` ile sarılı: bozuk veri paneli açmaz.
+**Regresyon:** `scripts/test-boot-recalc.mjs` (8 kontrol) sunucuyu her senaryo için
+gerçekten yeniden başlatır: (A) eski kural değeri 8,5 → 8 göçü + 74 → 24 tavanı +
+işaretin düşmesi, (B) göçün tekrarlanmaması, (C) `PUT /api/timesheet` ile elle
+girilen 5,5 saatin açılışta korunması, (D) tavan onarımının her açılışta çalışması.
+Betik `DATABASE_URL`'i paylaşır, bu yüzden **2031-03** gibi diğer süitlerin
+dokunmadığı tarihlerde kendi satırlarını kurar ve sonunda siler; CI'da
+`scripts/ci-api-tests.sh` içinde en son koşar. Sunucuyu
+`scripts/run-with-server.sh` ile aynı sırayla başlatır: önce
+`.next/standalone/server.js`, yoksa `next start` — her iki mod da ayrıca sınandı
+(`npm run pages:build` çalıştırılmış bir ağaçta standalone yoktur; bu durum
+artık testin kendisi tarafından da kaldırılıyor).
+**Not:** açılışta `shift_schedules` üzerinden kurulan toplam haritası (tam okuma)
+korundu — artık yalnızca göç gerektiğinde, yani kurulum başına bir kez okunuyor.
+
+---
+
+### Y-7 · Panele erişimde kimlik doğrulama yok — ✅ KAPATILDI (8. tur, ürün kararı)
+
+**Başlangıç durumu (doğrulandı):** `src/middleware.ts`/`src/proxy.ts` yok, hiçbir
+giriş/parola alanı yok, `DEFAULT_SETTINGS` içinde kimlik alanı yok; savunma
+yalnızca kaynak denetimi (`denyCrossOrigin`) + hız sınırıydı. Yani panelin
+açık olduğu her kurulumda (Windows masaüstü, kurum sunucusu, GitHub Pages)
+sayfayı açan herkes tüm personele ait TC, nöbet, izin ve bordro verisini
+görebilir ve değiştirebilirdi. Raporun ilk halinde bu bir **ürün kararı** olarak
+ertelenmişti; 8. turda kullanıcı "tüm panele tek yönetici parolası" seçti.
+
+**Neden `middleware.ts`/route-bazı değil de tek karar noktası?** İki ölçüm:
+ 1. GitHub Pages sürümü statik dışa aktarım (`output: "export"`): orada sunucu
+    katmanı hiç koşmaz — `src/proxy.ts`'i geçici ekleyerek derledim, Pages
+    derlemesi **başarılı** oldu ama üretilen `_site/` içinde proxy'nin karşılığı
+    yok (statik hosting'de çalışmaz). Yani tek başına yetersiz.
+ 2. Köprüde `Set-Cookie` işlenmiyor (`src/lib/browser-db/bridge.ts` isteği
+    Node'da `new Request(...)` ile yeniden kuruyor), dolayısıyla tarayıcı içi
+    sürümde çerez tabanlı oturum kurulamaz.
+Bu yüzden koruma **iki noktada** ama **tek fonksiyondan** veriliyor:
+`decideAccess()` (`src/lib/server/admin.ts`) → sunucuda `src/proxy.ts`,
+Pages'te `handleApiRequest`. Ölçülen davranış: Next 16.4.5'te `proxy.ts`
+**Node çalışma zamanında** koşuyor ve `@/db` ile gerçek sorgu yapabiliyor
+(`select 1` → `calisir`), çerezsiz `/api/bootstrap` → 401.
+
+**Yol haritası:** parolasız kurulumda davranış **birebir eski hâliyle** sürer
+(kilit kapalı → 401 yok) — mevcut kullanıcıların akışı kırılmadı.
+Kilit açıldığında: HTTP 401 `UNAUTHORIZED` + Türkçe mesaj, arayüzde giriş ekranı,
+`/api/health` ve `/api/personel-lookup` açık listede (`PUBLIC_API_PATHS`),
+yeni uçlar varsayılan olarak korumalı.
+
+**Bu turda yakalanan dört gerçek kusur:**
+ 1. Hız sınırı başarılı istekleri de sayıyordu → 5 kez üst üste ayar kaydeden
+    yönetici 10 dakika kilitleniyordu. `peek`/`record` ayrımıyla yalnızca
+    hatalı denemeler sayılıyor (`src/lib/server/rate-limit.ts`).
+ 2. Çıkış yapan oturum etiketi çalışmaya devam ediyordu: bellek içi iptal listesi
+    `proxy.ts` ile route işleyicileri arasında paylaşılmıyor (ayrı modül
+    örneği). İptal listesi `app_settings` yönetici satırına taşındı.
+ 3. Yedekten geri yükleme, parola sonradan belirlendiyse kilidi sessizce
+    kaldırabiliyordu → `restoreBackup` artık yönetici satırını koruyor.
+ 4. Oturum imza sırrı yalnızca bellekte (`globalThis`) duruyordu. **CI'da
+    (Node 24) kırmızıya dönen koşuda** ölçüldü: `proxy.ts` ile route işleyicileri
+    ayrı derleme birimi olduğunda iki birim farklı sırla imzalıyor, bir oturumun
+    kapatılması diğerini çökertebiliyordu. Sır artık yönetici satırında
+    (`app_settings` → `secret`) ve **veritabanı otoriter**; ayrıca parola
+    değişimi sırrı döndürdüğü için tüm oturumları düşürüyor (yeni kontrol:
+    "Parola değişimi önceki oturumu düşürür"). Tanı kanalı: `::error::`
+    anotasyonu — `gh api repos/<depo>/check-runs/<id>/annotations`.
+
+**Kabul edilen sınırlar (bilinçli, README'de de yazılı):** tek yönetici, rol yok;
+Pages sürümünde "ekran kilidi" düzeyinde (veritabanı zaten o tarayıcıda);
+veritabanı dosyasına erişebilen `id='admin'` satırını silebilir; panel
+yeniden başladığında oturumlar düşer (`P26_SESSION_SECRET` verilmezse).
+
+### O-6 · CI tek adımda altı süit koşuyor, düşüşün nedeni dışarıdan okunamıyor — ✅ DÜZELTİLDİ (8. tur)
+
+**Kanıt:** PR #8'in `fullstack` işinde "API, transaction, aktarim ve arayuz
+testleri" adımı düştü; `gh run view --log-failed` ve artifact indirme
+`productionresultssa12.blob.core.windows.net`'e yönlendiği için (izinli host
+değil) içerik alınamadı. Tek okunabilir kanal **anotasyonlar**dı:
+`GET /repos/<depo>/check-runs/<id>/annotations`.
+
+**Yapılan:** (1) her süit kendi adımı (`Süit: admin-auth (52 kontrol…)` gibi) —
+düşen adım adı API'den okunuyor; (2) `scripts/ci-suite.sh` şema güncellemesini
+süit başına tekrarlıyor (sıra bağımlılığı kalktı) ve `AssertionError` satırını
+`::error::` olarak basıyor; (3) `scripts/test-admin-ui-browser.mjs` başarısızlıkta
+tarayıcının kendi `fetch` görüşünü (oturum durumu, `/api/bootstrap` kodu, saklı
+etiket) anotasyona taşıyor. Denenen ama **çalışmayan** yol: kendi check-run'ını
+oluşturmak (`checks: write` + token verildi, koşulda üretilmedi) — ölü kod ve
+gereksiz izin bırakılmadı, geri alındı.
+
+**Yan etkisi (ölçüldü):** süitler ayrı adım olunca `settings-api`'nin
+"şema güncel" kontrolü de artık bağımsız; yerelde süitleri elle sıralarken
+yaşanan takma sırası hatası da ortadan kalktı.
+
+
+
+### O-1 · Dokümante edilen npm betikleri `package.json`'da yok — ✅ DÜZELTİLDİ
+`npm run pages:build`, `npm run pages:serve`, `npm run pages:test` — `WEB-YAYINLAMA.md:55-63`,
+`next.config.ts:13`, `scripts/pages-build.mjs:15-16,165`, `scripts/pages-serve.mjs:5,24`
+dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
+"Missing script: pages:build" hatası veriyor.
+**Çözüm:**
+```json
+"pages:build": "node scripts/pages-build.mjs",
+"pages:serve": "node scripts/pages-serve.mjs",
+"pages:test":  "node scripts/pages-smoke-test.mjs"
+```
+**Yapıldı:** üç betik eklendi ve gerçekten denendi — `npm run pages:build` `_site/`
+üretti, `npm run pages:serve` 4173_portında 200 verdi, `npm run pages:test` 75 kontrol
+geçti. Ayrıca `start:standalone` (`node .next/standalone/server.js`) eklendi (bkz. D-5).
+
+### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500 — ✅ DÜZELTİLDİ
+`announcements (GET)`, `backup (GET)`, `backup/[id] (GET)`, `backup/folder (GET)`,
+`personnel (GET)`, `personnel/avatar/[id] (GET)`, `roster/columns (GET)`, `swaps (GET)`,
+`templates (GET)`, `update/status (GET)`.
+**Kanıt:** `GET /api/roster/columns?dept=x&year=1&month=2` → `500` ve **boş gövde**
+(istemci `res.json()` içinde patlar, kullanıcı "beklenmeyen hata" görür).
+`GET /api/personnel/avatar/abc` de aynı. UUID parametre doğrulaması
+`backup/[id]` route'unda var; diğerlerinde yok — deseni tümüne taşıyın.
+**Yapılan:** `DELETE /api/backup {ids}` ve `PATCH/DELETE /api/departments`,
+`/api/announcements`, `/api/templates`, `/api/swaps`, `/api/schedules`, `/api/personnel`
+artık kimlikleri `requireUuid()` ile denetliyor ( UUID olmayan değer → 400, ham SQL yok).
+Tüm `catch` blokları JSON üreten `apiError()`'a bağlandı.
+**Yapılan (kalanı):** 10 okuma ucu (`announcements`, `backup`, `backup/[id]`,
+`backup/folder`, `personnel`, `personnel/avatar/[id]`, `roster/columns`, `swaps`,
+`templates`, `update/status`, `download/panel-onizleme`) `try/catch` + `apiError()`
+içine alındı; `roster/columns (GET)` artık birim kimliğini ve dönemi
+(`requireUuid` + `parsePeriod`) denetliyor — eskiden `?dept=x&year=1&month=2`
+**okuma** isteği `ensureColumns()` üzerinden tabloya yazmaya çalışıyordu.
+Avatar ucu UUID olmayan kimlikte 404 veriyor.
+**Kalan:** `personel-lookup` sorgu uzunluğu/hız sınırı (Y-4 ile birlikte).
+
+### O-3 · `dependencies` içindeki geliştirme araçları — ✅ DÜZELTİLDİ
+`puppeteer` (yalnızca `scripts/*-browser.mjs` ve `e2e-local.mjs`) ve `esbuild`
+(yalnızca `scripts/pages-build.mjs` / `scripts/lib/bridge-bundle.mjs`) **prod**
+bağımlılıklarında duruyor. README'yı izleyen bir geliştirici `npm install` çalıştırdığında
+gereksiz yere ~180 MB Chrome indirir; CI bunu `PUPPETEER_SKIP_DOWNLOAD=1` ile örtüyor.
+**Çözüm:** ikisini `devDependencies`'e taşıyın.
+**Yapıldı:** `esbuild` ve `puppeteer` `devDependencies`'e taşındı, `package-lock.json`
+yeniden üretildi (`npm ci --dry-run` kilidi tutarlı raporluyor). Kullanım yeri
+denetlendi: `puppeteer` yalnız `scripts/*-browser.mjs` / `e2e-local.mjs`,
+`esbuild` yalnız `scripts/lib/bridge-bundle.mjs` (Pages derlemesi) içinde import
+ediliyor — `src/` ve `electron/` ikisini de hiç import etmiyor. Windows paketleyicisi
+(`windows/paket-olustur.ps1`) zaten `npm ci` çalıştırdığı için geliştirme
+bağımlılıkları kurulumda gelmeye devam ediyor.
+
+### O-4 · CI `npm install` kullanıyor, `npm ci` değil ve runtime paketleri kayan aralıkta — ✅ DÜZELTİLDİ
+`pages.yml`, `validation.yml`, `windows-test.yml`, `windows-release.yml` → `npm install`.
+Kilit dosyası yok sayılabilir/arşivlenebilir ve `next: ^16.3.7` gibi caretlar sürüm
+kaymasına izin verir (inceleme sırasında `node_modules` 16.4.5 → 16.5.3'e kaydı;
+`package-lock.json` 16.4.5 sabitliyor). Üretim paketi üreten bir iş akışında bu
+gereksiz bir değişken.
+**Çözüm:** workflow'larda `npm ci`; `next`'i de kilit sürümünde sabitleyin.
+Ayrıca `package.json`'a `"engines": { "node": ">=24" }` ekleyin (README Node 24+ diyor,
+zorlayan bir şey yok).
+**Yapıldı:** dört iş akışında (`pages`, `validation`, `windows-test`,
+`windows-release`) `npm install` → `npm ci`. `package.json`'a
+`"engines": { "node": ">=24" }` eklendi (README ve gömülü Node 24.23.0 ile uyumlu).
+**Yapılmamıştı → 7. turda kapatıldı:** `next` caretu (`^16.3.7`) sabitlendi.
+Gerekçe tahmin değil, ölçümdü: bakım tanımı `^16.3.7` iken kilit **16.4.5**'teydi,
+yani aralık fiilen sürüm kaydırıyordu; `npm ci` yalnız kilit dururken koruyor,
+kilit yenilendiğinde/`npm install` ile ürün sürümü değişebiliyordu. Ürün iki yere
+paketleniyor (Windows standalone sunucusu + Pages WASM köprüsü), bu yüzden
+`dependencies` içindeki **12 paketin tamamı** artık tam sürümle tanımlı:
+`next` 16.4.5, `@electric-sql/pglite` 0.5.8, `recharts` 3.10.1, `lucide-react`
+1.48.0, iki `@fontsource-variable/*` 5.3.0 (`react`, `react-dom`, `pg`,
+`drizzle-orm`, `dotenv` zaten tamdı; `xlsx` URL ile sabit). `eslint-config-next`
+de 16.4.5'e çekildi — lint kuralları Next derleyicisiyle birlikte gelir, tek
+başına farklı sürüm sessiz kural kaybı üretir.
+**Bekçi:** `scripts/check-pinned-deps.mjs` (`npm run check:deps`, CI'da ayrı adım)
+üç şeyi denetliyor: kayan aralık, `package.json` ↔ `package-lock.json` kök
+uyuşmazlığı (`npm ci`'ın düştüğü an) ve `next`/`eslint-config-next` uyumsuzluğu;
+`--installed` ile kurulu sürümler de karşılaştırılır. Üç ihlal de yapay olarak
+sokulup betiğin düştüğü doğrulandı.
+**Not:** `.npmrc` içindeki `allow-remote=root`, `xlsx`'in URL bağımlılığı nedeniyle
+yeni npm sürümlerinde zorunlu olmaya devam ediyor (bu bir kusur değil, bilinçli
+tercih; Sandbox/CI ağında erişilemez — bkz. bölüm 7).
+
+### O-5 · Girdi doğrulama boşlukları (verisi bozuk ama sessiz kayıtlar) — ✅ DÜZELTİLDİ
+- `POST /api/leaves`: var olmayan `personnelId` → 500; `leaveType` serbest metin
+  (`KEYFI` kabul edildi); aynı personelin **kesişen izinleri** engellenmiyor;
+  `annualLeaveBalance` bakiyesi kontrol edilmiyor.
+- `POST /api/personnel`: TC doğrulaması/mükerrerlik yok (bkz. Y-4).
+- `POST /api/templates`: `slots` içeriği doğrulanmadan jsonb olarak saklanıyor (bkz. Y-2).
+**Yapılan:** `POST /api/leaves` artık `personnelId`/`id` için UUID, `startDate`/`endDate`
+için gerçek tarih ve `leaveType` için `LEAVE_TYPES` listesi denetimi yapıyor (bilinmeyen
+tür → 400); `POST/PATCH/DELETE /api/personnel` TC'yi (11 hane + mükerrerlik 409), işe
+başlama tarihini ve izin bakiyelerini (0–365 gün, tam sayı) denetliyor;
+`POST/PATCH /api/templates` slotları `requireTemplateSlots()` ile süzüp
+`shiftCount`'u temizlenmiş listeden hesaplıyor; `PUT /api/overrides` dönem/hafta
+indeksini ve sayısal değerleri sınırlıyor; `POST/PATCH /api/schedules` saat + tarih +
+kimlik denetimi yapıyor; `PATCH/DELETE /api/swaps` da öyle (ayrıca `PENDING` dışı talep
+409 — Y-3 deseniyle tutarlı). **Kalan:** aynı personelin kesişen izinleri ve bakiye
+kontrolü.
+
+---
+
+## 5. Düşük / kozmetik
+
+- **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
+  (`"personel26"` + `description` + `engines` eklendi; sürüm tek kaynağı `version`
+  olmaya devam ediyor). Şablon artığı;
+  Windows paket adıyla/`ProductNames` ile uyumsuz. Ayrıca `"version": "1.8.6"`
+  sürümün tek kaynağı olmaya devam etsin diye `next.config.ts` iyi bir iş çıkarmış.
+- **D-2** ✅ DÜZELTİLDİ — README'de "örnek veriler (3 servis, **15 personel**…)" deniyor;
+  yazıyordu; tohumlama **3 servis + 24 personel** (DESTEK dâhil), 3 şablon ve
+  29 resmî tatil üretiyor. README güncellendi.
+- **D-3** ✅ DÜZELTİLDİ (dosya silindi) — `OKU-BENI.txt` bir zip taşıma iş akışını anlatıyordu ("GITHUB'DAN SILINECEK:
+  `drizzle.config.json`") ve depoda ölü dosya olarak duruyor; güncel kurulum
+  dokümanlarıyla çelişiyor (`drizzle.config.json` zaten depoda yok; `WINDOWS-KURULUM.md`
+gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyordu.
+- **D-4** ✅ DÜZELTİLDİ — README'deki clone adresi `https://github.com/KULLANICI/personel26.git`
+  şablonunda kalıyordu; `app-info.ts` gerçek depoyu (`CehennemGibiyim/Personel26`) biliyor.
+  README artık gerçek adresi kullanıyor.
+- **D-5** ✅ DÜZELTİLDİ (6. tur) — `npm start` artık `next start` değil,
+  `scripts/start.mjs` akıllı başlatıcısı: `.next/standalone/server.js` varsa **onu**
+  çalıştırır (Windows paketinin ve `run-with-server.sh`'in kullandığı yol) ve
+  `.next/static` + `public/` içeriğini standalone çıktısına otomatik kopyalar;
+  standalone yok ama derleme varsa `next start`'a düşer; hiç derleme yoksa Türkçe
+  mesajla 1 çıkarak durur. Böylece
+  `⚠ "next start" does not work with "output: standalone"` uyarısı normal akışta
+  görünmüyor ve `npm start` panelin gerçekten çalıştığı yapıyı taklit ediyor.
+  `npm run start:standalone` (doğrudan standalone) belgelenmiş olarak duruyor.
+  **Üç yol da koşturularak doğrulandı:** standalone var → `/api/health 200`, uyarı
+  satırı 0; standalone taşındı → `next start` ile `200`; `.next` kaldırıldı → `HATA:
+  başlatılacak derleme bulunamadı…` + `EXIT=1`; `.next` var ama standalone/BUILD_ID
+  yok → `pages:build` sonrası için yönlendiren not basılıyor.
+
+---
+
+## 6. Önerilen düzeltme sırası
+
+1. ~~**Hemen:** tüm mutating route'lara kaynak denetimi (K-1) + `pool.on("error")` (K-2).~~
+   **YAPILDI** — `src/lib/server/guard.ts` ve `src/db/index.ts` (commit `cbb4784`).
+2. ~~**Bu haftada:** saat/veri doğrulama katmanı — `isValidClock`, `isValidIsoDate`,
+   `0 ≤ saat ≤ 24`, `tcNo` 11 hane~~ **YAPILDI** — `src/lib/validate.ts` (Y-1, Y-2, O-5).
+   TC mükerrerliği uygulama düzeyinde; **unique index bilinçli olarak eklenmedi**
+   (eski kurulumlarda şema güncellemesini kırmaması için — bkz. Y-4 notu).
+3. ~~**Bu haftada:** `approve-stage` durum bekçisi.~~ **YAPILDI** — artık yalnızca
+   `PENDING` talep onaylanır (409). Kalan iş: izin **bakiyesi** kontrolü (Y-4 ile birlikte).
+4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
+   eksik `try/catch` + UUID doğrulaması (O-2)~~ **YAPILDI** — 24 route'ta tüm `catch`
+   blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
+5. ~~**Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines`
+   (O-1…O-4), doküman tazeliği (D-1…D-5)~~ **YAPILDI** — O-1, O-3, O-4 ve D-1…D-4
+   kapandı; **D-5 de 6. turda kapandı** (`scripts/start.mjs`, bkz. madnotu).
+   4. ve 6. turlarda **Y-4**
+   tamamlandı: hız sınırı (4. tur) + ikinci faktör ve izin bakiyesi/kesişimi.
+6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
+   (44 → **70**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
+   30 Şubat ve `GG.AA.YYYY`, UUID olmayan kimlikler, ay 12 / yıl 1800, `25:00` vardiya
+   saati (ve sütunun bozulmadığının kanıtı), bozuk şablon slotu (ve şablonun
+   oluşmadığının kanıtı), 10 haneli TC, mükerrer TC → 409 ve "yanıtta ham SQL yok"
+   denetimi, okuma uçlarında JSON hata (`/api/roster/columns?dept=x&year=1&month=2` →
+   400 JSON) ve avatar UUID denetimi. Ayrıca `test-settings-api` artık şema işaretini kendisi kuruyor
+   (`test-backup-roundtrip`'in TRUNCATE'ı yüzünden sıraya bağımlıydı — **bu bir test
+   borcuydu, giderildi**).
+7. ~~**Kalan teknik borçların denetlenmesi:**~~ **YAPILDI (5. tur)** — önceki
+   turların kapanış notlarında geçen şüpheler kaynağında tek tek doğrulandı:
+   **Y-6 bulundu ve kapatıldı** (yukarıda). Doğrulanamayanlar madde madde
+   bölüm 7'de düzeltildi: `api/backup` DELETE'in "dosya silmediği" iddiası **yanlış**
+   (panelden alınan yedekler dosya sisteminde değil `db_backups` tablosunda durur;
+   dosya yedekleri ayrı bir uçtur ve orada `rmSync` ile retention uygulanır),
+   `toISOString().slice(0, 10)` gün anahtarları **bilinçli UTC** (tüm tarih üretimi
+   `T00:00:00Z` ile kuruluyor, `weekKey` Pazartesi başlangıcını UTC taşırmayacak
+   şekilde hesaplıyor) ve `xlsx` tarball erişimi **sandbox ağ kısıtı**, depo hatası
+   değil. Test borcuna yeni bir kalem: açılış/yeniden başlatma davranışını ölçen
+   süit yoktu → `test-boot-recalc.mjs` eklendi.
+8. ~~**Kimlik doğrulama (ürün kararı):**~~ **KARAR VERİLDİ ve UYGULANDI (8. tur)** —
+   kullanıcı "tüm panele tek yönetici parolası" seçti (PIN ve rol bazlı seçenekler
+   reddedildi). Uygulama: **Y-7**. Bu turla birlikte **O-6** (CI tanısı: süitler ayrı
+   adım + düşen kontrolün adı anotasyon olarak) kapandı.
+9. **Sırada bekleyen:** PR #8'in birleştirilmesi (koşular yeşil; karar kullanıcıda) ve
+   depo ayarında Dependabot uyarılarının elle açılması — `.github/dependabot.yml`
+   depoda artık var, ama GitHub tarafında "Dependabot alerts / security updates"
+   kapalıysa hiçbir şey üretmez (sandbox token'ı bu ayarı değiştiremedi: HTTP 403).
+
+---
+
+## 7. Doğrulama ortamı ve sınırlandırmalar (dürüst not)
+
+- Sunucu tarafı testler gerçek bir PostgreSQL yerine **PGlite 0.5.17 (PostgreSQL 17/18 WASM)**
+  TCP köprüsüyle (`pglite-server`) yapıldı; gömulu `.next/standalone/server.js`
+  çalıştırıldı ve `TZ=Europe/Istanbul` kullanıldı. Uygulama mantığı/API sonuçları bu
+  ortamda geçerlidir; `pg` sürücüsüne özgü tuhaflıklar (ör. "portal … does not exist")
+  köprünün sınırlamasıdır, **proje hatası olarak raporlanmamıştır**.
+- **Tarayıcı testleri yerelde çalıştırılamadı** (18 betik): sandbox'ta Chrome yok ve
+  indirme adresine ağ izni yok. `validation.yml` bu testleri gerçek Chrome ile koşuyor;
+  8. turda `fullstack` koşusu **yeşil** (settings-browser 17 + yeni
+  `test-admin-ui-browser` 14 dahil). Bu koşullarda iki test hatası bulundu ve düzeltildi
+  (SSR "Panel yükleniyor" gerilemesi ve React kontrollü girdi temizliği) — yani arayüz
+  bulguları artık raporda; yerel koşumla CI arasındaki tek fark buydu.
+- `xlsx` bağımlılığı `cdn.sheetjs.com` adresinden geliyor; sandbox yalnızca
+  `github.com / registry.npmjs.org / pypi.org` gibi birkaç anaftara izin veriyor.
+  Bu yüzden `npm ci` bu ortamda **xlsx adımında düşüyor** (`ECONNRESET`);
+  doğrulama zincirini koşturabilmek için `package.json`/`package-lock.json` geçici
+  olarak registry'de bulunan `xlsx@0.18.5`'e çevrildi ve commit öncesi **geri alındı**
+  (`git status` temiz, kilit dosyası hâlâ SheetJS CDN adresini gösteriyor).
+  Bu bir **ortam kısıtıdır, depo hatası değildir**; kullanıcı kurulumunda ağ
+  erişimi olduğundan sorun çıkmaz. Not: npm registry'de 0.20.x serisi **yok** —
+  "registry sürümüne sabitle" önerisi bu nedenle uygulanabilir değil.
+- **Doğrulanamayan iddialar geri alındı.** 4. turun kapanışında teknik borç olarak
+  sıralanan maddeler raporda bulgu olarak durmuyordu; kaynağında denetlendi:
+  `api/backup` DELETE "dosyaları silmiyor" → **yanlış** (JSON yedekler `db_backups`
+  tablosundadır, `writeBackup` zaten `backupRetention` ile eski kayıtları siliyor;
+  dosya tabanlı yedekler `api/backup/folder` + `backup-folder.ts` içindedir ve
+  `rmSync` retention orada mevcuttur). `recalcNobetHours` "tam tablo UPDATE" yapıyor
+  iddiası → **kısmen doğru**: UPDATE yalnızca farklı satırlara gidiyordu, ama
+  **her açılışta** çalışması gerçek bir kusurdu ve Y-6 olarak kapatıldı.
+  "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
+  `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
+  **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- Yoklama betikleri `.artifacts/` altında (gitignore kapsamında, depoya girmez):
+  `pglite-tcp.mjs`, `probe.mjs`, `probe2.mjs`, `probe3.mjs`.

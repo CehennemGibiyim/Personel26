@@ -1,4 +1,3 @@
-import { requireSameOrigin } from "@/lib/server/settings";
 import {
   autoBackupOnClose,
   backupFolderInfo,
@@ -7,13 +6,19 @@ import {
   restoreFolderBackup,
   setBackupFolder,
 } from "@/lib/server/backup-folder";
+import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Kurulum klasöründeki yedekler, klasör yolu ve destek durumu. */
 export async function GET() {
-  return Response.json(backupFolderInfo());
+  try {
+    return Response.json(backupFolderInfo());
+  } catch (e) {
+    return apiError(e, "Yedek klasörü bilgisi alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 /**
@@ -22,8 +27,11 @@ export async function GET() {
  * `set-folder` / `reset-folder`: yedek klasörünü değiştir / varsayılana döndür.
  */
 export async function POST(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const body = await request.json().catch(() => ({} as Record<string, unknown>));
     const action = String(body?.action ?? "");
     if (action === "open") {

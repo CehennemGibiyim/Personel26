@@ -1,12 +1,13 @@
 import { db } from "@/db";
 import { appSettings, dutyColumns, personnel } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getSettings, logActivity, requireSameOrigin } from "@/lib/server/settings";
+import { getSettings, logActivity } from "@/lib/server/settings";
 import { cleanCustomGroups, cleanDeletedCustomGroups, cleanHiddenStaffGroups, cleanStaffGroupNames, DEFAULT_SETTINGS, type AppSettings, type DeletedCustomGroup } from "@/lib/settings";
 import {
   BUILTIN_STAFF_GROUPS, STAFF_GROUP_META, cleanCustomLabel, isBuiltinStaffGroup,
   isCustomGroup, makeCustomGroup, parseStaffGroup, staffGroupMeta,
 } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
 export const dynamic = "force-dynamic";
 
 /** Nöbet gruplarıyla ilgili ayarları yazar; diğer tercihler korunur. */
@@ -66,8 +67,11 @@ export async function GET() {
 
 /** Listeyi kaydeder; ayarlar tablosunda durduğu için yedeğe girer. */
 export async function PUT(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const body = await request.json().catch(() => null);
     if (!body || !Array.isArray(body.groups)) return Response.json({ error: "Geçersiz grup listesi." }, { status: 400 });
     const groups = cleanCustomGroups(body.groups);
@@ -91,8 +95,11 @@ export async function PUT(request: Request) {
  * - restore-deleted: silinen özel grubu nöbet sütunlarıyla geri getirir (5 dakika).
  */
 export async function PATCH(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     const action = body?.action;
     if (!body || !["rename", "delete", "hide", "show", "transfer", "merge", "restore-deleted"].includes(String(action))) {

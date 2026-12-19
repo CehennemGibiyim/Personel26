@@ -2,7 +2,8 @@ import { db } from "@/db";
 import { dbBackups } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { restoreBackup } from "@/lib/server/core";
-import { requireSameOrigin } from "@/lib/server/settings";
+import { denyCrossOrigin } from "@/lib/server/guard";
+
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,8 +15,11 @@ export async function GET(_request: Request, { params }: Params) {
   return new Response(JSON.stringify(row.data, null, 2), { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${row.filename}"` } });
 }
 export async function POST(request: Request, { params }: Params) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const body = await request.json().catch(() => null);
     if (body?.confirm !== "GERİ YÜKLE") return Response.json({ error: "Geri yükleme açık onay gerektirir." }, { status: 400 });
     const { id } = await params;

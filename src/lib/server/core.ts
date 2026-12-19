@@ -2,11 +2,12 @@ import { db, pool } from "@/db";
 import {
   departments, personnel, personnelDepartments, holidays, timesheetEntries,
   shiftSchedules, leaveRequests, shiftSwapRequests, shiftTemplates, weeklyOverrides,
-  announcements, dbBackups, dutyColumns,
+  announcements, dbBackups, dutyColumns, schemaVersions,
 } from "@/db/schema";
 import { sortByName } from "@/lib/shared";
-import { and, eq, gte, lte, inArray, desc } from "drizzle-orm";
+import { and, eq, gt, lt, gte, lte, inArray, desc, sql } from "drizzle-orm";
 import { getShiftRangeMetrics } from "@/lib/puantaj-engine";
+import { MAX_SHIFT_HOURS } from "@/lib/validate";
 import { daysBetween } from "@/lib/shared";
 
 // ═════════════════════════════════════════════════════════════
@@ -21,7 +22,10 @@ export async function ensureSeeded(): Promise<void> {
   const existing = await db.select({ id: departments.id }).from(departments).limit(1);
   if (existing.length > 0) {
     seeded = true;
-    // Mevcut veride nöbet saatlerini güncel ara dinlenme kuralına göre bir kez düzelt
+    // (1) Fiziksel olarak olanaksız puantaj saatlerini onar: her açılışta, tek deyim.
+    // (2) Nöbet net saat kuralı göçü: YALNIZCA ilk açılışta (bkz. recalcNobetHours).
+    // Sıralı çalışırlar: onarımın yazdığı değeri göç hesabı bayat okumasın.
+    await repairTimesheetHours().catch(() => {});
     await recalcNobetHours().catch(() => {});
     return;
   }
@@ -40,11 +44,29 @@ export async function ensureSeeded(): Promise<void> {
 }
 
 /**
+ * Nöbet net saat kuralının **sürüm işareti**. `schema_versions` tablosu yedek
+ * kapsamı dışında (altyapı tablosudur), bu yüzden geri yükleme sonrası da
+ * kalır: göç, kurulum başına bir kez çalışır.
+ */
+const NOBET_RULE_VERSION = "2026-01-nobet-net-saat-v2";
+
+/**
  * Nöbetten gelen puantaj kayıtlarını (shift_type = NOBET) güncel net saat
  * kuralıyla yeniden hesaplar. Yalnızca farklı olan kayıtlar güncellenir.
  * (Eski kural 9–11 saatlik vardiyalarda yarım saat düşüyordu; yeni kural 1 saat.)
+ *
+ * **Bir kez** çalışır: sürüm işareti düşüldüyse hiçbir satıra dokunulmaz.
+ * Aksi hâlde açılışların her biri, kullanıcının puantaj ekranında elle
+ * düzelttiği nöbet saatini sessizce çizelge değerine geri yazardı — oysa
+ * `syncTimesheetFromSchedules` bilerek "elle girilen veri önceliklidir"
+ * kuralını uygular. Göç, ara dinlenme kuralı değişmiş eski bir kurulumun
+ * veritabanında yalnızca ilk açılışta gerekir.
  */
 export async function recalcNobetHours(): Promise<number> {
+  const applied = await db.select({ id: schemaVersions.id }).from(schemaVersions)
+    .where(eq(schemaVersions.id, NOBET_RULE_VERSION)).limit(1);
+  if (applied.length) return 0;
+
   const scheds = await db.select({
     personnelId: shiftSchedules.personnelId, date: shiftSchedules.scheduleDate,
     start: shiftSchedules.startTime, end: shiftSchedules.endTime,
@@ -62,13 +84,36 @@ export async function recalcNobetHours(): Promise<number> {
   for (const e of entries) {
     const t = totals.get(`${e.personnelId}|${e.date}`);
     if (t === undefined) continue;
-    const next = Math.round(t * 100) / 100;
+    // Günlük tavan burada da geçerli: eski/bozuk nöbet kayıtları (ör. 25:00–99:99)
+    // tek günde 24 saatin üstüne çıkamaz (bkz. clampDayHours).
+    const next = clampDayHours(t);
     if (Math.abs(next - e.hours) > 0.001) {
       await db.update(timesheetEntries).set({ hoursWorked: next }).where(eq(timesheetEntries.id, e.id));
       changed++;
     }
   }
+  // İşaret, göç gerçekten tamamlandığında düşülür (yarım kalan pass tekrarlansın).
+  await db.insert(schemaVersions).values({ id: NOBET_RULE_VERSION }).onConflictDoNothing();
   return changed;
+}
+
+/**
+ * Tek günde fiziksel olarak olanaksız puantaj saatlerini tavana çeker.
+ *
+ * Yazma uçları artık 24 saati reddediyor, ancak eski sürümlerin yeniden
+ * hesabı veya bozuk bir yedekten dönen satır `hours_worked > 24` bırakabilir;
+ * nöbet çizelgesindeki uçuk saat aralıkları da (25:00–99:99) eskiden olduğu
+ * gibi puantuya taşınmış olabilir. Tek SQL deyimiyle çalışır, tablo
+ * taraması kadar ucuzdur ve kullanıcı verisine biçim olarak dokunmaz.
+ */
+export async function repairTimesheetHours(): Promise<number> {
+  const tooHigh = await db.update(timesheetEntries)
+    .set({ hoursWorked: sql`LEAST(${timesheetEntries.hoursWorked}, ${MAX_SHIFT_HOURS})` })
+    .where(gt(timesheetEntries.hoursWorked, MAX_SHIFT_HOURS)).returning({ id: timesheetEntries.id });
+  const negative = await db.update(timesheetEntries)
+    .set({ hoursWorked: 0 })
+    .where(lt(timesheetEntries.hoursWorked, 0)).returning({ id: timesheetEntries.id });
+  return tooHigh.length + negative.length;
 }
 
 async function seedDatabase() {
@@ -212,7 +257,7 @@ async function seedDatabase() {
   const tsRows = [...totals.entries()]
     .map(([k, hrs]) => {
       const [personnelId, entryDate] = k.split("|");
-      return { personnelId, entryDate, shiftType: "NOBET", hoursWorked: Math.round(hrs * 100) / 100 };
+      return { personnelId, entryDate, shiftType: "NOBET", hoursWorked: clampDayHours(hrs) };
     })
     .filter(r => r.hoursWorked > 0);
   for (let i = 0; i < tsRows.length; i += 200) {
@@ -248,13 +293,26 @@ async function seedDatabase() {
   ]);
 }
 
+/**
+ * Bir güne yazılacak saati fiziksel aralığa çeker.
+ *
+ * Yazma uçları artık `HH:MM` dışındaki girdiyi reddediyor (bkz. `lib/validate`),
+ * ama eski/bozuk nöbet kayıtları (ör. `25:00–99:99`) hâlâ veritabanında durabilir.
+ * Bu hesap onların toplamını **olduğu gibi** puantuja taşıyıp tek günde ~74 saat
+ * üretmesin; uçuk değer burada durur ve günlük puantaj raporu gerçeği yansıtır.
+ */
+function clampDayHours(hours: number): number {
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.round(Math.min(hours, MAX_SHIFT_HOURS) * 100) / 100;
+}
+
 // ═════════════════════════════════════════════════════════════
 // Nöbet → Puantaj otomatik senkronu (kaynak projedeki DB trigger karşılığı)
 // ═════════════════════════════════════════════════════════════
 export async function syncTimesheetFromSchedules(personnelId: string, date: string) {
   const scheds = await db.select().from(shiftSchedules)
     .where(and(eq(shiftSchedules.personnelId, personnelId), eq(shiftSchedules.scheduleDate, date)));
-  const total = Math.round(scheds.reduce((s, x) => s + getShiftRangeMetrics(x.startTime, x.endTime).worked, 0) * 100) / 100;
+  const total = clampDayHours(scheds.reduce((s, x) => s + getShiftRangeMetrics(x.startTime, x.endTime).worked, 0));
   const existing = await db.select().from(timesheetEntries)
     .where(and(eq(timesheetEntries.personnelId, personnelId), eq(timesheetEntries.entryDate, date)));
   const row = existing[0];

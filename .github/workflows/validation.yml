@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npx next typegen
       - run: npx tsc --noEmit --pretty false
       - run: npm run lint
@@ -55,12 +55,32 @@ jobs:
             git diff -- drizzle | head -200
             exit 1
           fi
+      # Bağımlılıklar ürüne girdiği için (Windows paketi + Pages WASM) tam sürümle
+      # sabitli kalmalı; kayan aralık veya package.json ↔ kilit uyuşmazlığı burada düşer.
+      - name: Bağımlılık sabitliği kontrolü
+        run: node scripts/check-pinned-deps.mjs --installed
       - run: npm run build
       - name: Şemayı migration'lardan kur (test veritabanı)
         run: npx drizzle-kit migrate
       # Sunucu başlatma/kopyalama tek yerde: scripts/run-with-server.sh
-      - name: API, transaction, aktarim ve arayuz testleri
-        run: bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
+      # Her süit AYRI adım: Actions'ın ham günlüğü dışarıdan okunamadığında
+      # (günlük, erişimi kısıtlı bir blob alanına yönlendiriyor) hangi süitin
+      # düştüğü en azından adım adından okunabiliyor:
+      #   gh api repos/<depo>/actions/runs/<id>/jobs --jq '.jobs[].steps[]
+      #        | select(.conclusion=="failure") | .name'
+      # Şema güncellemesi scripts/ci-suite.sh içinde, her süitten önce.
+      - name: "Süit: settings-api (21 kontrol)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-settings-api.mjs"
+      - name: "Süit: backup-roundtrip (29 kontrol)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-backup-roundtrip.mjs"
+      - name: "Süit: settings-browser (Chrome, 17 kontrol)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-settings-browser.mjs"
+      - name: "Süit: admin-ui-browser (Chrome, yönetici giriş ekranı)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-ui-browser.mjs"
+      - name: "Süit: boot-recalc (8 kontrol, kendi sunucusunu kurar)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-boot-recalc.mjs"
+      - name: "Süit: admin-auth (52 kontrol, yönetici parolası/oturum)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-auth.mjs"
       # Özel nöbet grubu düzenleme/silme akışı: gerçek Postgres'te personel ve
       # nöbet sütunu taşıma, personelli grubun silinememesi, personelsiz grubun
       # sütunlarıyla silinmesi. DATABASE_URL iş düzeyinde, TEST_BASE_URL'i

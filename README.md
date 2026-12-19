@@ -26,15 +26,22 @@ süreçlerini tek panelden yöneten web uygulaması.
 - **Yedekleme** — Günlük otomatik + manuel yedek, kapanışta SQL yedeği,
   kurulum klasöründeki `backups` dizini ve klasör yolu, tek tıkla geri yükleme
   (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek
-- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (TC + soyad doğrulamalı,
-  hız sınırlı)
+- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (ad soyad **ya da**
+  TC + soyad ile; `src/app/personel/page.tsx`). TC tek başına kabul edilmez:
+  kimlik numarasını öğrenmek (eski belge, fotoğraf) tüm personelin izin gerekçesini
+  ve puantajını dökmeye yetmesin diye ikinci bir doğrulama istenir. İstemci başına
+  **hız sınırlı** (varsayılan dakika 25 sorgu; `P26_LOOKUP_RATE_LIMIT` /
+  `P26_LOOKUP_WINDOW_MS`).
+  ⚠ Soyad güçlü bir faktör değil, bir sayım engelidir: ekran hâlâ şifresizdir ve
+  yalnızca sorgulanan kişinin kendi kaydını döndürür. Kalan risk ve gerekçesi için
+  bkz. [INCELEME-RAPORU.md](INCELEME-RAPORU.md) (Y-4).
 
 ## Geliştirme Ortamı
 
 Gereksinimler: Node.js 24+, PostgreSQL 14+
 
 ```bash
-git clone https://github.com/KULLANICI/personel26.git
+git clone https://github.com/CehennemGibiyim/Personel26.git
 cd personel26
 npm install
 cp .env.example .env        # DATABASE_URL'i kendi PostgreSQL'inize göre düzenleyin
@@ -44,11 +51,63 @@ npm run dev                 # http://localhost:3000
 
 Üretim: `npm run build && npm start`
 
+> `npm start` akıllı başlatıcıdır (`scripts/start.mjs`): `.next/standalone/server.js`
+> varsa **onu** çalıştırır (Windows paketinin ve `scripts/run-with-server.sh`'in yolu;
+> statik dosyalar otomatik kopyalanır), yoksa `next start`'a düşer. Böylece
+> `output: "standalone"` uyarısı (`⚠ "next start" does not work with "output:
+> standalone"`) artık normal akışta görünmez. Doğrudan bağımsız sunucuyu
+> başlatmak isterseniz: `npm run start:standalone`.
+> Hiç derleme yoksa betik Türkçe bir mesajla çıkar — önce `npm run build`.
+> Not: `npm run pages:build` `.next` dizinini statik dışa aktarımla değiştirir ve
+> standalone çıktısını kaldırır; sonrasında paneli sunmak için `npm run build` gerekir.
+
 - `next build` artık `DATABASE_URL` olmadan da tamamlanır (CI/Windows paketleme için).
 - Uygulamayı **çalıştırırken** veritabanı gerekir: `.env` dosyasında `DATABASE_URL` tanımlayın.
 - **GitHub Pages'te panelin tamamı çalışır**: tarayıcı içi PostgreSQL (PGlite/WASM) sayesinde sunucu gerekmez, veriler tarayıcıda (IndexedDB) saklanır. Kurulum: **[WEB-YAYINLAMA.md](WEB-YAYINLAMA.md)**.
 - Kurumda birden çok kişi aynı veriyi kullanacaksa Vercel + Neon (sunucu tarafı PostgreSQL) kurulumunu kullanın.
-- İlk açılışta örnek veriler (3 servis, 15 personel, 6 aylık nöbet geçmişi) otomatik yüklenir.
+- İlk açılışta örnek veriler (3 servis, 24 personel, 3 vardiya şablonu, 6 aylık nöbet
+  geçmişi, 29 resmî tatil) otomatik yüklenir.
+
+## Yönetici parolası ve oturum
+
+Panel **varsayılan olarak şifresizdir** (kurum içi/ağda tek kullanıcı varsayımı).
+İsterseniz tüm yönetim panelini tek bir yönetici parolasıyla kilitleyebilirsiniz:
+
+1. Panele girin → **Ayarlar → Güvenlik & Parola** → parolayı belirleyin (en az 6 karakter).
+2. Sunucu kurulumunda ilk açılışı otomatikleştirebilirsiniz: `P26_ADMIN_PASSWORD="…" npm start`
+   ile başlatırsanız bu değer bir kez kabul edilir, veritabanına özeti yazılır ve
+   ortam değişkenini sonradan silebilirsiniz (`.env.example` içinde açıklaması var).
+
+Nasıl çalışır:
+
+| Konu | Davranış |
+| --- | --- |
+| Saklama | `app_settings` tablosunda `id = "admin"` satırı; **PBKDF2-SHA256, 210.000 tur**. Düz metin parola hiçbir yerde tutulmaz (JSON yedekte de yalnızca özet bulunur). |
+| Sunucu / Windows paketi | 12 saat geçerli **HttpOnly, SameSite=Lax** çerez. Karar noktası: `src/proxy.ts`. |
+| GitHub Pages (sunucusuz) | Çerez işlenmediği için oturum etiketi `localStorage`'da durur ve köprü her isteğe `x-p26-admin` başlığını ekler. Karar noktası: `src/lib/browser-db/bridge.ts`. |
+| Ortak kural | İki karar noktası da `src/lib/server/admin.ts` içindeki `decideAccess` fonksiyonunu kullanır; kurallar ayrışamaz. |
+| Arayüz | `src/components/AdminGate.tsx` kilitli durumda tüm panelin yerine giriş ekranını koyar; oturum dolduğunda kendiliğinden kilitlenir. |
+| Hız sınırı | Girişte 15 dakikada 10 **hatılı** deneme (429 + `Retry-After`), parola değişiminde 10 dakikada 5. Başarılı işlemler sayacı tüketmez. |
+| Parola değişimi | **Tüm oturumlar düşer** — imza sırrı döndürülür, eski çerez/etiket artık kabul edilmez.
+| Sır nerede? | `P26_SESSION_SECRET` verilmezse imza sırrı yönetici satırında saklanır (bellekte değil): `proxy.ts` ile route işleyicileri ayrı derleme birimi olabilir ve çok süreçli kurulumda bellek paylaşımı yoktur. |
+| Oturumu kapatmak | Etiket sunucu tarafında da iptal edilir (iptal listesi yönetici satırında tutulur; bellek içi değil, çünkü `proxy.ts` route'larla aynı modül örneğini paylaşmaz). |
+| Kurtarma | Parola unutulursa: `delete from app_settings where id = 'admin';` (veya Windows kurulumunda veritabanı dosyasını yedekleyip aynı satırı silmek). Veriler silinmez. |
+
+Kapsam dışı (bilinçli):
+
+- **`/personel` sorgu ekranı açıktır** — personelin kendi nöbet/izin bilgisine
+  bakması içindir; hız sınırı + TC'ye ek ikinci faktör (soyad) ile korunuyor.
+- **`/api/health`** izleme uçları ve **`/api/personel-lookup`** herkese açık listededir
+  (`PUBLIC_API_PATHS`). Yeni bir API eklerken bu liste dokunmazsanız **otomatik korumalı** olur.
+- Rol/yetki ayrımı ve çok kullanıcı yoktur: tek yönetici, tek parola.
+- GitHub Pages sürümünde veritabanı zaten kullanıcının tarayıcısında durduğundan
+  kilit bir **ekran kilidi** düzeyindedir; cihazı paylaşan kişiler tarayıcı
+  verilerine ulaşabilir. İnternete açık kurulumda HTTPS ve erişim kısıtı yine de gereklidir.
+- Panel yeniden başladığında (en azından `P26_SESSION_SECRET` tanımlı değilse)
+  oturumlar düşer; tekrar giriş gerekir.
+
+Testler: `scripts/test-admin-auth.mjs` (52 kontrol, HTTP + proxy), `scripts/pages-smoke-test.mjs`
+içindeki PGlite bölümü (13 kontrol, köprü) ve `scripts/test-admin-ui-browser.mjs` (giriş ekranı).
 
 ## Web'de Yayınlama (GitHub Pages / Vercel)
 
@@ -97,12 +156,57 @@ windows/                # taşınabilir paket + Inno Setup kurulum scriptleri
 scripts/                # tarayıcı testleri, arayüz önizleme üretici
 ```
 
+## Bağımlılık sürümleri
+
+`dependencies` içindeki **her** paket tam sürümle sabittir (`"next": "16.4.5"` gibi;
+`^`/`~` yok). Neden: bu uygulama iki yere ürün olarak paketleniyor — Windows
+taınabilir sürümü (`.next/standalone` sunucusu + gömülü Node) ve GitHub Pages
+sürümü (tarayıcıda çalışan PGlite/WASM). Kayan bir aralık, kilit dosyası
+yenilendiğinde ya da `npm install` ile bağımlılık ağacı çözümlendiğinde ürüne
+sessizce başka bir sürüm sokar; nitekim `next: ^16.3.7` tanımı kilitte 16.4.5'e
+kaymıştı. Geliştirme araçları (`devDependencies`) ürüne girmediği için serbesttir —
+tek istisna `eslint-config-next`, ki Next'in lint kuralları derleyiciyle birlikte
+geldiğinden **`next` ile aynı sürümde** tutulur.
+
+Denetim `npm run check:deps` betiğindedir (CI'da "Bağımlılık sabitliği kontrolü"
+adımı): kayan aralık, `package.json` ↔ `package-lock.json` uyuşmazlığı ve
+`eslint-config-next`/`next` uyumsuzluğunu yakalar.
+
+Yükseltme usulü (ikisini birlikte, tam sürümle):
+
+```bash
+npm install next@16.5.3 eslint-config-next@16.5.3 --save-exact
+npm run check:deps && npm run typecheck && npm run lint \
+  && npm run build && npm run pages:build && npm run smoke
+```
+
 ## Testler
 
 ```bash
-node scripts/browser-test.mjs            # gerçek Chrome: yükleme + tüm sayfa geçişleri
+npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
+bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
+                                   # settings-api 21 · backup-roundtrip 29 · settings-browser ·
+                                   # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
+bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
+node scripts/pages-smoke-test.mjs  # 89 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
+npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?
 ```
+
+CI'da her test süiti **ayrı adım** olarak koşar ve `scripts/ci-suite.sh` süit
+düştüğünde hangi kontrolün öldüğünü `::error::` satırıyla **anotasyon** olarak
+yayar. Actions'ın ham günlüğü dışarıdan (ör. kısıtlı ağlarda) okunamazken
+anotasyonlar API ile okunabilir:
+
+```bash
+gh api repos/CehennemGibiyim/Personel26/check-runs/<id>/annotations --jq '.[].message'
+```
+
+PGlite tabanlı süitler (`test-server-smoke`, `test-boot-recalc`, `ci-api-tests.sh`)
+`DATABASE_URL` + `TEST_BASE_URL` ile koşar ve veritabanı adının `test`/`smoke`
+içermesini ister; farklı adlı bir veritabanında bilinçli çalıştırmak için
+`P26_SMOKE_ALLOW_UNSAFE=1` verin.
 
 ## Lisans
 

@@ -2,7 +2,8 @@ import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { exportSql, validateBackup, restoreBackup, writeBackup } from "@/lib/server/backups";
 import { SCHEMA_UPDATE_SQL, SCHEMA_VERSION, schemaUpdateStatements } from "@/lib/schema-updates";
-import { logActivity, requireSameOrigin } from "@/lib/server/settings";
+import { logActivity } from "@/lib/server/settings";
+import { denyCrossOrigin } from "@/lib/server/guard";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
@@ -12,8 +13,11 @@ export async function GET(request: Request) {
   } catch { return Response.json({ error: "SQL oluşturulamadı." }, { status: 500 }); }
 }
 export async function POST(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const text = await request.text();
     if (text.length > 30 * 1024 * 1024) return Response.json({ error: "Yedek dosyası en fazla 30 MB olabilir." }, { status: 413 });
     const body = JSON.parse(text);

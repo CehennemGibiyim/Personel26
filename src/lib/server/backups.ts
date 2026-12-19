@@ -3,6 +3,7 @@ import { departments, holidays, personnel, shiftTemplates, shiftSchedules, leave
 import { and, eq, gte, desc, inArray, getTableColumns, getTableName } from "drizzle-orm";
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import { getSettings, logActivity } from "@/lib/server/settings";
+import { ADMIN_ROW_ID } from "@/lib/admin-auth";
 import { DEFAULT_SETTINGS, validateSettings } from "@/lib/settings";
 export const BACKUP_TABLES = {
   departments, holidays, personnel, shift_templates: shiftTemplates, duty_columns: dutyColumns,
@@ -89,15 +90,26 @@ export async function ensureDailyBackup() {
 export async function restoreBackup(input: unknown) {
   const payload = validateBackup(input);
   await writeBackup("SAFETY");
+  // Yönetici kilidi yedekte yoksa (yedek parola belirlenmeden önce alınmışsa)
+  // geri yükleme paneli şifresiz bırakmasın: mevcut parola kaydı korunur.
+  const adminBefore = (await db.select().from(appSettings).where(eq(appSettings.id, ADMIN_ROW_ID)))[0] ?? null;
+  const payloadHasAdmin = (payload.app_settings ?? []).some((row) => row?.id === ADMIN_ROW_ID);
+  const keepAdmin = !payloadHasAdmin && adminBefore !== null;
   await db.transaction(async tx => {
     for (const key of DELETE_ORDER) if (payload[key] !== undefined) await tx.delete(BACKUP_TABLES[key]);
     async function insertRows(table: AnyPgTable, rows: Record<string, unknown>[]) {
       for (let i = 0; i < rows.length; i += 100) await tx.insert(table).values(rows.slice(i, i + 100));
     }
     for (const key of keys) if (payload[key]?.length) await insertRows(BACKUP_TABLES[key], payload[key]);
-    await tx.insert(activityLogs).values({ action: "RESTORE", description: "Veriler yedekten geri yüklendi. İşlem öncesi güvenlik yedeği saklandı." });
+    if (keepAdmin && adminBefore) await tx.insert(appSettings).values(adminBefore);
+    await tx.insert(activityLogs).values({
+      action: "RESTORE",
+      description: keepAdmin
+        ? "Veriler yedekten geri yüklendi. İşlem öncesi güvenlik yedeği saklandı. Yönetici parolası yedekte bulunmadığı için korunmuştur."
+        : "Veriler yedekten geri yüklendi. İşlem öncesi güvenlik yedeği saklandı.",
+    });
   });
-  return { ok: true };
+  return { ok: true, adminPreserved: keepAdmin };
 }
 function literal(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
