@@ -62,13 +62,18 @@ function matchesFullName(person: { name?: string | null; fullName?: string | nul
 }
 
 /**
- * Şifresiz, salt-okunur personel sorgusu. Üç yöntem desteklenir:
- *   • yalnızca TC Kimlik No (11 hane),
- *   • yalnızca Ad Soyad (en az 2 sözcük; birden fazla kişiyle eşleşirse reddedilir),
- *   • TC + soyad (eski yöntem, geriye dönük uyumluluk).
+ * Şifresiz, salt-okunur personel sorgusu. İki yöntem desteklenir:
+ *   • **TC + soyad** (ikisi birlikte zorunlu),
+ *   • yalnızca **Ad Soyad** (en az 2 sözcük; birden fazla kişiyle eşleşirse reddedilir).
  * Doğrulanan kişinin kendi nöbet, izin ve puantaj verisi döner.
- * Eski açıklama:
- * 11 haneli TC + soyad doğrulanırsa o kişinin kendi nöbet, izin ve puantaj verisi döner.
+ *
+ * **Neden tek başına TC yetmiyor?** TC Kimlik Numarası bir kimlik doğrulama
+ * aracına dönüşmez: kurumdaki bir kişinin TC'sini öğrenmek (eski belge, fotoğraf,
+ * sözlü) yeterli olduğundan, tek faktörle tüm personelin izin gerekçesi ve puantajı
+ * dökülebilirdi. Soyad, körlemesine listeye karşı (sırayla TC deneyerek veri
+ * çekme) ek bir engel oluşturur. Bu **güçlü bir faktör değil, sayım engelidir**:
+ * gerçek çözüm şifreli oturumdur (bkz. İNCELEME-RAPORU.md Y-4 notu). Ekran
+ * salt-okunur kalır ve yalnızca sorgulanan kişinin kendi kaydını döndürür.
  */
 /**
  * Şifresiz sorgu ekranı için davranış hız sınırı.
@@ -115,18 +120,13 @@ export async function POST(req: Request) {
       }
       person = found[0];
     } else if (tc && !surname) {
-      // — Yalnızca TC Kimlik No ile sorgu —
-      if (tc.length !== 11) {
-        return Response.json({ error: "Lütfen 11 haneli TC Kimlik Numaranızı girin." }, { status: 400 });
-      }
-      const matches = await db.select().from(personnel)
-        .where(and(eq(personnel.tcNo, tc), eq(personnel.isActive, true))).limit(2);
-      if (matches.length === 0) {
-        return Response.json({ error: "Girdiğiniz TC Kimlik Numarasına ait aktif personel kaydı bulunamadı." }, { status: 404 });
-      }
-      person = matches[0];
+      // — Yalnızca TC ile sorgu KAPALI (Y-4a): ikinci faktör zorunlu —
+      return Response.json(
+        { error: "Güvenlik nedeniyle TC ile sorgu için soyadınızı da girmeniz gerekiyor. Alternatif olarak Ad Soyad ile sorgulayabilirsiniz." },
+        { status: 400 },
+      );
     } else {
-      // — TC + soyad (eski yöntem) —
+      // — TC + soyad —
       if (!tc || tc.length !== 11) {
         return Response.json({ error: "Lütfen 11 haneli TC Kimlik Numaranızı girin." }, { status: 400 });
       }

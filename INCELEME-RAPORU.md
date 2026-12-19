@@ -1,6 +1,6 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** Beş tur düzeltme yapıldı.
+> **Durum (19.12.2026):** Altı tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
 >    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
@@ -14,14 +14,16 @@
 > açılışta çalışıyor, `clampDayHours` tavanını atlıyor ve kullanıcının puantaj
 > ekranında elle düzelttiği saati geri yazıyordu. Yeni `scripts/test-boot-recalc.mjs`
 > paneli gerçekten yeniden başlatarak (8 kontrol) bunu doğruluyor; CI'a bağlandı.
+> 6. tur: **Y-4 (a) kapandı** — "yalnızca TC" modu kaldırıldı; TC ile sorgu artık
+> **soyad** ister (ekran + API + iki süit + README birlikte güncellendi).
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
-> `test-server-smoke` **75 kontrol** (girdi doğrulama, okuma ucu, izin
-> bakiyesi/kesişimi ve hız sınırı dahil), `test-settings-api` 21,
-> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75,
-> `test-boot-recalc` 8 → **287 kontrol, 0 başarısız** (taze PGlite veritabanında,
+> `test-server-smoke` **79 kontrol** (girdi doğrulama, okuma ucu, izin
+> bakiyesi/kesişimi, hız sınırı ve ikinci faktör dahil), `test-settings-api` 21,
+> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` **76**,
+> `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
 > `drizzle-kit migrate` sonrası).
-> **Kalan:** Y-4 (a) — tek faktörlü sorgu ekranı (ürün kararı), `next` caretunun
-> sabitlenmesi ve D-5'in kalanı.
+> **Kalan:** `next` caretunun sabitlenmesi (bilinçli erteleme) ve sorgu ekranının
+> şifresiz kalması (kimlik doğrulama ayrı bir ürün kararıdır).
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -146,7 +148,7 @@ onaya döndürebiliyor; üstelik izin puantaja tekrar yazılıyor.
 **Çözüm:** `if (current.status !== "PENDING") return 400`; `approvalStage === "DONE"` iken
 onay adımı reddedilsin; izin bakiyesi/düşümü de buna göre korunsun.
 
-### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — 🟡 KISMEN DÜZELTİLDİ (hız sınırı + TC mükerrerliği + izin bakiyesi geldi)
+### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — ✅ DÜZELTİLDİ (hız sınırı, TC mükerrerliği, izin bakiyesi ve ikinci faktör)
 `src/app/api/personel-lookup/route.ts:71` — "yalnızca TC" modu, TC'yi bilen herkese
 o kişinin **nöbet, izin (gerekçe dâhil), puantaj ve bakiye** verisini veriyor.
 Ayrıca README "şifresiz … (TC + soyad doğrulamalı, **hız sınırlı**)" diyor;
@@ -185,11 +187,26 @@ vekil tarafında da uygulanmalı (modül başlığında notlu).
 türünde o yılın onaylı kullanımını `annualLeaveBalance` ile karşılaştırıp
 aşımda 409 veriyor (bakiye alanı boşsa kontrol atlanır — eski kayıtlar kilitlenmez),
 (iii) `daysCount ≤ 0` üreten tarih aralığı 400'e düşüyor.
-**Kalan (a şıkkı — ürün kararı):** tek faktör. `src/app/personel/page.tsx` bilerek
-"ya ad soyad **ya da** yalnızca TC" ile sorguluyor ve `pages-smoke-test.mjs:285` bu
-davranışı test ediyor; TC'yi öğrenmek (eski belge, sözlü) yeterli olduğundan
-başkasının izin gerekçesini/puantajını görme riski devam ediyor. İkinci faktör
-zorunlu yapılırsa hem ekran hem o test güncellenmeli — tek taraflı kırılmadı.
+**Yapılan (a şıkkı — 6. tur):** "yalnızca TC" modu kaldırıldı; TC ile sorgu artık
+**soyad** ister (ad soyad modu aynı kalır). Ekran, API, her iki süit ve README birlikte
+güncellendi — kullanıcı akışı bilinçli olarak değiştirildi (onay: 6. tur).
+- `POST /api/personel-lookup`: `tcNo` var ama `surname` yoksa → **400**
+  "Güvenlik nedeniyle TC ile sorgu için soyadınızı da girmeniz gerekiyor…"
+  (mevcut `.limit(2)` "ilk eşleşeni döndür" yolu böylece tamamen kalktı;
+  mükerrer TC durumunda artık yalnızca `.limit(5)` + soyad eşleşmesi var.)
+- `src/app/personel/page.tsx`: TC moduna **Soyad** alanı eklendi; düğme
+  11 hane + en az 2 karakter soyad olmadan etkin değil; hızlı örnek düğmeleri
+  (AYŞE ÇELİK / MEHMET ŞAHİN) soyadla birlikte dolduruluyor; ekran altındaki
+  "şifre gerektirmez" notu doğrulamayı anlatacak biçimde güncellendi.
+- Doğrulanmış regresyon: `test-server-smoke` 12) bölümü (yalnızca TC → 400,
+  TC + yanlış soyad → 400, bozuk TC + soyad → 400, TC + doğru soyad → 200 ve
+  harf duyarsız eşleşme) ve `pages-smoke-test` (400 + Türkçe mesaj, yanlış
+  soyad 400, ad soyad modu aynı kişiyi buluyor).
+**Dürüst sınırlandırma:** soyad, TC kadar gizli değildir — genelde aynı kimlik
+belgesinde birlikte durur. Bu değişiklik **kimlik doğrulama değil, sayım
+engeli**dir: rastgele TC üreterek toplu veri çekmeyi durdurur, ama belirli bir
+kişiyi hedef alan (TC + soyad bilen) birini durdurmaz. Gerçek çözüm şifreli
+oturumdur; o ayrı bir ürün kararısıdır ve bu raporun kapsamı dışında bırakılmıştır.
 Regresyon: `test-server-smoke` 11) ve 12) bölümleri (bakiye 409, kesişen talep 409,
 art arda sorguların 429 + `Retry-After` üretmesi).
 
@@ -390,8 +407,8 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
 5. ~~**Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines`
    (O-1…O-4), doküman tazeliği (D-1…D-5)~~ **YAPILDI** — O-1, O-3, O-4 ve D-1…D-4
-   kapandı; D-5 kısmen (bkz. madnotları). Kalan: `next` caretunun sabitlenmesi
-   (bilinçli ertelendi) ve **Y-4** hız sınırı + ikinci faktör / izin bakiyesi.
+   kapandı; D-5 6. turda kapandı (bkz. madnotları). 4. ve 6. turlarda **Y-4**
+   tamamlandı: hız sınırı (4. tur) + ikinci faktör ve izin bakiyesi/kesişimi.
 6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
    (44 → **70**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
    30 Şubat ve `GG.AA.YYYY`, UUID olmayan kimlikler, ay 12 / yıl 1800, `25:00` vardiya

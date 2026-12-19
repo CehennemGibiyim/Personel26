@@ -281,11 +281,13 @@ const { res: lookupRes, data: lookup } = await json("/api/personel-lookup", post
 check("POST /api/personel-lookup (personel sorgu)", lookupRes.status === 200, `durum ${lookupRes.status} ${JSON.stringify(lookup).slice(0, 120)}`);
 check("Sorgu sonucu nöbet/izin verisi içeriyor", Array.isArray(lookup.schedules) || Array.isArray(lookup.entries) || Boolean(lookup.person), JSON.stringify(Object.keys(lookup)).slice(0, 140));
 
-// Yalnızca TC ile ve yalnızca ad soyad ile sorgu
+// TC ile sorgu ikinci faktör ister; ad soyad tek başına yeterlidir.
 const { res: tcOnlyRes, data: tcOnly } = await json("/api/personel-lookup", post({ tcNo: "10000000146" }));
-check("Personel sorgu: yalnızca TC", tcOnlyRes.status === 200 && Boolean(tcOnly.person?.name), `durum ${tcOnlyRes.status} ${JSON.stringify(tcOnly).slice(0, 100)}`);
+check("Personel sorgu: yalnızca TC reddedilir (400)", tcOnlyRes.status === 400 && /soyad/i.test(tcOnly.error ?? ""), `durum ${tcOnlyRes.status} ${JSON.stringify(tcOnly).slice(0, 100)}`);
+const { res: tcWrongRes, data: tcWrong } = await json("/api/personel-lookup", post({ tcNo: "10000000146", surname: "DEMİR" }));
+check("Personel sorgu: TC + yanlış soyad reddedilir (400)", tcWrongRes.status === 400 && /eşleşmedi/i.test(tcWrong.error ?? ""), `durum ${tcWrongRes.status} ${JSON.stringify(tcWrong).slice(0, 100)}`);
 const { res: nameOnlyRes, data: nameOnly } = await json("/api/personel-lookup", post({ fullName: "ayşe çelik" }));
-check("Personel sorgu: yalnızca ad soyad (harf duyarsız)", nameOnlyRes.status === 200 && nameOnly.person?.id === tcOnly.person?.id, `durum ${nameOnlyRes.status} ${JSON.stringify(nameOnly).slice(0, 100)}`);
+check("Personel sorgu: yalnızca ad soyad (harf duyarsız)", nameOnlyRes.status === 200 && nameOnly.person?.id === lookup.person?.id, `durum ${nameOnlyRes.status} ${JSON.stringify(nameOnly).slice(0, 100)}`);
 const { res: oneWordRes } = await json("/api/personel-lookup", post({ fullName: "Çelik" }));
 check("Personel sorgu: tek sözcük reddedilir (400)", oneWordRes.status === 400, `durum ${oneWordRes.status}`);
 const { res: noNameRes } = await json("/api/personel-lookup", post({ fullName: "Olmayan Kişi" }));

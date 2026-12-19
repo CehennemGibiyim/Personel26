@@ -26,11 +26,15 @@ süreçlerini tek panelden yöneten web uygulaması.
 - **Yedekleme** — Günlük otomatik + manuel yedek, kapanışta SQL yedeği,
   kurulum klasöründeki `backups` dizini ve klasör yolu, tek tıkla geri yükleme
   (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek
-- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (yalnızca ad soyad
-  veya yalnızca TC ile; `src/app/personel/page.tsx`). İstemci başına **hız sınırlı**
-  (varsayılan dakika 25 sorgu; `P26_LOOKUP_RATE_LIMIT` / `P26_LOOKUP_WINDOW_MS`).
-  ⚠ Tek faktörlü tasarım bilinçlidir: TC'yi bilen kişi kendi kaydını görür;
-  başkasının kaydına erişim riski için bkz. [INCELEME-RAPORU.md](INCELEME-RAPORU.md) (Y-4).
+- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (ad soyad **ya da**
+  TC + soyad ile; `src/app/personel/page.tsx`). TC tek başına kabul edilmez:
+  kimlik numarasını öğrenmek (eski belge, fotoğraf) tüm personelin izin gerekçesini
+  ve puantajını dökmeye yetmesin diye ikinci bir doğrulama istenir. İstemci başına
+  **hız sınırlı** (varsayılan dakika 25 sorgu; `P26_LOOKUP_RATE_LIMIT` /
+  `P26_LOOKUP_WINDOW_MS`).
+  ⚠ Soyad güçlü bir faktör değil, bir sayım engelidir: ekran hâlâ şifresizdir ve
+  yalnızca sorgulanan kişinin kendi kaydını döndürür. Kalan risk ve gerekçesi için
+  bkz. [INCELEME-RAPORU.md](INCELEME-RAPORU.md) (Y-4).
 
 ## Geliştirme Ortamı
 

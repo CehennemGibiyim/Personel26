@@ -36,6 +36,8 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 export default function PersonelSelfService() {
   const [mode, setMode] = useState<"tc" | "name">("tc");
   const [tc, setTc] = useState("");
+  // TC ile sorgu artık ikinci faktör istiyor (Y-4a): soyad olmadan API 400 döner.
+  const [surname, setSurname] = useState("");
   const [fullName, setFullName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,12 +47,21 @@ export default function PersonelSelfService() {
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth());
 
-  async function lookup(targetYear?: number, targetMonth?: number, override?: { mode: "tc" | "name"; value: string }) {
+  async function lookup(
+    targetYear?: number,
+    targetMonth?: number,
+    override?: { mode: "tc" | "name"; value: string; surname?: string },
+  ) {
     const qMode = override?.mode ?? mode;
     const qValue = (override?.value ?? (qMode === "tc" ? tc : fullName)).trim();
+    const qSurname = (override?.surname ?? surname).trim();
     if (qMode === "tc") {
       if (qValue.length !== 11) {
         setErr("Lütfen 11 haneli TC Kimlik Numaranızı girin.");
+        return;
+      }
+      if (qSurname.length < 2) {
+        setErr("TC ile sorgu için soyadınızı da girin.");
         return;
       }
     } else if (qValue.split(/\s+/).filter(Boolean).length < 2) {
@@ -64,7 +75,7 @@ export default function PersonelSelfService() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(qMode === "tc" ? { tcNo: qValue } : { fullName: qValue }),
+          ...(qMode === "tc" ? { tcNo: qValue, surname: qSurname } : { fullName: qValue }),
           year: targetYear ?? year,
           month: targetMonth ?? month,
         }),
@@ -81,13 +92,16 @@ export default function PersonelSelfService() {
     }
   }
 
-  function fillDemoAndLookup(demoTc: string) {
+  function fillDemoAndLookup(demoTc: string, demoSurname: string) {
     setMode("tc");
     setTc(demoTc);
-    lookup(year, month, { mode: "tc", value: demoTc });
+    setSurname(demoSurname);
+    lookup(year, month, { mode: "tc", value: demoTc, surname: demoSurname });
   }
 
-  const canSubmit = mode === "tc" ? tc.length === 11 : fullName.trim().split(/\s+/).filter(Boolean).length >= 2;
+  const canSubmit = mode === "tc"
+    ? tc.length === 11 && surname.trim().length >= 2
+    : fullName.trim().split(/\s+/).filter(Boolean).length >= 2;
 
   if (!result) {
     return (
@@ -99,7 +113,7 @@ export default function PersonelSelfService() {
             </div>
             <h1 className="text-sm font-black text-white" style={{ fontFamily: "var(--font-grotesk)" }}>Personel Bilgi Ekranı</h1>
             <p className="text-white/40 text-xs mt-1.5 max-w-xs leading-relaxed">
-              Kendi nöbet listenizi, izin durumunuzu ve puantaj özetinizi görüntülemek için TC Kimlik No ile veya Ad Soyad ile sorgulayın.
+              Kendi nöbet listenizi, izin durumunuzu ve puantaj özetinizi görüntülemek için TC Kimlik No + soyadınızı ya da Ad Soyadınızı girin.
             </p>
           </div>
 
@@ -120,17 +134,30 @@ export default function PersonelSelfService() {
               ))}
             </div>
             {mode === "tc" ? (
-              <div>
-                <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">TC Kimlik No</label>
-                <input
-                  value={tc}
-                  inputMode="numeric"
-                  autoFocus
-                  onChange={e => setTc(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                  onKeyDown={e => e.key === "Enter" && lookup()}
-                  placeholder="11 haneli TC kimlik numaranız"
-                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25 tracking-widest"
-                />
+              <div className="space-y-3">
+                <div>
+                  <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">TC Kimlik No</label>
+                  <input
+                    value={tc}
+                    inputMode="numeric"
+                    autoFocus
+                    onChange={e => setTc(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                    onKeyDown={e => e.key === "Enter" && lookup()}
+                    placeholder="11 haneli TC kimlik numaranız"
+                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25 tracking-widest"
+                  />
+                </div>
+                <div>
+                  <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">Soyad</label>
+                  <input
+                    value={surname}
+                    autoComplete="off"
+                    onChange={e => setSurname(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && lookup()}
+                    placeholder="Soyadınız (güvenlik doğrulaması)"
+                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25"
+                  />
+                </div>
               </div>
             ) : (
               <div>
@@ -167,7 +194,7 @@ export default function PersonelSelfService() {
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => fillDemoAndLookup("10000000146")}
+                  onClick={() => fillDemoAndLookup("10000000146", "ÇELİK")}
                   className="px-2.5 py-1.5 rounded-lg bg-white/[.05] border border-white/10 hover:border-emerald-400/40 text-left text-xs text-white/80 hover:text-white transition cursor-pointer"
                 >
                   <span className="block font-bold text-emerald-300">AYŞE ÇELİK</span>
@@ -175,7 +202,7 @@ export default function PersonelSelfService() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => fillDemoAndLookup("10000000236")}
+                  onClick={() => fillDemoAndLookup("10000000236", "ŞAHİN")}
                   className="px-2.5 py-1.5 rounded-lg bg-white/[.05] border border-white/10 hover:border-emerald-400/40 text-left text-xs text-white/80 hover:text-white transition cursor-pointer"
                 >
                   <span className="block font-bold text-sky-300">MEHMET ŞAHİN</span>
@@ -186,7 +213,7 @@ export default function PersonelSelfService() {
           </div>
 
           <p className="text-white/25 text-[10px] text-center flex items-center justify-center gap-1.5">
-            <ShieldCheck className="w-3 h-3" /> Bu ekran salt-okunurdur; şifre gerektirmez ve yalnızca kendi bilgilerinizi gösterir.
+            <ShieldCheck className="w-3 h-3" /> Bu ekran salt-okunurdur; şifre istemez, ancak TC ile sorguda soyad doğrulaması yapılır.
           </p>
           <div className="text-center">
             <Link href="/" className="text-sky-400/80 hover:text-sky-300 text-xs font-semibold inline-flex items-center gap-1 transition">

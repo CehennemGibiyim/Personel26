@@ -151,6 +151,12 @@ try {
   await page.goto(base + '/personel', { waitUntil: 'networkidle0' });
   check('Personel sorgu ekranı uygulama içinde açıldı', await page.$('input[inputmode="numeric"]') !== null);
   await page.locator('input[inputmode="numeric"]').fill('10000000146');
+  // TC tek başına yetmez (Y-4a): soyad alanı doldurulmadan düğme etkin değil.
+  check('TC yalnız başına sorguyu etkinleştirmiyor', await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Bilgilerimi Getir'));
+    return Boolean(btn && btn.disabled);
+  }));
+  await page.locator('input[placeholder^="Soyadınız"]').fill('ÇELİK');
   await clickText('button', 'Bilgilerimi Getir');
   await page.waitForFunction(() => document.body.textContent.includes('AYŞE ÇELİK'));
   check('Personel sorgu sonucu görüntülendi', await page.evaluate(() => document.body.textContent.includes('Nöbet')));

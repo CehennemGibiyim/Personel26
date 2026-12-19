@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
  *   6. Hata yolları         → 400 doğrulama, 409 grup koruması ve vardiya çakışması
  *   7. Kaynak denetimi      → yabancı Origin ile yazma/silme 403, aynı kaynak çalışır
  *   8. Onay akışı           → 3 aşama + reddedilen talebin tek adımla geri alınamaması
+ *   9. Sorgu ekranı         → ikinci faktör (TC + soyad) ve istemci başına hız sınırı
  *
  * Ayarlar:
  *   TEST_BASE_URL       sunucu adresi (varsayılan http://127.0.0.1:3000)
@@ -640,7 +641,32 @@ try {
   );
   await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id: overlapId }) });
 
-  // 12) Sorgu ekranı hız sınırı (Y-4) ───────────────────────────────────────
+  // 12) Sorgu ekranında ikinci faktör (Y-4a) ────────────────────────────────
+  // TC'yi öğrenmek (eski belge, fotoğraf, sözlü) tek başına yeterli olmamalı:
+  // ekranda TC ile sorgu artık soyad doğrulaması ister.
+  await expectError(
+    "Yalnızca TC ile sorgu reddedildi (400, ikinci faktör zorunlu)", "POST", "/api/personel-lookup",
+    { tcNo: "10000000146" }, 400, "soyad",
+  );
+  await expectError(
+    "TC + yanlış soyad reddedildi (400)", "POST", "/api/personel-lookup",
+    { tcNo: "10000000146", surname: "YANLISSOYAD" }, 400, "eşleşmedi",
+  );
+  await expectError(
+    "Bozuk TC + soyad kombinasyonu reddedildi (400)", "POST", "/api/personel-lookup",
+    { tcNo: "1234", surname: "ÇELİK" }, 400, "11 haneli",
+  );
+  const secondFactor = await request("/api/personel-lookup", {
+    method: "POST",
+    body: JSON.stringify({ tcNo: "10000000146", surname: "çelik" }),
+  });
+  check(
+    "TC + doğru soyad sorguyu açıyor (harf duyarsız)",
+    Boolean(secondFactor?.person?.name) && Array.isArray(secondFactor.entries),
+    JSON.stringify(secondFactor?.person ?? {}).slice(0, 80),
+  );
+
+  // 13) Sorgu ekranı hız sınırı (Y-4) ───────────────────────────────────────
   // README uzun süredir "hız sınırlı" diyordu; artık gerçekten sınır var.
   let lookupLimited = null;
   for (let i = 0; i < 40; i++) {
