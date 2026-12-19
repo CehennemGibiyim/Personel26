@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  # scripts/run-with-server.sh test düşüşü gerçekleşirse günlüğün sonunu bir
+  # check-run açıklaması olarak yayınlar (Actions ham günlüğü her yerden
+  # okunamıyor). Yalnızca kendi koşusuna yazar;PR/issue yetkisi verilmez.
+  checks: write
 # Aynı dal için art arda gelen push'larda eski koşuyu iptal et: yalnızca son
 # commit doğrulanır, maliyet ve yanıltıcı "main kırıldı" bildirimi azalır.
 concurrency:

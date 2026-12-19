@@ -192,6 +192,11 @@ node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon g�
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?
 ```
 
+`scripts/run-with-server.sh` test adımı düştüğünde sunucu günlüğünün sonunu bir
+**check-run açıklaması** olarak GitHub API'sine yazar (`checks: write` yetkisi;
+yalnızca kendi koşusuna yazar). Böylece Actions sayfasını açamayan ortamlardan
+bile "hangi kontrol, hangi satırda düştü" görülebilir.
+
 PGlite tabanlı süitler (`test-server-smoke`, `test-boot-recalc`, `ci-api-tests.sh`)
 `DATABASE_URL` + `TEST_BASE_URL` ile koşar ve veritabanı adının `test`/`smoke`
 içermesini ister; farklı adlı bir veritabanında bilinçli çalıştırmak için

@@ -4,7 +4,7 @@ import { ensureSeeded, getBootstrap, ensureDailyBackup } from "@/lib/server/core
 import AppShell, { type BootstrapPayload } from "@/components/AppShell";
 import BrowserDbGate from "@/components/BrowserDbGate";
 import AdminGate from "@/components/AdminGate";
-import { hasValidSessionFromToken } from "@/lib/server/admin";
+import { hasValidSessionFromToken, isAuthEnabled } from "@/lib/server/admin";
 import { ADMIN_COOKIE } from "@/lib/admin-auth";
 
 /**
@@ -34,6 +34,7 @@ export default async function Home() {
   // yüklemesini kesiyoruz: `/api/*` zaten src/proxy.ts ile korumalı, ama bu
   // sayfadaki SSR yüklemesi proxy'den geçmediği için tek istisnadır.
   const cookieStore = await cookies();
+  const authEnabled = await isAuthEnabled();
   const authorized = await hasValidSessionFromToken(cookieStore.get(ADMIN_COOKIE)?.value ?? null);
 
   // Sunucu tarafında veriyi hazırla; olası bir hata sayfayı düşürmesin —
@@ -54,7 +55,7 @@ export default async function Home() {
     }
   }
   return (
-    <AdminGate>
+    <AdminGate initial={{ enabled: authEnabled, authenticated: !authEnabled || authorized }}>
       <AppShell initialData={data} />
     </AdminGate>
   );

@@ -21,8 +21,19 @@ import { LockKeyhole, LogOut, ShieldCheck, Loader2 } from "lucide-react";
 import { ADMIN_TOKEN_EVENT } from "@/lib/admin-auth";
 import { fetchAuthStatus, loginAdmin, logoutAdmin, watchUnauthorized, type AuthStatus } from "@/lib/admin-client";
 
-export default function AdminGate({ children }: { children: React.ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus | null>(null);
+export default function AdminGate({
+  children,
+  initial,
+}: {
+  children: React.ReactNode;
+  /**
+   * Sunucu bileşeninin (`src/app/page.tsx`) zaten bildigi durum. Verilirse ilk
+   * render beklemeden çocuk çizilir — aksi halde her açılışta "Panel yükleniyor"
+   * ekranı görünür ve panelin sunucu tarafı çıktısı boşa gider.
+   */
+  initial?: AuthStatus;
+}) {
+  const [status, setStatus] = useState<AuthStatus | null>(initial ?? null);
 
   // Durum sunucudan alınıp Promise çözüldükten sonra uygulanıyor: efekt
   // gövdesinde eşzamanlı setState yok (react-hooks/set-state-in-effect).
@@ -33,9 +44,11 @@ export default function AdminGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     watchUnauthorized();
     window.addEventListener(ADMIN_TOKEN_EVENT, refresh);
-    refresh();
+    // Sunucu durumu zaten biliyorsa (initial) ilk fetch gereksiz; yalnızca
+    // Pages/köprü modunda ya da initial verilmediğinde sorgulanır.
+    if (!initial) refresh();
     return () => window.removeEventListener(ADMIN_TOKEN_EVENT, refresh);
-  }, [refresh]);
+  }, [initial, refresh]);
 
   // Durum belli olmadan paneli göstermek, kilitli kurulumda kısa bir veri
   // sızıntısı/flash'ına yol açabilir; beklemek daha doğru.

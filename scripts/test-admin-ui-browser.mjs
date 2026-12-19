@@ -54,6 +54,7 @@ try {
 
   browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] });
   const page = await browser.newPage();
+  page.setDefaultTimeout(25000);
   // Kenar çubuğu geniş ekran düzeninde görünüyor ("Oturumu kapat" orada).
   await page.setViewport({ width: 1440, height: 900 });
   const pageErrors = [];
@@ -70,7 +71,10 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('Parola hatalı.'), { timeout: 15000 });
   check('Hatalı parola Türkçe uyarı veriyor', (await page.evaluate(() => document.body.innerText)).includes('Parola hatalı.'));
 
-  await page.$eval('#p26-admin-password', (element) => { element.value = ''; });
+  // Değeri doğrudan DOM üzerinden silmek React durumunu şaşkın bırakır;
+  // üçlü tıkla (tümünü seç) + Backspace gerçek kullanıcı akışıdır.
+  await page.click('#p26-admin-password', { clickCount: 3 });
+  await page.keyboard.press('Backspace');
   await page.type('#p26-admin-password', PASSWORD);
   await page.click('button[type="submit"]');
   await page.waitForSelector('.screen-root', { timeout: 20000 });
