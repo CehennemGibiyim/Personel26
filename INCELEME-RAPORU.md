@@ -1,6 +1,6 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** Altı tur düzeltme yapıldı.
+> **Durum (19.12.2026):** Yedi tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
 >    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
@@ -24,8 +24,11 @@
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` **76**,
 > `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
 > `drizzle-kit migrate` sonrası).
-> **Kalan:** `next` caretunun sabitlenmesi (bilinçli erteleme) ve sorgu ekranının
-> şifresiz kalması (kimlik doğrulama ayrı bir ürün kararıdır).
+> 7. tur: **O-4'ün kalanı kapandı** — `dependencies` içindeki 12 paketin tamamı tam
+> sürümle sabitlendi (`next ^16.3.7 → 16.4.5`; kilit zaten 16.4.5'teydi, yani aralık
+> fiilen sürüm kaydırıyordu) ve bekçisi yazıldı: `npm run check:deps` + CI adımı.
+> **Kalan:** sorgu ekranının şifresiz kalması (kimlik doğrulama ayrı bir ürün
+> kararıdır) ve `main`'e PR açma adımı.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -332,7 +335,7 @@ ediliyor — `src/` ve `electron/` ikisini de hiç import etmiyor. Windows paket
 (`windows/paket-olustur.ps1`) zaten `npm ci` çalıştırdığı için geliştirme
 bağımlılıkları kurulumda gelmeye devam ediyor.
 
-### O-4 · CI `npm install` kullanıyor, `npm ci` değil — ✅ DÜZELTİLDİ
+### O-4 · CI `npm install` kullanıyor, `npm ci` değil ve runtime paketleri kayan aralıkta — ✅ DÜZELTİLDİ
 `pages.yml`, `validation.yml`, `windows-test.yml`, `windows-release.yml` → `npm install`.
 Kilit dosyası yok sayılabilir/arşivlenebilir ve `next: ^16.3.7` gibi caretlar sürüm
 kaymasına izin verir (inceleme sırasında `node_modules` 16.4.5 → 16.5.3'e kaydı;
@@ -344,11 +347,25 @@ zorlayan bir şey yok).
 **Yapıldı:** dört iş akışında (`pages`, `validation`, `windows-test`,
 `windows-release`) `npm install` → `npm ci`. `package.json`'a
 `"engines": { "node": ">=24" }` eklendi (README ve gömülü Node 24.23.0 ile uyumlu).
-**Yapılmadı:** `next` caretu (`^16.3.7`) hâlâ aralık tanımlı — kilit dosyası
-16.4.5'i sabitlediği için `npm ci` bunu zaten garanti eder; caretu daraltmak
-`eslint-config-next` ile birlikte elle sürüm yükseltme alışkanlığını bozacağı için
-dokunulmadı. `.npmrc` içindeki `allow-remote=root` yeni npm sürümlerinde
-`xlsx` URL bağımlılığı için zorunlu olmaya devam ediyor.
+**Yapılmamıştı → 7. turda kapatıldı:** `next` caretu (`^16.3.7`) sabitlendi.
+Gerekçe tahmin değil, ölçümdü: bakım tanımı `^16.3.7` iken kilit **16.4.5**'teydi,
+yani aralık fiilen sürüm kaydırıyordu; `npm ci` yalnız kilit dururken koruyor,
+kilit yenilendiğinde/`npm install` ile ürün sürümü değişebiliyordu. Ürün iki yere
+paketleniyor (Windows standalone sunucusu + Pages WASM köprüsü), bu yüzden
+`dependencies` içindeki **12 paketin tamamı** artık tam sürümle tanımlı:
+`next` 16.4.5, `@electric-sql/pglite` 0.5.8, `recharts` 3.10.1, `lucide-react`
+1.48.0, iki `@fontsource-variable/*` 5.3.0 (`react`, `react-dom`, `pg`,
+`drizzle-orm`, `dotenv` zaten tamdı; `xlsx` URL ile sabit). `eslint-config-next`
+de 16.4.5'e çekildi — lint kuralları Next derleyicisiyle birlikte gelir, tek
+başına farklı sürüm sessiz kural kaybı üretir.
+**Bekçi:** `scripts/check-pinned-deps.mjs` (`npm run check:deps`, CI'da ayrı adım)
+üç şeyi denetliyor: kayan aralık, `package.json` ↔ `package-lock.json` kök
+uyuşmazlığı (`npm ci`'ın düştüğü an) ve `next`/`eslint-config-next` uyumsuzluğu;
+`--installed` ile kurulu sürümler de karşılaştırılır. Üç ihlal de yapay olarak
+sokulup betiğin düştüğü doğrulandı.
+**Not:** `.npmrc` içindeki `allow-remote=root`, `xlsx`'in URL bağımlılığı nedeniyle
+yeni npm sürümlerinde zorunlu olmaya devam ediyor (bu bir kusur değil, bilinçli
+tercih; Sandbox/CI ağında erişilemez — bkz. bölüm 7).
 
 ### O-5 · Girdi doğrulama boşlukları (verisi bozuk ama sessiz kayıtlar) — ✅ DÜZELTİLDİ
 - `POST /api/leaves`: var olmayan `personnelId` → 500; `leaveType` serbest metin
@@ -471,6 +488,7 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   iddiası → **kısmen doğru**: UPDATE yalnızca farklı satırlara gidiyordu, ama
   **her açılışta** çalışması gerçek bir kusurdu ve Y-6 olarak kapatıldı.
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
-  `next` caretunun sabitlenmesi → **bilinçli erteleme**, değişmedi.
+  `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
+  **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
 - Yoklama betikleri `.artifacts/` altında (gitignore kapsamında, depoya girmez):
   `pglite-tcp.mjs`, `probe.mjs`, `probe2.mjs`, `probe3.mjs`.

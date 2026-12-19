@@ -115,12 +115,47 @@ windows/                # taşınabilir paket + Inno Setup kurulum scriptleri
 scripts/                # tarayıcı testleri, arayüz önizleme üretici
 ```
 
+## Bağımlılık sürümleri
+
+`dependencies` içindeki **her** paket tam sürümle sabittir (`"next": "16.4.5"` gibi;
+`^`/`~` yok). Neden: bu uygulama iki yere ürün olarak paketleniyor — Windows
+taınabilir sürümü (`.next/standalone` sunucusu + gömülü Node) ve GitHub Pages
+sürümü (tarayıcıda çalışan PGlite/WASM). Kayan bir aralık, kilit dosyası
+yenilendiğinde ya da `npm install` ile bağımlılık ağacı çözümlendiğinde ürüne
+sessizce başka bir sürüm sokar; nitekim `next: ^16.3.7` tanımı kilitte 16.4.5'e
+kaymıştı. Geliştirme araçları (`devDependencies`) ürüne girmediği için serbesttir —
+tek istisna `eslint-config-next`, ki Next'in lint kuralları derleyiciyle birlikte
+geldiğinden **`next` ile aynı sürümde** tutulur.
+
+Denetim `npm run check:deps` betiğindedir (CI'da "Bağımlılık sabitliği kontrolü"
+adımı): kayan aralık, `package.json` ↔ `package-lock.json` uyuşmazlığı ve
+`eslint-config-next`/`next` uyumsuzluğunu yakalar.
+
+Yükseltme usulü (ikisini birlikte, tam sürümle):
+
+```bash
+npm install next@16.5.3 eslint-config-next@16.5.3 --save-exact
+npm run check:deps && npm run typecheck && npm run lint \
+  && npm run build && npm run pages:build && npm run smoke
+```
+
 ## Testler
 
 ```bash
-node scripts/browser-test.mjs            # gerçek Chrome: yükleme + tüm sayfa geçişleri
+npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
+bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
+                                   # settings-api 21 · backup-roundtrip 29 · settings-browser · boot-recalc 8
+bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
+node scripts/pages-smoke-test.mjs  # 76 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
+npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?
 ```
+
+PGlite tabanlı süitler (`test-server-smoke`, `test-boot-recalc`, `ci-api-tests.sh`)
+`DATABASE_URL` + `TEST_BASE_URL` ile koşar ve veritabanı adının `test`/`smoke`
+içermesini ister; farklı adlı bir veritabanında bilinçli çalıştırmak için
+`P26_SMOKE_ALLOW_UNSAFE=1` verin.
 
 ## Lisans
 

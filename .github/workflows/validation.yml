@@ -55,6 +55,10 @@ jobs:
             git diff -- drizzle | head -200
             exit 1
           fi
+      # Bağımlılıklar ürüne girdiği için (Windows paketi + Pages WASM) tam sürümle
+      # sabitli kalmalı; kayan aralık veya package.json ↔ kilit uyuşmazlığı burada düşer.
+      - name: Bağımlılık sabitliği kontrolü
+        run: node scripts/check-pinned-deps.mjs --installed
       - run: npm run build
       - name: Şemayı migration'lardan kur (test veritabanı)
         run: npx drizzle-kit migrate
