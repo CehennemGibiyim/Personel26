@@ -38,6 +38,36 @@ const json = (body) => ({
 
 let browser = null;
 let passwordSet = false;
+let page = null;
+
+/**
+ * Hata durumunda tarayıcının kendi gözünden API durumunu yayınla.
+ * Actions'ın ham günlüğü dışarıdan okunamadığı için bilgi `::error::`
+ * satırı olarak anotasyona taşınır (bkz. scripts/ci-suite.sh).
+ */
+async function emitDiagnostics(reason) {
+  if (!page) return;
+  try {
+    const probe = await page.evaluate(async () => {
+      const out = { text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 220) };
+      try {
+        const session = await fetch('/api/admin/session', { cache: 'no-store' });
+        out.session = { status: session.status, ...(await session.json()) };
+      } catch (error) { out.session = String(error); }
+      try {
+        out.bootstrapStatus = (await fetch('/api/bootstrap', { cache: 'no-store' })).status;
+      } catch (error) { out.bootstrapStatus = String(error); }
+      try {
+        out.cookie = document.cookie || '(boş ya da HttpOnly)';
+        out.storedToken = (globalThis.localStorage?.getItem('p26:admin-token') ?? '(yok)').slice(0, 24);
+      } catch (error) { out.storageNote = String(error); }
+      return out;
+    });
+    console.log(`::error::admin-ui tanısı: ${JSON.stringify(probe).replace(/\n/g, '%0A')}`);
+  } catch (error) {
+    console.log(`::error::admin-ui tanısı alınamadı: ${String(error)}`);
+  }
+}
 try {
   // Başlangıç: kilit kapalı olmalı (önceki bir koşu bıraktıysa kaldıramayız,
   // o yüzden önce mevcut parolayı silmeyi deniyoruz).
@@ -53,7 +83,7 @@ try {
   check('Parola API üzerinden belirlendi', passwordSet);
 
   browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] });
-  const page = await browser.newPage();
+  page = await browser.newPage();
   page.setDefaultTimeout(25000);
   // Kenar çubuğu geniş ekran düzeninde görünüyor ("Oturumu kapat" orada).
   await page.setViewport({ width: 1440, height: 900 });
@@ -73,13 +103,24 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('Parola hatalı.'), { timeout: 15000 });
   check('Hatalı parola Türkçe uyarı veriyor', (await page.evaluate(() => document.body.innerText)).includes('Parola hatalı.'));
 
-  // Değeri doğrudan DOM üzerinden silmek React durumunu şaşkın bırakır;
-  // üçlü tıkla (tümünü seç) + Backspace gerçek kullanıcı akışıdır.
-  await page.click('#p26-admin-password', { clickCount: 3 });
-  await page.keyboard.press('Backspace');
+  // React kontrollü girdide değeri doğrudan atamak durumu güncellemez:
+  // native setter çağrılıp 'input' olayı yayınlanır (bilinen güvenli yöntem).
+  await page.$eval('#p26-admin-password', (element) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(element, '');
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector('#p26-admin-password')?.value === '', { timeout: 5000 });
   await page.type('#p26-admin-password', PASSWORD);
   await page.click('button[type="submit"]');
-  await page.waitForSelector('.screen-root', { timeout: 20000 });
+  // Panel ya gelir ya da bir hata mesajı görünür; hangisi olduğunu günlüğe yazıyoruz.
+  await page.waitForFunction(
+    () => Boolean(document.querySelector('.screen-root')) || /[A-ZÇĞİÖŞÜ].*\./.test(document.body.innerText),
+    { timeout: 20000 },
+  );
+  if (!(await page.$('.screen-root'))) {
+    throw new Error(`Giriş sonrası panel açılmadı — ekranda yazan: ${await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 200))}`);
+  }
   check('Doğru parola panele alıyor', Boolean(await page.$('.screen-root')));
   await new Promise((resolve) => setTimeout(resolve, 500));
   check('Girişten sonra parola alanı kayboluyor', (await page.$('#p26-admin-password')) === null);
@@ -110,6 +151,11 @@ try {
 
   check('Tarayıcı çalışma hatası yok', pageErrors.length === 0, pageErrors.join(' | '));
   console.log(`\n${passed} yönetici arayüzü testi geçti.`);
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.log(`::error::test-admin-ui-browser.mjs düştü — ${reason.replace(/\n/g, '%0A').slice(0, 400)}`);
+  await emitDiagnostics(reason);
+  throw error;
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (passwordSet) {
