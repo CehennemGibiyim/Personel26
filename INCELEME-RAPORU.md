@@ -251,7 +251,11 @@ işaretin düşmesi, (B) göçün tekrarlanmaması, (C) `PUT /api/timesheet` ile
 girilen 5,5 saatin açılışta korunması, (D) tavan onarımının her açılışta çalışması.
 Betik `DATABASE_URL`'i paylaşır, bu yüzden **2031-03** gibi diğer süitlerin
 dokunmadığı tarihlerde kendi satırlarını kurar ve sonunda siler; CI'da
-`scripts/ci-api-tests.sh` içinde en son koşar.
+`scripts/ci-api-tests.sh` içinde en son koşar. Sunucuyu
+`scripts/run-with-server.sh` ile aynı sırayla başlatır: önce
+`.next/standalone/server.js`, yoksa `next start` — her iki mod da ayrıca sınandı
+(`npm run pages:build` çalıştırılmış bir ağaçta standalone yoktur; bu durum
+artık testin kendisi tarafından da kaldırılıyor).
 **Not:** açılışta `shift_schedules` üzerinden kurulan toplam haritası (tam okuma)
 korundu — artık yalnızca göç gerektiğinde, yani kurulum başına bir kez okunuyor.
 

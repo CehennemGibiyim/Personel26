@@ -33,7 +33,9 @@ import { Client } from "pg";
  *   P26_SERVER_JS  standalone server.js yolu (varsayılan .next/standalone/server.js)
  *   P26_SMOKE_ALLOW_UNSAFE=1  adı test/smoke taşımayan veritabanına bilinçli izin
  *
- * Ön koşul: `npm run build` çalıştırılmış olmalı (standalone çıktı).
+ * Ön koşul: `npm run build` çalıştırılmış olmalı (standalone çıktı; yoksa
+ * `next start` kullanılır — en başta bir kez sınanır, düşerse log ile birlikte
+ * anlaşılır bir hata verilir).
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,10 +65,25 @@ if (!looksLikeTest && process.env.P26_SMOKE_ALLOW_UNSAFE !== "1") {
   );
   process.exit(1);
 }
-if (!existsSync(SERVER_JS)) {
-  console.error(`HATA: ${SERVER_JS} yok. Önce 'npm run build' çalıştırın.`);
+/**
+ * Sunucuyu iki yoldan biriyle başlatır (scripts/run-with-server.sh ile aynı sıra):
+ *   1. `.next/standalone/server.js` — gömülü bağımsız çıktı (önerilen, hızlı)
+ *   2. `next start` — standalone yoksa (ör. `npm run pages:build` ardından `.next`
+ *      statik dışa aktarımla değiştiğinde) tam derleme üzerinden
+ * Standalone bulunamazsa ve derleme de yoksa betik açık bir mesajla durur.
+ */
+function resolveLaunch() {
+  if (existsSync(SERVER_JS)) {
+    return { mode: "standalone", command: process.execPath, args: [path.basename(SERVER_JS)], cwd: path.dirname(SERVER_JS) };
+  }
+  const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
+  if (existsSync(path.join(root, ".next", "BUILD_ID")) && existsSync(nextBin)) {
+    return { mode: "next start", command: process.execPath, args: [nextBin, "start", "-H", "127.0.0.1", "-p", String(PORT)], cwd: root };
+  }
+  console.error("HATA: derlenmiş uygulama yok. Önce 'npm run build' çalıştırın.");
   process.exit(1);
 }
+const launch = resolveLaunch();
 
 let passed = 0;
 function check(name, condition, detail = "") {
@@ -90,21 +107,23 @@ process.on("exit", () => void stopChildren());
 
 /** Sunucuyu bir kez çalıştırır: açılış + istenen işler + temiz kapanış. */
 async function withServer(fn) {
-  const standaloneDir = path.dirname(SERVER_JS);
-  // Statik varlıklar standalone çıktısına kopyalanmamışsa kopyala (run-with-server.sh
-  // aynı işi yapar; betik tek başına da çalışabilsin).
-  const pairs = [
-    [path.join(root, ".next", "static"), path.join(standaloneDir, ".next", "static")],
-    [path.join(root, "public"), path.join(standaloneDir, "public")],
-  ];
-  for (const [from, to] of pairs) {
-    if (existsSync(from) && !existsSync(to)) {
-      mkdirSync(path.dirname(to), { recursive: true });
-      cpSync(from, to, { recursive: true });
+  if (launch.mode === "standalone") {
+    // Statik varlıklar standalone çıktısına kopyalanmamışsa kopyala
+    // (run-with-server.sh aynı işi yapar; betik tek başına da çalışabilsin).
+    const standaloneDir = path.dirname(SERVER_JS);
+    const pairs = [
+      [path.join(root, ".next", "static"), path.join(standaloneDir, ".next", "static")],
+      [path.join(root, "public"), path.join(standaloneDir, "public")],
+    ];
+    for (const [from, to] of pairs) {
+      if (existsSync(from) && !existsSync(to)) {
+        mkdirSync(path.dirname(to), { recursive: true });
+        cpSync(from, to, { recursive: true });
+      }
     }
   }
-  const child = spawn(process.execPath, [SERVER_JS], {
-    cwd: standaloneDir,
+  const child = spawn(launch.command, launch.args, {
+    cwd: launch.cwd,
     env: { ...process.env, DATABASE_URL: databaseUrl, PORT: String(PORT), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
     stdio: ["ignore", "pipe", "pipe"],
   });
