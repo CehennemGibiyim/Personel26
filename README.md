@@ -26,15 +26,16 @@ süreçlerini tek panelden yöneten web uygulaması.
 - **Yedekleme** — Günlük otomatik + manuel yedek, kapanışta SQL yedeği,
   kurulum klasöründeki `backups` dizini ve klasör yolu, tek tıkla geri yükleme
   (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek
-- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (TC + soyad doğrulamalı,
-  hız sınırlı)
+- **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (ad soyad **veya**
+  TC + soyad doğrulamalı). ⚠ Hız sınırı/ikinci faktör henüz yok — bkz.
+  [INCELEME-RAPORU.md](INCELEME-RAPORU.md) (Y-4).
 
 ## Geliştirme Ortamı
 
 Gereksinimler: Node.js 24+, PostgreSQL 14+
 
 ```bash
-git clone https://github.com/KULLANICI/personel26.git
+git clone https://github.com/CehennemGibiyim/Personel26.git
 cd personel26
 npm install
 cp .env.example .env        # DATABASE_URL'i kendi PostgreSQL'inize göre düzenleyin
@@ -44,11 +45,18 @@ npm run dev                 # http://localhost:3000
 
 Üretim: `npm run build && npm start`
 
+> `next.config.ts` `output: "standalone"` kullandığı için `npm start` bir uyumluluk
+> uyarısı basar. Uyarıyı hiç görmek istemiyorsanız bağımsız sunucuyu çalıştırın:
+> `npm run build && npm run start:standalone` (statik dosyalar için `public/` ve
+> `.next/static` çıktısının `.next/standalone/` altına kopyalanması gerekir;
+> `scripts/run-with-server.sh` ve Windows paketleyicisi bunu otomatik yapar).
+
 - `next build` artık `DATABASE_URL` olmadan da tamamlanır (CI/Windows paketleme için).
 - Uygulamayı **çalıştırırken** veritabanı gerekir: `.env` dosyasında `DATABASE_URL` tanımlayın.
 - **GitHub Pages'te panelin tamamı çalışır**: tarayıcı içi PostgreSQL (PGlite/WASM) sayesinde sunucu gerekmez, veriler tarayıcıda (IndexedDB) saklanır. Kurulum: **[WEB-YAYINLAMA.md](WEB-YAYINLAMA.md)**.
 - Kurumda birden çok kişi aynı veriyi kullanacaksa Vercel + Neon (sunucu tarafı PostgreSQL) kurulumunu kullanın.
-- İlk açılışta örnek veriler (3 servis, 15 personel, 6 aylık nöbet geçmişi) otomatik yüklenir.
+- İlk açılışta örnek veriler (3 servis, 24 personel, 3 vardiya şablonu, 6 aylık nöbet
+  geçmişi, 29 resmî tatil) otomatik yüklenir.
 
 ## Web'de Yayınlama (GitHub Pages / Vercel)
 

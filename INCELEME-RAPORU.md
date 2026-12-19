@@ -1,14 +1,19 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** K-1, K-2, Y-3 (commit `cbb4784`) ve ardından **Y-1, Y-2, Y-5,
-> O-5, O-2 ve Y-4'ün TC kısmı düzeltildi** — girdi doğrulama katmanı (`src/lib/validate.ts`)
-> ve ortak hata yanıtı (`src/lib/server/api-error.ts`).
+> **Durum (19.12.2026):** Üç tur düzeltme yapıldı.
+> 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
+> 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
+>    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
+>    (`src/lib/server/api-error.ts`); 24 route'un tüm `catch` blokları ve 10 okuma ucu.
+> 3) **O-1, O-3, O-4, D-1…D-4** — `pages:*` betikleri, `esbuild`/`puppeteer`
+>    devDependencies'e, CI `npm ci`, `engines`, paket adı ve doküman tazeliği.
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
 > `test-server-smoke` **70 kontrol** (26 yenisi girdi doğrulama + okuma ucu), `test-settings-api` 21,
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 —
 > **274 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
-> Kalan bulgular: **Y-4** (lookup hız sınırı + ikinci faktör, izin bakiyesi),
-> **O-1…O-4**, **D-1…D-5** ve bölüm 4'teki "açık" başlıkları.
+> **Kalan tek ciddi bulgu: Y-4** — `personel-lookup` hız sınırı ve ikinci faktör
+> (TC tek başına yeterli) + izin **bakiyesi**/kesişen izin kontrolü.
+> Kozmetik olarak D-5 (kısmen) ve `next` caretunun sabitlenmesi bekliyor.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -181,7 +186,7 @@ Lütfen tekrar deneyin."}`; günlükte `Failed query: delete from "db_backups" �
 
 ## 4. Orta
 
-### O-1 · Dokümante edilen npm betikleri `package.json`'da yok
+### O-1 · Dokümante edilen npm betikleri `package.json`'da yok — ✅ DÜZELTİLDİ
 `npm run pages:build`, `npm run pages:serve`, `npm run pages:test` — `WEB-YAYINLAMA.md:55-63`,
 `next.config.ts:13`, `scripts/pages-build.mjs:15-16,165`, `scripts/pages-serve.mjs:5,24`
 dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
@@ -192,6 +197,9 @@ dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
 "pages:serve": "node scripts/pages-serve.mjs",
 "pages:test":  "node scripts/pages-smoke-test.mjs"
 ```
+**Yapıldı:** üç betik eklendi ve gerçekten denendi — `npm run pages:build` `_site/`
+üretti, `npm run pages:serve` 4173_portında 200 verdi, `npm run pages:test` 75 kontrol
+geçti. Ayrıca `start:standalone` (`node .next/standalone/server.js`) eklendi (bkz. D-5).
 
 ### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500 — ✅ DÜZELTİLDİ
 `announcements (GET)`, `backup (GET)`, `backup/[id] (GET)`, `backup/folder (GET)`,
@@ -214,14 +222,21 @@ içine alındı; `roster/columns (GET)` artık birim kimliğini ve dönemi
 Avatar ucu UUID olmayan kimlikte 404 veriyor.
 **Kalan:** `personel-lookup` sorgu uzunluğu/hız sınırı (Y-4 ile birlikte).
 
-### O-3 · `dependencies` içindeki geliştirme araçları
+### O-3 · `dependencies` içindeki geliştirme araçları — ✅ DÜZELTİLDİ
 `puppeteer` (yalnızca `scripts/*-browser.mjs` ve `e2e-local.mjs`) ve `esbuild`
 (yalnızca `scripts/pages-build.mjs` / `scripts/lib/bridge-bundle.mjs`) **prod**
 bağımlılıklarında duruyor. README'yı izleyen bir geliştirici `npm install` çalıştırdığında
 gereksiz yere ~180 MB Chrome indirir; CI bunu `PUPPETEER_SKIP_DOWNLOAD=1` ile örtüyor.
 **Çözüm:** ikisini `devDependencies`'e taşıyın.
+**Yapıldı:** `esbuild` ve `puppeteer` `devDependencies`'e taşındı, `package-lock.json`
+yeniden üretildi (`npm ci --dry-run` kilidi tutarlı raporluyor). Kullanım yeri
+denetlendi: `puppeteer` yalnız `scripts/*-browser.mjs` / `e2e-local.mjs`,
+`esbuild` yalnız `scripts/lib/bridge-bundle.mjs` (Pages derlemesi) içinde import
+ediliyor — `src/` ve `electron/` ikisini de hiç import etmiyor. Windows paketleyicisi
+(`windows/paket-olustur.ps1`) zaten `npm ci` çalıştırdığı için geliştirme
+bağımlılıkları kurulumda gelmeye devam ediyor.
 
-### O-4 · CI `npm install` kullanıyor, `npm ci` değil
+### O-4 · CI `npm install` kullanıyor, `npm ci` değil — ✅ DÜZELTİLDİ
 `pages.yml`, `validation.yml`, `windows-test.yml`, `windows-release.yml` → `npm install`.
 Kilit dosyası yok sayılabilir/arşivlenebilir ve `next: ^16.3.7` gibi caretlar sürüm
 kaymasına izin verir (inceleme sırasında `node_modules` 16.4.5 → 16.5.3'e kaydı;
@@ -230,6 +245,14 @@ gereksiz bir değişken.
 **Çözüm:** workflow'larda `npm ci`; `next`'i de kilit sürümünde sabitleyin.
 Ayrıca `package.json`'a `"engines": { "node": ">=24" }` ekleyin (README Node 24+ diyor,
 zorlayan bir şey yok).
+**Yapıldı:** dört iş akışında (`pages`, `validation`, `windows-test`,
+`windows-release`) `npm install` → `npm ci`. `package.json`'a
+`"engines": { "node": ">=24" }` eklendi (README ve gömülü Node 24.23.0 ile uyumlu).
+**Yapılmadı:** `next` caretu (`^16.3.7`) hâlâ aralık tanımlı — kilit dosyası
+16.4.5'i sabitlediği için `npm ci` bunu zaten garanti eder; caretu daraltmak
+`eslint-config-next` ile birlikte elle sürüm yükseltme alışkanlığını bozacağı için
+dokunulmadı. `.npmrc` içindeki `allow-remote=root` yeni npm sürümlerinde
+`xlsx` URL bağımlılığı için zorunlu olmaya devam ediyor.
 
 ### O-5 · Girdi doğrulama boşlukları (verisi bozuk ama sessiz kayıtlar) — ✅ DÜZELTİLDİ
 - `POST /api/leaves`: var olmayan `personnelId` → 500; `leaveType` serbest metin
@@ -252,19 +275,26 @@ kontrolü.
 
 ## 5. Düşük / kozmetik
 
-- **D-1** `package.json` → `"name": "nextjs-postgresql-template"`. Şablon artığı;
+- **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
+  (`"personel26"` + `description` + `engines` eklendi; sürüm tek kaynağı `version`
+  olmaya devam ediyor). Şablon artığı;
   Windows paket adıyla/`ProductNames` ile uyumsuz. Ayrıca `"version": "1.8.6"`
   sürümün tek kaynağı olmaya devam etsin diye `next.config.ts` iyi bir iş çıkarmış.
-- **D-2** README özellik satırında "örnek veriler (3 servis, **15 personel**…)" deniyor;
-  tohumlama artık **25–27 personel** (DESTEK grubu eklenmiş) üretiyor.
-- **D-3** `OKU-BENI.txt` bir zip taşıma iş akışını anlatıyor ("GITHUB'DAN SILINECEK:
+- **D-2** ✅ DÜZELTİLDİ — README'de "örnek veriler (3 servis, **15 personel**…)" deniyor;
+  yazıyordu; tohumlama **3 servis + 24 personel** (DESTEK dâhil), 3 şablon ve
+  29 resmî tatil üretiyor. README güncellendi.
+- **D-3** ✅ DÜZELTİLDİ (dosya silindi) — `OKU-BENI.txt` bir zip taşıma iş akışını anlatıyordu ("GITHUB'DAN SILINECEK:
   `drizzle.config.json`") ve depoda ölü dosya olarak duruyor; güncel kurulum
-  dokümanlarıyla çelişiyor. Silmek ya da README'ya taşımak en doğrusu.
-- **D-4** README'deki clone adresi `https://github.com/KULLANICI/personel26.git`
-  şablonunda kalıyor; `app-info.ts` gerçek depoyu (`CehennemGibiyim/Personel26`) biliyor.
-- **D-5** `next start`, `output: "standalone"` ile uyumsuz uyarısı veriyor;
-  `scripts/run-with-server.sh` zaten `.next/standalone/server.js`'i tercih ediyor —
-  tek satırla uyarı kaldırılabilir.
+  dokümanlarıyla çelişiyor (`drizzle.config.json` zaten depoda yok; `WINDOWS-KURULUM.md`
+gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyordu.
+- **D-4** ✅ DÜZELTİLDİ — README'deki clone adresi `https://github.com/KULLANICI/personel26.git`
+  şablonunda kalıyordu; `app-info.ts` gerçek depoyu (`CehennemGibiyim/Personel26`) biliyor.
+  README artık gerçek adresi kullanıyor.
+- **D-5** 🟡 KISMEN — `next start`, `output: "standalone"` ile uyumsuz uyarısı veriyor;
+  `scripts/run-with-server.sh` zaten `.next/standalone/server.js`'i tercih ediyor.
+  `npm run start:standalone` betiği eklendi ve README'ya not düşüldü; `npm start`
+  bilinçli olarak `next start`'ta bırakıldı (Vercel/`node_modules` kurulumlarında
+  hâlâ geçerli, davranışı kırmamak için).
 
 ---
 
@@ -281,8 +311,10 @@ kontrolü.
 4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
    eksik `try/catch` + UUID doğrulaması (O-2)~~ **YAPILDI** — 24 route'ta tüm `catch`
    blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
-5. **Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines` (O-1…O-4),
-   doküman tazeliği (D-1…D-5).
+5. ~~**Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines`
+   (O-1…O-4), doküman tazeliği (D-1…D-5)~~ **YAPILDI** — O-1, O-3, O-4 ve D-1…D-4
+   kapandı; D-5 kısmen (bkz. madnotları). Kalan: `next` caretunun sabitlenmesi
+   (bilinçli ertelendi) ve **Y-4** hız sınırı + ikinci faktör / izin bakiyesi.
 6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
    (44 → **70**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
    30 Şubat ve `GG.AA.YYYY`, UUID olmayan kimlikler, ay 12 / yıl 1800, `25:00` vardiya
