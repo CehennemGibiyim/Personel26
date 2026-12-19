@@ -37,8 +37,16 @@ try:
     lines = open(os.environ["LOG_PATH"], encoding="utf-8", errors="replace").read().splitlines()
 except OSError:
     lines = ["(sunucu günlüğü okunamadı)"]
-tail = "\n".join(lines[-70:])
-summary = "Komut: %s\n\n```\n%s\n```" % (os.environ.get("RUNNER_CMD", ""), tail)
+tail = "\n".join(lines[-45:])
+# Testin kendi çıktısı (hangi `check` düştü) sunucu günlüğünden daha önemli:
+# ci-api-tests.sh onu P26_FAIL_LOG dosyasına yazıyor.
+try:
+    test_out = open(os.environ.get("P26_FAIL_LOG", "/tmp/personel26-failure.log"),
+                    encoding="utf-8", errors="replace").read().splitlines()
+except OSError:
+    test_out = []
+summary = "Komut: %s\n\n**Test çıktısı (son):\n**\n```\n%s\n```\n\n**Sunucu günlüğü (son):\n**\n```\n%s\n```" % (
+    os.environ.get("RUNNER_CMD", ""), "\n".join(test_out[-60:]), tail)
 print(json.dumps({
     "name": "Test düştü — sunucu günlüğü",
     "head_sha": os.environ["GITHUB_SHA"],
