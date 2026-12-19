@@ -369,7 +369,7 @@ testleri" adımı düştü; `gh run view --log-failed` ve artifact indirme
 değil) içerik alınamadı. Tek okunabilir kanal **anotasyonlar**dı:
 `GET /repos/<depo>/check-runs/<id>/annotations`.
 
-**Yapılan:** (1) her süit kendi adımı (`Süit: admin-auth (51 kontrol…)` gibi) —
+**Yapılan:** (1) her süit kendi adımı (`Süit: admin-auth (52 kontrol…)` gibi) —
 düşen adım adı API'den okunuyor; (2) `scripts/ci-suite.sh` şema güncellemesini
 süit başına tekrarlıyor (sıra bağımlılığı kalktı) ve `AssertionError` satırını
 `::error::` olarak basıyor; (3) `scripts/test-admin-ui-browser.mjs` başarısızlıkta
