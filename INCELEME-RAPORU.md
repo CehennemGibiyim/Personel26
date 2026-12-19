@@ -1,5 +1,11 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
+> **Durum (19.12.2026):** K-1, K-2 ve Y-3 **düzeltildi** (commit `cbb4784`).
+> Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
+> `test-server-smoke` **44 kontrol** (14 yenisi CSRF + onay akışı), `test-settings-api` 21,
+> `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 — hepsi geçti.
+> Kalan bulgular (Y-1, Y-2, Y-4, Y-5, O-1…O-5, D-1…D-5) aşağıda "açık" olarak duruyor.
+
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
 depo testlerinin çalıştırılması ve canlı sunucuya karşı yazılmış bağımsız uç-durum yoklamaları.
@@ -35,7 +41,7 @@ hiçbiri düşmedi; aşağıdaki bulgular test kapsamının dışındaki yollard
 
 ## 2. Kritik
 
-### K-1 · Yabancı kaynaktan (CSRF) veri silme/yazma
+### K-1 · Yabancı kaynaktan (CSRF) veri silme/yazma — ✅ DÜZELTİLDİ
 `requireSameOrigin` yalnızca 6 uçta var (`personnel/import`, `database`, `settings`,
 `backup/[id]`, `backup/folder`, `update/*`). **15 yazan uçta hiç yok:**
 
@@ -57,7 +63,7 @@ saldırgan yanıtı *okuyamaz* — ancak yazabilir/silebilir.)
 **Çözüm:** Mutating tüm uçların ilk satırına `requireSameOrigin(request)` ekleyin
 (veya bir `middleware.ts` ile `/api/**` üzerinde PUT/PATCH/POST/DELETE'u merkezi denetleyin).
 
-### K-2 · `pg.Pool` için hata yakalayıcı yok → panel süreci çökebilir
+### K-2 · `pg.Pool` için hata yakalayıcı yok → panel süreci çökebilir — ✅ DÜZELTİLDİ
 `src/db/index.ts:12-16` havuzu oluşturuyor ama `pool.on("error", …)` dinleyicisi tanımlı değil.
 `pg` dokümantasyonu: boştaki (idle) bir client hata verdiğinde Pool `error` olayı yayar ve
 **yakalayıcı yoksa hata `uncaughtException` olarak fırlatılır.**
@@ -98,7 +104,7 @@ Arayüz `<input type="time">` kullandığı için elle zor; ancak API, Pages kö
 `addColumn`/`updateColumn`/`normalizeTemplateColumns` çağrılarında ortak bir
 `isValidClock()` bekçisi.
 
-### Y-3 · Reddedilen izin tek adımda yeniden onaylanabiliyor (onay akışı ihlali)
+### Y-3 · Reddedilen izin tek adımda yeniden onaylanabiliyor (onay akışı ihlali) — ✅ DÜZELTİLDİ
 `src/app/api/leaves/route.ts:44` (`approve-stage`) durum kontrolü yapmıyor;
 `src/lib/shared.ts:452` `nextStage("DONE") → "DONE"` döndürüyor.
 **Kanıt:** onayla(3 adım) → REJECT → tek `approve-stage` → **durum yeniden `APPROVED`**,
@@ -204,17 +210,19 @@ zorlayan bir şey yok).
 
 ## 6. Önerilen düzeltme sırası
 
-1. **Hemen:** tüm mutating route'lara `requireSameOrigin` (K-1) + `pool.on("error")` (K-2).
+1. ~~**Hemen:** tüm mutating route'lara kaynak denetimi (K-1) + `pool.on("error")` (K-2).~~
+   **YAPILDI** — `src/lib/server/guard.ts` ve `src/db/index.ts` (commit `cbb4784`).
 2. **Bu haftada:** saat/veri doğrulama katmanı — `isValidClock`, `isValidIsoDate`,
    `0 ≤ saat ≤ 24`, `tcNo` 11 hane + unique index (Y-1, Y-2, Y-4, O-5).
-3. **Bu haftada:** `approve-stage` durum bekçisi; izin bakiyesi kontrolü (Y-3).
+3. ~~**Bu haftada:** `approve-stage` durum bekçisi.~~ **YAPILDI** — artık yalnızca
+   `PENDING` talep onaylanır (409). Kalan iş: izin **bakiyesi** kontrolü (Y-4 ile birlikte).
 4. **Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
    eksik `try/catch` + UUID doğrulaması (O-2).
 5. **Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines` (O-1…O-4),
    doküman tazeliği (D-1…D-5).
-6. **Test borçlusu:** K-1…Y-5 bulgularının her biri `scripts/test-server-smoke.mjs`
-   içine birer "regresyon" kontrolü olarak eklenebilir (tarayıcı gerektirmez, CI'da
-   zaten Postgres service'ı var). Böylece bu rapor bir kez daha üretime taşınmaz.
+6. ~~**Test borçlusu:**~~ **KISMEN YAPILDI** — K-1 ve Y-3 için 14 regresyon kontrolü
+   `scripts/test-server-smoke.mjs` içine eklendi (30 → 44). Y-1, Y-2, Y-4 ve Y-5
+   kontrolleri hâlâ eklenmeyi bekliyor.
 
 ---
 
