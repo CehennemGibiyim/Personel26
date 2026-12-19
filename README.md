@@ -51,11 +51,15 @@ npm run dev                 # http://localhost:3000
 
 Üretim: `npm run build && npm start`
 
-> `next.config.ts` `output: "standalone"` kullandığı için `npm start` bir uyumluluk
-> uyarısı basar. Uyarıyı hiç görmek istemiyorsanız bağımsız sunucuyu çalıştırın:
-> `npm run build && npm run start:standalone` (statik dosyalar için `public/` ve
-> `.next/static` çıktısının `.next/standalone/` altına kopyalanması gerekir;
-> `scripts/run-with-server.sh` ve Windows paketleyicisi bunu otomatik yapar).
+> `npm start` akıllı başlatıcıdır (`scripts/start.mjs`): `.next/standalone/server.js`
+> varsa **onu** çalıştırır (Windows paketinin ve `scripts/run-with-server.sh`'in yolu;
+> statik dosyalar otomatik kopyalanır), yoksa `next start`'a düşer. Böylece
+> `output: "standalone"` uyarısı (`⚠ "next start" does not work with "output:
+> standalone"`) artık normal akışta görünmez. Doğrudan bağımsız sunucuyu
+> başlatmak isterseniz: `npm run start:standalone`.
+> Hiç derleme yoksa betik Türkçe bir mesajla çıkar — önce `npm run build`.
+> Not: `npm run pages:build` `.next` dizinini statik dışa aktarımla değiştirir ve
+> standalone çıktısını kaldırır; sonrasında paneli sunmak için `npm run build` gerekir.
 
 - `next build` artık `DATABASE_URL` olmadan da tamamlanır (CI/Windows paketleme için).
 - Uygulamayı **çalıştırırken** veritabanı gerekir: `.env` dosyasında `DATABASE_URL` tanımlayın.

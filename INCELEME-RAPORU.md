@@ -16,6 +16,8 @@
 > paneli gerçekten yeniden başlatarak (8 kontrol) bunu doğruluyor; CI'a bağlandı.
 > 6. tur: **Y-4 (a) kapandı** — "yalnızca TC" modu kaldırıldı; TC ile sorgu artık
 > **soyad** ister (ekran + API + iki süit + README birlikte güncellendi).
+> **D-5 kapandı** — `npm start` artık standalone sunucuyu tercih eden akıllı
+> başlatıcı (`scripts/start.mjs`); `next start` yalnızca yedek yol.
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
 > `test-server-smoke` **79 kontrol** (girdi doğrulama, okuma ucu, izin
 > bakiyesi/kesişimi, hız sınırı ve ikinci faktör dahil), `test-settings-api` 21,
@@ -384,11 +386,19 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
 - **D-4** ✅ DÜZELTİLDİ — README'deki clone adresi `https://github.com/KULLANICI/personel26.git`
   şablonunda kalıyordu; `app-info.ts` gerçek depoyu (`CehennemGibiyim/Personel26`) biliyor.
   README artık gerçek adresi kullanıyor.
-- **D-5** 🟡 KISMEN — `next start`, `output: "standalone"` ile uyumsuz uyarısı veriyor;
-  `scripts/run-with-server.sh` zaten `.next/standalone/server.js`'i tercih ediyor.
-  `npm run start:standalone` betiği eklendi ve README'ya not düşüldü; `npm start`
-  bilinçli olarak `next start`'ta bırakıldı (Vercel/`node_modules` kurulumlarında
-  hâlâ geçerli, davranışı kırmamak için).
+- **D-5** ✅ DÜZELTİLDİ (6. tur) — `npm start` artık `next start` değil,
+  `scripts/start.mjs` akıllı başlatıcısı: `.next/standalone/server.js` varsa **onu**
+  çalıştırır (Windows paketinin ve `run-with-server.sh`'in kullandığı yol) ve
+  `.next/static` + `public/` içeriğini standalone çıktısına otomatik kopyalar;
+  standalone yok ama derleme varsa `next start`'a düşer; hiç derleme yoksa Türkçe
+  mesajla 1 çıkarak durur. Böylece
+  `⚠ "next start" does not work with "output: standalone"` uyarısı normal akışta
+  görünmüyor ve `npm start` panelin gerçekten çalıştığı yapıyı taklit ediyor.
+  `npm run start:standalone` (doğrudan standalone) belgelenmiş olarak duruyor.
+  **Üç yol da koşturularak doğrulandı:** standalone var → `/api/health 200`, uyarı
+  satırı 0; standalone taşındı → `next start` ile `200`; `.next` kaldırıldı → `HATA:
+  başlatılacak derleme bulunamadı…` + `EXIT=1`; `.next` var ama standalone/BUILD_ID
+  yok → `pages:build` sonrası için yönlendiren not basılıyor.
 
 ---
 
@@ -407,7 +417,8 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
 5. ~~**Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines`
    (O-1…O-4), doküman tazeliği (D-1…D-5)~~ **YAPILDI** — O-1, O-3, O-4 ve D-1…D-4
-   kapandı; D-5 6. turda kapandı (bkz. madnotları). 4. ve 6. turlarda **Y-4**
+   kapandı; **D-5 de 6. turda kapandı** (`scripts/start.mjs`, bkz. madnotu).
+   4. ve 6. turlarda **Y-4**
    tamamlandı: hız sınırı (4. tur) + ikinci faktör ve izin bakiyesi/kesişimi.
 6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
    (44 → **70**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
