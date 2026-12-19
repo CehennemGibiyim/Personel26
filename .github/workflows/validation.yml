@@ -79,7 +79,7 @@ jobs:
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-ui-browser.mjs"
       - name: "Süit: boot-recalc (8 kontrol, kendi sunucusunu kurar)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-boot-recalc.mjs"
-      - name: "Süit: admin-auth (51 kontrol, yönetici parolası/oturum)"
+      - name: "Süit: admin-auth (52 kontrol, yönetici parolası/oturum)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-auth.mjs"
       # Özel nöbet grubu düzenleme/silme akışı: gerçek Postgres'te personel ve
       # nöbet sütunu taşıma, personelli grubun silinememesi, personelsiz grubun

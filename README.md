@@ -88,6 +88,8 @@ Nasıl çalışır:
 | Ortak kural | İki karar noktası da `src/lib/server/admin.ts` içindeki `decideAccess` fonksiyonunu kullanır; kurallar ayrışamaz. |
 | Arayüz | `src/components/AdminGate.tsx` kilitli durumda tüm panelin yerine giriş ekranını koyar; oturum dolduğunda kendiliğinden kilitlenir. |
 | Hız sınırı | Girişte 15 dakikada 10 **hatılı** deneme (429 + `Retry-After`), parola değişiminde 10 dakikada 5. Başarılı işlemler sayacı tüketmez. |
+| Parola değişimi | **Tüm oturumlar düşer** — imza sırrı döndürülür, eski çerez/etiket artık kabul edilmez.
+| Sır nerede? | `P26_SESSION_SECRET` verilmezse imza sırrı yönetici satırında saklanır (bellekte değil): `proxy.ts` ile route işleyicileri ayrı derleme birimi olabilir ve çok süreçli kurulumda bellek paylaşımı yoktur. |
 | Oturumu kapatmak | Etiket sunucu tarafında da iptal edilir (iptal listesi yönetici satırında tutulur; bellek içi değil, çünkü `proxy.ts` route'larla aynı modül örneğini paylaşmaz). |
 | Kurtarma | Parola unutulursa: `delete from app_settings where id = 'admin';` (veya Windows kurulumunda veritabanı dosyasını yedekleyip aynı satırı silmek). Veriler silinmez. |
 
@@ -104,7 +106,7 @@ Kapsam dışı (bilinçli):
 - Panel yeniden başladığında (en azından `P26_SESSION_SECRET` tanımlı değilse)
   oturumlar düşer; tekrar giriş gerekir.
 
-Testler: `scripts/test-admin-auth.mjs` (51 kontrol, HTTP + proxy), `scripts/pages-smoke-test.mjs`
+Testler: `scripts/test-admin-auth.mjs` (52 kontrol, HTTP + proxy), `scripts/pages-smoke-test.mjs`
 içindeki PGlite bölümü (13 kontrol, köprü) ve `scripts/test-admin-ui-browser.mjs` (giriş ekranı).
 
 ## Web'de Yayınlama (GitHub Pages / Vercel)
@@ -184,7 +186,7 @@ npm run check:deps && npm run typecheck && npm run lint \
 npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
-                                   # admin-ui-browser 14 · boot-recalc 8 · admin-auth 51
+                                   # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
 node scripts/pages-smoke-test.mjs  # 89 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri

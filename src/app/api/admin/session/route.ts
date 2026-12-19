@@ -13,7 +13,7 @@
  */
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { clientKey, createRateLimiter, envNumber } from "@/lib/server/rate-limit";
-import { authStatus, getAdminRecord, revokeSession, saveAdminRecord, sessionCookieFor, startSession } from "@/lib/server/admin";
+import { authStatus, getAdminRecord, revokeSession, sessionCookieFor, setCredential, startSession } from "@/lib/server/admin";
 import { clearSessionCookieHeader, createCredential, type AdminRecord } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,8 @@ async function bootstrapFromEnv(): Promise<AdminRecord> {
   const fromEnv = (globalThis.process?.env?.P26_ADMIN_PASSWORD ?? "").trim();
   if (record.credential || !fromEnv) return record;
   const credential = await createCredential(fromEnv);
-  await saveAdminRecord({ credential });
-  return { credential };
+  await setCredential(credential);
+  return { credential: (await getAdminRecord()).credential ?? credential };
 }
 
 export async function GET(request: Request) {

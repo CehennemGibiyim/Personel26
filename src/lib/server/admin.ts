@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import {
   ADMIN_ROW_ID,
   SESSION_MAX_AGE_SEC,
+  type StoredCredential,
   createSessionToken,
   readSessionToken,
   sessionCookieHeader,
@@ -51,23 +52,35 @@ export async function getAdminRecord(): Promise<AdminRecord> {
  *
  * `P26_SESSION_SECRET` verildiğinde veritabanına dokunulmaz (sır sızdırmaz).
  */
-let secretLoaded = false;
 export async function loadSessionSecret(): Promise<string> {
+  return resolveSecret(await getAdminRecord());
+}
+
+/**
+ * Kayıttaki sırrı bu sürecin belleğine uygular ve döner.
+ *
+ * Önemli: veritabanındaki değer **otoriterdir** — bellekteki eski değer onu
+ * ezmez. Neden: Next.js'te `proxy.ts` ile route işleyicileri ayrı derleme
+ * birimlerinde koşabilir; her biri kendi bellek kopyasını tutarsa birimlerin
+ * imzaları ayrışır ve 8. turda CI'da (Node 24) ölçülen "Diğer oturum
+ * etkilenmedi" hatası ortaya çıkar: bir birim yeni sırla imzalıyor, diğeri
+ * eski sır reddediyordu.
+ */
+async function resolveSecret(record: AdminRecord): Promise<string> {
   const fromEnv = (globalThis.process?.env?.P26_SESSION_SECRET ?? "").trim();
   if (fromEnv.length >= 16) return fromEnv;
   const store = globalThis as unknown as { __p26SessionSecret?: string };
-  if (secretLoaded && store.__p26SessionSecret) return store.__p26SessionSecret;
-  const record = await getAdminRecord();
   if (record.secret) {
     store.__p26SessionSecret = record.secret;
-    secretLoaded = true;
     return record.secret;
   }
+  // Henüz sır yok: üret, yaz ve yazan tarafın kazandığı değeri kullan.
   const fresh = randomSecret();
   await saveAdminRecord({ credential: record.credential, revoked: record.revoked ?? [], secret: fresh });
-  store.__p26SessionSecret = fresh;
-  secretLoaded = true;
-  return fresh;
+  const after = await getAdminRecord();
+  const chosen = after.secret ?? fresh;
+  store.__p26SessionSecret = chosen;
+  return chosen;
 }
 
 function randomSecret(): string {
@@ -115,14 +128,39 @@ export async function revokeSession(request: Request): Promise<void> {
 }
 
 /** İmza + süre + "çıkış yapılmış olma" koşulları birlikte denetlenir. */
-async function tokenAccepted(token: string | null | undefined): Promise<boolean> {
-  await loadSessionSecret();
+async function tokenAccepted(token: string | null | undefined, record?: AdminRecord): Promise<boolean> {
+  if (!token) return false;
+  const admin = record ?? (await getAdminRecord());
+  await resolveSecret(admin);
   if (!await verifySessionToken(token)) return false;
   const signature = tokenSignature(token);
   if (!signature) return false;
-  const revoked = (await getAdminRecord()).revoked ?? [];
+  const revoked = admin.revoked ?? [];
   const nowSec = Math.floor(Date.now() / 1000);
   return !revoked.some((entry) => entry.signature === signature && entry.expiresAt > nowSec);
+}
+
+/**
+ * Parolayı belirler/günceller/kaldırır.
+ *
+ * `rotateSecret: true` (varsayılan): parolayı değiştirmek **tüm oturumları
+ * düşürür** — yeni sır üretilir, eski etiketlerin imzası geçersiz olur. Bu
+ * bilinçli bir güvenlik tercihidir (çalınan bir çerezle parola değiştirilip
+ * oturumun yaşatılamaması için). Kaldırma işleminde de sır silinir.
+ */
+export async function setCredential(credential: StoredCredential | null, options: { rotateSecret?: boolean } = {}): Promise<void> {
+  const record = await getAdminRecord();
+  const rotate = options.rotateSecret !== false;
+  await saveAdminRecord({
+    credential,
+    revoked: [],
+    secret: rotate ? undefined : record.secret,
+  });
+  if (rotate) {
+    // Bu sürecin belleğindeki eski sır bir daha kullanılmamalı: resolveSecret
+    // veritabanından yenisini yükleyecek.
+    delete (globalThis as unknown as { __p26SessionSecret?: string }).__p26SessionSecret;
+  }
 }
 
 /** Panele parola tanımlı mı? (istemci bu bilgiyle giriş ekranı gösterir) */
@@ -135,16 +173,16 @@ export async function isAuthEnabled(): Promise<boolean> {
  * `Request` nesnesi olmadan aynı kuralı uygulaması için.
  */
 export async function hasValidSessionFromToken(token: string | null): Promise<boolean> {
-  const { credential } = await getAdminRecord();
-  if (!credential) return true;
-  return tokenAccepted(token);
+  const record = await getAdminRecord();
+  if (!record.credential) return true;
+  return tokenAccepted(token, record);
 }
 
 /** Etiket geçerliyse true; kilit kapalıysa da true (yetkisiz sayılmayız). */
 export async function hasValidSession(request: Request): Promise<boolean> {
-  const { credential } = await getAdminRecord();
-  if (!credential) return true;
-  return tokenAccepted(readSessionToken(request));
+  const record = await getAdminRecord();
+  if (!record.credential) return true;
+  return tokenAccepted(readSessionToken(request), record);
 }
 
 /**
@@ -152,10 +190,10 @@ export async function hasValidSession(request: Request): Promise<boolean> {
  * Geçerli oturum varsa `null`, yoksa 401 yanıtı döner.
  */
 export async function requireAdminSession(request: Request): Promise<Response | null> {
-  const { credential } = await getAdminRecord();
-  if (!credential) return null; // kilit tanımlı değil → eskiye davranış
+  const record = await getAdminRecord();
+  if (!record.credential) return null; // kilit tanımlı değil → eskiye davranış
   const token = readSessionToken(request);
-  if (await tokenAccepted(token)) return null;
+  if (await tokenAccepted(token, record)) return null;
   return Response.json(
     { error: token ? "Oturum süresi dolmuş. Yeniden giriş yapın." : "Bu işlem için yönetici oturumu gerekli.", code: "UNAUTHORIZED" },
     { status: 401, headers: { "Cache-Control": "no-store" } },
@@ -215,17 +253,18 @@ export async function decideAccess(request: Request): Promise<Response | null> {
 
 /** İstemcinin giriş ekranı için gereken özet bilgi. */
 export async function authStatus(request: Request) {
-  const enabled = await isAuthEnabled();
-  const authenticated = !enabled || (await tokenAccepted(readSessionToken(request)));
+  const record = await getAdminRecord();
+  const enabled = record.credential !== null;
+  const authenticated = !enabled || (await tokenAccepted(readSessionToken(request), record));
   return { enabled, authenticated };
 }
 
 /** Parolayı doğrular ve başarılıysa yeni bir oturum etiketi üretir. */
 export async function startSession(password: string): Promise<{ ok: boolean; token?: string; expiresAt?: number }> {
-  const { credential } = await getAdminRecord();
-  if (!credential) return { ok: false };
-  if (!(await verifyCredential(password, credential))) return { ok: false };
-  await loadSessionSecret();
+  const record = await getAdminRecord();
+  if (!record.credential) return { ok: false };
+  if (!(await verifyCredential(password, record.credential))) return { ok: false };
+  await resolveSecret(record);
   const { token, expiresAt } = await createSessionToken();
   return { ok: true, token, expiresAt };
 }

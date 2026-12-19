@@ -177,6 +177,8 @@ export default function SecuritySettings({ notify }: { notify: Toast }) {
           <div><span>GitHub Pages (tarayıcı içi veritabanı)</span><b>Yerel etiket · 12 saat</b></div>
           <div><span>Parola saklama biçimi</span><b>PBKDF2-SHA256 · 210.000 tur</b></div>
           <div><span>Yanlış giriş sınırı</span><b>15 dakikada 10 deneme</b></div>
+          <div><span>Parola değişince</span><b>Tüm oturumlar kapanır</b></div>
+          <div><span>Oturum imza sırrı</span><b>Veritabanında saklanır</b></div>
           <div><span>Personel sorgu ekranı (/personel)</span><b>Açıktır (kilit kapsamı dışında)</b></div>
         </div>
         <div className="settings-note">

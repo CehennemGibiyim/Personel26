@@ -25,9 +25,12 @@
 > `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
 > `drizzle-kit migrate` sonrası). 8. turda +51 yönetici kilidi kontrolü ve
 > `pages-smoke-test` 76 → **89**; yerelde koşabilen süitlerin toplamı
-> **356 kontrol, 0 başarısız** (79 smoke · 21 settings-api · 29 backup-roundtrip ·
-> 8 boot-recalc · 79 custom-groups · 51 admin-auth · 89 pages). Chrome gereken
-> `test-settings-browser` (17) ve yeni `test-admin-ui-browser` yerelde değil, CI'da koşar.
+> **357 kontrol, 0 başarısız** (79 smoke · 21 settings-api · 29 backup-roundtrip ·
+> 8 boot-recalc · 79 custom-groups · 52 admin-auth · 89 pages). Chrome gereken
+> `test-settings-browser` (17) ve yeni `test-admin-ui-browser` (14) yerelde değil,
+> CI'da koşuyor — ve 8. turda CI'da üç kez kırmızıya düşerek **test tarafındaki**
+> iki hatayı (SSR "Panel yükleniyor" gerilemesi, React kontrollü girdi temizliği)
+> ve ürün tarafındaki bir hatayı (yukarıda 4. madde) ortaya çıkardı.
 > 7. tur: **O-4'ün kalanı kapandı** — `dependencies` içindeki 12 paketin tamamı tam
 > sürümle sabitlendi (`next ^16.3.7 → 16.4.5`; kilit zaten 16.4.5'teydi, yani aralık
 > fiilen sürüm kaydırıyordu) ve bekçisi yazıldı: `npm run check:deps` + CI adımı.
@@ -36,7 +39,7 @@
 > Yeni: `src/lib/admin-auth.ts`, `src/lib/server/admin.ts`, `src/proxy.ts`,
 > `src/app/api/admin/{session,password}/route.ts`, `src/components/AdminGate.tsx`,
 > `src/components/SecuritySettings.tsx` (Ayarlar → Güvenlik). Yeni süitler:
-> `test-admin-auth.mjs` (51) ve köprü bölümü (13) + `test-admin-ui-browser.mjs`.
+> `test-admin-auth.mjs` (52) ve köprü bölümü (13) + `test-admin-ui-browser.mjs` (14).
 > Ayrıca hız sınırı yalnızca **hatası** denemeleri sayıyor (başarılı işlem
 > kilitlemiyordu) ve yedekten geri yükleme parolayı sessizce kaldırmıyor.
 > Ayrıca **O-6 kapatıldı** (CI tanısı): altı süit tek adımda koşuyordu ve
@@ -335,7 +338,7 @@ Kilit açıldığında: HTTP 401 `UNAUTHORIZED` + Türkçe mesaj, arayüzde giri
 `/api/health` ve `/api/personel-lookup` açık listede (`PUBLIC_API_PATHS`),
 yeni uçlar varsayılan olarak korumalı.
 
-**Bu turda yakalanan üç gerçek kusur:**
+**Bu turda yakalanan dört gerçek kusur:**
  1. Hız sınırı başarılı istekleri de sayıyordu → 5 kez üst üste ayar kaydeden
     yönetici 10 dakika kilitleniyordu. `peek`/`record` ayrımıyla yalnızca
     hatalı denemeler sayılıyor (`src/lib/server/rate-limit.ts`).
@@ -344,6 +347,14 @@ yeni uçlar varsayılan olarak korumalı.
     örneği). İptal listesi `app_settings` yönetici satırına taşındı.
  3. Yedekten geri yükleme, parola sonradan belirlendiyse kilidi sessizce
     kaldırabiliyordu → `restoreBackup` artık yönetici satırını koruyor.
+ 4. Oturum imza sırrı yalnızca bellekte (`globalThis`) duruyordu. **CI'da
+    (Node 24) kırmızıya dönen koşuda** ölçüldü: `proxy.ts` ile route işleyicileri
+    ayrı derleme birimi olduğunda iki birim farklı sırla imzalıyor, bir oturumun
+    kapatılması diğerini çökertebiliyordu. Sır artık yönetici satırında
+    (`app_settings` → `secret`) ve **veritabanı otoriter**; ayrıca parola
+    değişimi sırrı döndürdüğü için tüm oturumları düşürüyor (yeni kontrol:
+    "Parola değişimi önceki oturumu düşürür"). Tanı kanalı: `::error::`
+    anotasyonu — `gh api repos/<depo>/check-runs/<id>/annotations`.
 
 **Kabul edilen sınırlar (bilinçli, README'de de yazılı):** tek yönetici, rol yok;
 Pages sürümünde "ekran kilidi" düzeyinde (veritabanı zaten o tarayıcıda);

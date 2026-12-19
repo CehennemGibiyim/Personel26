@@ -162,6 +162,10 @@ try {
   check('Yanlış mevcut parola reddedildi', badCurrent.status === 401);
   const changed = await call('/api/admin/password', { method: 'POST', body: { current: PASSWORD, next: PASSWORD2 }, token });
   check('Parola güncellendi', changed.status === 200 && changed.data?.message?.includes('güncellendi'));
+  // Belgelediğimiz semantik: parola değişimi imza sırrını döndürür, yani
+  // önceki oturumlar (çerez dahil) düşer. Bu aynı zamanda 8. turda CI'da
+  // görülen "iki birimin farklı sır kullanması" hatasını da kalıcı yakalar.
+  check('Parola değişimi önceki oturumu düşürür', (await call('/api/bootstrap', { token })).status === 401);
   check('Eski parola artık giriş vermiyor', (await call('/api/admin/session', { method: 'POST', body: { password: PASSWORD } })).status === 401);
   const login2 = await call('/api/admin/session', { method: 'POST', body: { password: PASSWORD2 } });
   check('Yeni parola ile giriş', login2.status === 200 && typeof login2.data?.token === 'string');

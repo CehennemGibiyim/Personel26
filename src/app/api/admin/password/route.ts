@@ -14,7 +14,7 @@
  *  • Düz metin parola hiçbir yerde saklanmaz; yalnızca PBKDF2-SHA256 özeti.
  */
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireAdminSession, getAdminRecord, saveAdminRecord } from "@/lib/server/admin";
+import { requireAdminSession, getAdminRecord, setCredential } from "@/lib/server/admin";
 import { createCredential, passwordProblem, verifyCredential, MIN_PASSWORD_LENGTH } from "@/lib/admin-auth";
 import { clientKey, createRateLimiter, envNumber } from "@/lib/server/rate-limit";
 
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
         return Response.json({ error: "Mevcut parola hatalı." }, { status: 401, headers: { "Cache-Control": "no-store" } });
       }
       if (next === null) {
-        await saveAdminRecord({ credential: null });
+        await setCredential(null);
         return Response.json({ ok: true, enabled: false, message: "Yönetici parolası kaldırıldı." }, { headers: { "Cache-Control": "no-store" } });
       }
     }
@@ -72,7 +72,8 @@ export async function POST(request: Request) {
       return Response.json({ error: problem }, { status: 400, headers: { "Cache-Control": "no-store" } });
     }
 
-    await saveAdminRecord({ credential: await createCredential(next) });
+    // Parola değişimi mevcut oturumları düşürür (yeni imza sırrı üretilir).
+    await setCredential(await createCredential(next));
     return Response.json({
       ok: true,
       enabled: true,
