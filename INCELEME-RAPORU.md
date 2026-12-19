@@ -325,7 +325,7 @@ Kilit açıldığında: HTTP 401 `UNAUTHORIZED` + Türkçe mesaj, arayüzde giri
 `/api/health` ve `/api/personel-lookup` açık listede (`PUBLIC_API_PATHS`),
 yeni uçlar varsayılan olarak korumalı.
 
-**Bu turda yakalanan iki gerçek kusur:**
+**Bu turda yakalanan üç gerçek kusur:**
  1. Hız sınırı başarılı istekleri de sayıyordu → 5 kez üst üste ayar kaydeden
     yönetici 10 dakika kilitleniyordu. `peek`/`record` ayrımıyla yalnızca
     hatalı denemeler sayılıyor (`src/lib/server/rate-limit.ts`).
