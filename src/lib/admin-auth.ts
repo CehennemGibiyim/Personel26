@@ -49,6 +49,14 @@ export type RevokedSession = { signature: string; expiresAt: number };
 export type AdminRecord = {
   credential: StoredCredential | null;
   /**
+   * Oturum imza sırrı. Neden veritabanında: Next.js'te `proxy.ts` ile route
+   * işleyicileri ayrı derleme birimlerinde koşabilir (Node sürümüne/izolator
+   * kuruluma göre `globalThis` paylaşımı garanti değil) ve birden çok süreç
+   * çalıştırılan sunucularda bellek hiç paylaşlmaz. Bellekte tutulan sır,
+   * 8. turda CI'da (Node 24) doğrulanamayan oturumlar olarak görüldü.
+   */
+  secret?: string;
+  /**
    * Çıkış yapılan oturumlar. Bellek içinde değil veritabanında tutulur,
    * çünkü Next.js'te `proxy.ts` ile route işleyicileri ayrı modül örneklerinde
    * koşar (bkz. src/lib/server/admin.ts).

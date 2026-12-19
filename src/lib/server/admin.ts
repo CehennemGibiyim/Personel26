@@ -32,11 +32,50 @@ export async function getAdminRecord(): Promise<AdminRecord> {
   try {
     const row = (await db.select().from(appSettings).where(eq(appSettings.id, ADMIN_ROW_ID)))[0];
     const data = row?.data as Partial<AdminRecord> | undefined;
-    return { credential: data?.credential ?? null, revoked: Array.isArray(data?.revoked) ? data.revoked : [] };
+    return {
+      credential: data?.credential ?? null,
+      revoked: Array.isArray(data?.revoked) ? data.revoked : [],
+      secret: typeof data?.secret === "string" && data.secret.length >= 32 ? data.secret : undefined,
+    };
   } catch {
     // Tablo henüz oluşmamış olabilir (ilk boot göçten önce): kilidi kapalı say.
-    return { credential: null };
+    return { credential: null, revoked: [] };
   }
+}
+
+/**
+ * Oturum imza sırrını bu süreç için hazır hâle getirir: ortam değişkeni varsa o,
+ * yoksa veritabanındaki sır (yoksa üretilir ve saklanır). Böylece proxy ile
+ * route işleyicileri — ve çok süreçli kurulumlarda ayrı Node süreçleri — aynı
+ * sırrı kullanır; `globalThis` paylaşımına bel bağlamıyoruz.
+ *
+ * `P26_SESSION_SECRET` verildiğinde veritabanına dokunulmaz (sır sızdırmaz).
+ */
+let secretLoaded = false;
+export async function loadSessionSecret(): Promise<string> {
+  const fromEnv = (globalThis.process?.env?.P26_SESSION_SECRET ?? "").trim();
+  if (fromEnv.length >= 16) return fromEnv;
+  const store = globalThis as unknown as { __p26SessionSecret?: string };
+  if (secretLoaded && store.__p26SessionSecret) return store.__p26SessionSecret;
+  const record = await getAdminRecord();
+  if (record.secret) {
+    store.__p26SessionSecret = record.secret;
+    secretLoaded = true;
+    return record.secret;
+  }
+  const fresh = randomSecret();
+  await saveAdminRecord({ credential: record.credential, revoked: record.revoked ?? [], secret: fresh });
+  store.__p26SessionSecret = fresh;
+  secretLoaded = true;
+  return fresh;
+}
+
+function randomSecret(): string {
+  const bytes = new Uint8Array(32);
+  (globalThis as unknown as { crypto: Crypto }).crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 export async function saveAdminRecord(record: AdminRecord): Promise<void> {
@@ -70,11 +109,14 @@ export async function revokeSession(request: Request): Promise<void> {
   const revoked = [...(record.revoked ?? []), { signature, expiresAt: tokenExpiresAt(token) || nowSec + SESSION_MAX_AGE_SEC }]
     .filter((entry) => entry.expiresAt > nowSec)
     .slice(-REVOKED_LIMIT);
-  await saveAdminRecord({ credential: record.credential, revoked });
+  // record.secret korunmalı: aksi halde çıkış yapan oturum diğer oturumların
+  // imzasını da geçersiz kılardı (test: "Diğer oturum etkilenmedi").
+  await saveAdminRecord({ credential: record.credential, revoked, secret: record.secret });
 }
 
-/** İmza + süre + "çıkış yapılmamış olma" koşulları birlikte denetlenir. */
+/** İmza + süre + "çıkış yapılmış olma" koşulları birlikte denetlenir. */
 async function tokenAccepted(token: string | null | undefined): Promise<boolean> {
+  await loadSessionSecret();
   if (!await verifySessionToken(token)) return false;
   const signature = tokenSignature(token);
   if (!signature) return false;
@@ -183,6 +225,7 @@ export async function startSession(password: string): Promise<{ ok: boolean; tok
   const { credential } = await getAdminRecord();
   if (!credential) return { ok: false };
   if (!(await verifyCredential(password, credential))) return { ok: false };
+  await loadSessionSecret();
   const { token, expiresAt } = await createSessionToken();
   return { ok: true, token, expiresAt };
 }
