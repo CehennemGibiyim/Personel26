@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { announcements } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { departmentId, title, body, kind, createdBy } = await req.json();
     if (!title?.trim() || !body?.trim()) return Response.json({ error: "Başlık ve içerik gerekli" }, { status: 400 });
@@ -26,6 +31,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
@@ -40,6 +49,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });

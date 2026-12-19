@@ -3,6 +3,7 @@ import { shiftTemplates } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { replaceColumns, createDraft } from "@/lib/server/roster";
 import { normalizeTemplateColumns, parseStaffGroup } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,10 @@ export const dynamic = "force-dynamic";
  * Nöbet çizelgesinde kaydedilen özel şablonlar dahil tüm şablonlarla çalışır.
  */
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { templateId, departmentId, year, month, staffGroup } = await req.json();
     const group = parseStaffGroup(staffGroup);

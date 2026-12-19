@@ -3,6 +3,7 @@ import { departments, personnel, personnelDepartments, shiftSchedules, dutyColum
 import { eq, sql } from "drizzle-orm";
 import { sortByName } from "@/lib/shared";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,10 @@ export async function GET() {
 
 /** Ad ve imza alanlarını güncelleme. */
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, ...fields } = body;
@@ -77,6 +82,10 @@ export async function PATCH(req: Request) {
 
 /** Yeni servis ekleme. */
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const name = clean(body.name);
@@ -97,6 +106,10 @@ export async function POST(req: Request) {
  * personele bağlı olduğu için korunur.
  */
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });

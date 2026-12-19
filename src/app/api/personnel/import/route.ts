@@ -2,12 +2,16 @@ import { db } from "@/db";
 import { departments, personnel, personnelDepartments, activityLogs } from "@/db/schema";
 import { sql } from "drizzle-orm";
 import { parseImportInput, previewImport } from "@/lib/server/personnel-import";
-import { requireSameOrigin } from "@/lib/server/settings";
+
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
+import { denyCrossOrigin } from "@/lib/server/guard";
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const text = await request.text();
     if (text.length > 8 * 1024 * 1024) return Response.json({ error: "Dosya çok büyük." }, { status: 413 });
     const input = parseImportInput(JSON.parse(text));

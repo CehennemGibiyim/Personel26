@@ -14,6 +14,8 @@ import assert from "node:assert/strict";
  *   4. /api/timesheet       → puantaj yazma, güncelleme, okuma, ay sınırı, silme
  *   5. /api/roster(/cell)   → nöbet ızgarası atama, kalıcılık, boşaltma
  *   6. Hata yolları         → 400 doğrulama, 409 grup koruması ve vardiya çakışması
+ *   7. Kaynak denetimi      → yabancı Origin ile yazma/silme 403, aynı kaynak çalışır
+ *   8. Onay akışı           → 3 aşama + reddedilen talebin tek adımla geri alınamaması
  *
  * Ayarlar:
  *   TEST_BASE_URL       sunucu adresi (varsayılan http://127.0.0.1:3000)
@@ -33,6 +35,11 @@ const FIRST_DAY = "2025-11-01";
 const LAST_DAY = "2025-11-30"; // ay sınırı: 30 günlük ay
 const OVERLAP_DAY = "2025-11-10";
 const WRONG_GROUP_DAY = "2025-11-11";
+const CSRF_DAY = "2025-11-27";
+const LEAVE_START = "2025-11-24";
+const LEAVE_END = "2025-11-25";
+/** Tarayıcının preflight YAPMADIĞI istek biçimi: CSRF denemesinin özü. */
+const EVIL_ORIGIN = "https://ornek-kotu-site.example";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
@@ -138,6 +145,22 @@ async function expectError(name, method, path, body, status, messagePart) {
       (messagePart === undefined || data.error.includes(messagePart)),
     `${response.status} ${data?.error ?? ""}`.trim(),
   );
+}
+
+/**
+ * Yabancı `Origin` ile ve preflight gerektirmeyen `text/plain` gövdeyle istek
+ * atar. Tarayıcı bu isteği "simple request" sayar: sunucu `Origin` başlığını
+ * denetlemiyorsa istek sessizce uygulanır — korumanın gerçekten çalıştığını
+ * ancak bu biçimde doğrulayabiliriz.
+ */
+async function crossOrigin(method, path, body) {
+  const response = await fetchWithTimeout(path, {
+    method,
+    headers: { "Content-Type": "text/plain", Origin: EVIL_ORIGIN },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  return { status: response.status, data };
 }
 
 // ── Temizlik defteri: hata olsa da yazılanları geri al ─────────────────────
@@ -347,7 +370,82 @@ try {
   const clearedConflictCell = await putCell(dept.id, OVERLAP_DAY, firstColumn.key, null);
   check("Çakışma testi hücresi boşaltıldı", clearedConflictCell.schedule === null && clearedConflictCell.removed === 1);
 
-  // 7) Temizlik: test kayıtları geride kalmamalı ──────────────────────────
+  // 7) Kaynak denetimi (CSRF) — panelde oturum olmadığı tek savunma budur ───
+  const csrfWrite = await crossOrigin("PUT", "/api/timesheet", {
+    personnelId: person.id, entryDate: CSRF_DAY, shiftType: "MANUAL", hoursWorked: 5,
+  });
+  check(
+    "Yabancı kaynaktan puantaj yazma reddedildi (403)",
+    csrfWrite.status === 403 && typeof csrfWrite.data?.error === "string",
+    `${csrfWrite.status} ${csrfWrite.data?.error ?? ""}`.trim(),
+  );
+  const afterCsrfWrite = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
+  check(
+    "Reddedilen puantaj yazması veritabanına dokunmadı",
+    !afterCsrfWrite.entries.some((entry) => entry.entryDate === CSRF_DAY),
+  );
+
+  // Aynı kaynak (Origin başlığı yok veya yerel adres) yazmaya devam etmeli:
+  // koruma yanlışlıkla panelin kendi isteklerini kilitliyorsa test burada düşer.
+  const sameOriginWrite = await putTimesheet(person.id, CSRF_DAY, 4);
+  check("Aynı kaynaktan puantaj yazımı çalışıyor", sameOriginWrite.entry?.hoursWorked === 4);
+
+  const backup = await request("/api/backup", { method: "POST" });
+  check("Denet için yedek alındı", Boolean(backup?.id), backup?.filename);
+  const csrfDelete = await crossOrigin("DELETE", "/api/backup", { ids: [backup.id] });
+  check("Yabancı kaynaktan yedek silme reddedildi (403)", csrfDelete.status === 403, String(csrfDelete.status));
+  const backupsAfterCsrf = await request("/api/backup");
+  check(
+    "Reddedilen silme yedeği düşürmedi",
+    (backupsAfterCsrf.backups ?? []).some((row) => row.id === backup.id),
+  );
+  await request("/api/backup", { method: "DELETE", body: JSON.stringify({ ids: [backup.id] }) });
+  const backupsAfterOwnDelete = await request("/api/backup");
+  check(
+    "Aynı kaynaktan yedek silme çalışıyor",
+    !(backupsAfterOwnDelete.backups ?? []).some((row) => row.id === backup.id),
+  );
+
+  // 8) Onay akışı bütünlüğü: üç aşama çalışmalı, ret geri alınamaz ──────────
+  const leave = await request("/api/leaves", {
+    method: "POST",
+    body: JSON.stringify({ personnelId: person.id, leaveType: "YILLIK", startDate: LEAVE_START, endDate: LEAVE_END, reason: "duman" }),
+  });
+  const leaveId = leave?.leave?.id;
+  check("İzin talebi oluşturuldu (PENDING)", Boolean(leaveId) && leave.leave.status === "PENDING");
+
+  const stageOne = await request("/api/leaves", { method: "PATCH", body: JSON.stringify({ id: leaveId, action: "approve-stage", by: "TEST" }) });
+  check("Birinci aşama onayı MUDUR'a devrediyor", stageOne?.leave?.approvalStage === "MUDUR" && stageOne.leave.status === "PENDING");
+  await request("/api/leaves", { method: "PATCH", body: JSON.stringify({ id: leaveId, action: "approve-stage", by: "TEST" }) });
+  const stageThree = await request("/api/leaves", { method: "PATCH", body: JSON.stringify({ id: leaveId, action: "approve-stage", by: "TEST" }) });
+  check("Üçüncü aşama onayı talebi sonuçlandırıyor", stageThree?.leave?.status === "APPROVED" && stageThree.leave.approvalStage === "DONE");
+  const approvedSheet = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);
+  check(
+    "Onaylanan izin puantaja işlendi",
+    (approvedSheet.entries ?? []).some((entry) => entry.entryDate === LEAVE_START && entry.shiftType === "YILLIK"),
+  );
+
+  await request("/api/leaves", { method: "PATCH", body: JSON.stringify({ id: leaveId, action: "reject", by: "TEST", note: "duman ret" }) });
+  const revive = await fetchWithTimeout("/api/leaves", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: leaveId, action: "approve-stage", by: "TEST" }),
+  });
+  const reviveBody = await revive.json().catch(() => null);
+  check(
+    "Sonuçlanmış talep tek adımda yeniden onaylanamıyor (409)",
+    revive.status === 409 && typeof reviveBody?.error === "string",
+    `${revive.status} ${reviveBody?.error ?? ""}`.trim(),
+  );
+  const leavesAfterRevive = await request(`/api/leaves?personnel=${person.id}`);
+  const revived = (leavesAfterRevive.leaves ?? []).find((row) => row.id === leaveId);
+  check("Reddedilen talebin durumu korundu", revived?.status === "REJECTED", revived?.status);
+
+  await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id: leaveId }) });
+  const leavesAfterDelete = await request(`/api/leaves?personnel=${person.id}`);
+  check("Test izin kaydı silindi", !(leavesAfterDelete.leaves ?? []).some((row) => row.id === leaveId));
+
+  // 9) Temizlik: test kayıtları geride kalmamalı ──────────────────────────
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: LAST_DAY }) });
   const afterDelete = await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${person.id}`);

@@ -1,5 +1,6 @@
 import { addColumn, updateColumn, moveColumn, removeColumn, ensureColumns } from "@/lib/server/roster";
 import { parseStaffGroup } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     if (body.action === "move") {
@@ -32,6 +37,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const column = await updateColumn(body.id, {
@@ -45,6 +54,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     const res = await removeColumn(id);

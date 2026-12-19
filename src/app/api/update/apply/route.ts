@@ -1,4 +1,3 @@
-import { isTrustedOrigin } from "@/lib/server/origin";
 import {
   appRoot,
   autoUpdateInfo,
@@ -9,6 +8,7 @@ import {
   startUpdater,
   type PendingUpdate,
 } from "@/lib/server/update";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,9 +29,9 @@ function reject(error: string, status: number): Response {
  * İlerleme `GET /api/update/status` ile izlenir.
  */
 export async function POST(request: Request) {
-  if (!isTrustedOrigin(request)) {
-    return reject("Bu istek farklı bir kaynaktan geldi.", 403);
-  }
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
 
   let body: { version?: unknown; confirm?: unknown };
   try {

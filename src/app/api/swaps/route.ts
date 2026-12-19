@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { shiftSwapRequests, shiftSchedules } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { requesterId, requesterShiftId, targetPersonnelId, targetShiftId, swapDate, reason } = body;
@@ -29,6 +34,10 @@ export async function POST(req: Request) {
 
 /** Onaylama: iki vardiya seçildiyse takas, yalnız hedef kişi varsa devir. */
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, action, by } = body;
@@ -75,6 +84,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });

@@ -1,11 +1,16 @@
 import { db } from "@/db";
 import { weeklyOverrides } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
 /** Haftalık çalışılan/gece/fazla/bayram manuel düzeltmesi (upsert). */
 export async function PUT(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { departmentId, personnelId, periodYear, periodMonth, weekIndex, worked, night, extra, holiday } = body;

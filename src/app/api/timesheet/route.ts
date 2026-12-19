@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { timesheetEntries, shiftSchedules, weeklyOverrides, leaveRequests } from "@/db/schema";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,10 @@ export async function GET(req: Request) {
 
 /** Puantaj hücresi kaydetme (kod veya saat). */
 export async function PUT(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { personnelId, entryDate, shiftType, hoursWorked } = await req.json();
     if (!personnelId || !entryDate) return Response.json({ error: "Eksik alan" }, { status: 400 });
@@ -55,6 +60,10 @@ export async function PUT(req: Request) {
 
 /** Hücre silme. */
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { personnelId, entryDate } = await req.json();
     if (!personnelId || !entryDate) return Response.json({ error: "Eksik alan" }, { status: 400 });

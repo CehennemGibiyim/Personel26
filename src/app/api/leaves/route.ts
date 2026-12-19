@@ -3,8 +3,17 @@ import { leaveRequests } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
 import { daysBetween, nextStage } from "@/lib/shared";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
+
+/** Kullanıcıya gösterilecek durum adları (onay akışı hatalarında kullanılır). */
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: "Bekliyor",
+  APPROVED: "Onaylandı",
+  REJECTED: "Reddedildi",
+  CANCELLED: "İptal edildi",
+};
 
 export async function GET(req: Request) {
   try {
@@ -21,6 +30,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { personnelId, leaveType, startDate, endDate, reason } = body;
@@ -42,6 +55,10 @@ export async function POST(req: Request) {
 
 /** Onay akışı: HEMSIRE → MUDUR → BASHEKIM → DONE; red veya iptal. */
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, action, by, note } = body;
@@ -50,6 +67,15 @@ export async function PATCH(req: Request) {
 
     const now = new Date();
     if (action === "approve-stage") {
+      // Üç aşamalı akış yalnızca BEKLEYEN talep için işler. Bu olmadan
+      // reddedilmiş (veya iptal edilmiş) bir talep tek adımda yeniden
+      // "onaylanmış" yapılabilir ve puantaja izin kodu tekrar yazılabilirdi.
+      if (current.status !== "PENDING") {
+        return Response.json(
+          { error: `Bu talep zaten sonuçlandırılmış (durum: ${STATUS_LABEL[current.status] ?? current.status}). Yeniden onaylanamaz.` },
+          { status: 409 },
+        );
+      }
       const stage = current.approvalStage || "HEMSIRE";
       const patch: Record<string, unknown> = { updatedStage: true };
       if (stage === "HEMSIRE") { patch.stageHemsireBy = by ?? null; patch.stageHemsireAt = now; }
@@ -95,6 +121,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });

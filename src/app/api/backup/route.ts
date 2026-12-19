@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { dbBackups } from "@/db/schema";
 import { desc, inArray } from "drizzle-orm";
 import { writeBackup } from "@/lib/server/core";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,11 @@ export async function GET() {
 }
 
 /** Elle yedek al. */
-export async function POST() {
+export async function POST(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
     const res = await writeBackup("MANUAL");
     return Response.json(res);
@@ -25,6 +30,10 @@ export async function POST() {
 }
 
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { ids } = await req.json();
     if (!Array.isArray(ids) || !ids.length) return Response.json({ error: "ids gerekli" }, { status: 400 });

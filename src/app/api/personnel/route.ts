@@ -4,6 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { isValidPersonnelType, parseStaffGroup, suggestedGroupForTitle } from "@/lib/shared";
 import { personnelListColumns, toClientPersonnel } from "@/lib/server/core";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
+import { denyCrossOrigin } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,10 @@ async function setAssignments(personnelId: string, deptIds: string[]) {
 }
 
 export async function POST(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     if (!body.name?.trim()) return Response.json({ error: "Ad gerekli" }, { status: 400 });
@@ -95,6 +100,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { id, departmentIds, ...rest } = body;
@@ -133,6 +142,10 @@ export async function PATCH(req: Request) {
 
 /** Soft delete: is_active = false (puantaj geçmişi korunur). */
 export async function DELETE(req: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(req);
+  if (denied) return denied;
+
   try {
     const { id, hard } = await req.json();
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });

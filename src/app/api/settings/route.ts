@@ -1,8 +1,9 @@
 import { db } from "@/db";
 import { appSettings, activityLogs, dbBackups, departments, personnel, schemaVersions } from "@/db/schema";
 import { count, desc, eq, sql } from "drizzle-orm";
-import { getSettings, requireSameOrigin } from "@/lib/server/settings";
+import { getSettings } from "@/lib/server/settings";
 import { validateSettings } from "@/lib/settings";
+import { denyCrossOrigin } from "@/lib/server/guard";
 export const dynamic = "force-dynamic";
 export async function GET() {
   try {
@@ -19,8 +20,11 @@ export async function GET() {
   }
 }
 export async function PUT(request: Request) {
+  // Yabancı kaynaktan yazma/silme istekleri reddedilir (CSRF).
+  const denied = denyCrossOrigin(request);
+  if (denied) return denied;
+
   try {
-    requireSameOrigin(request);
     const settings = validateSettings(await request.json());
     // Özel nöbet grupları ve yerleşik grup adları ayrı uç noktadan yönetilir;
     // eski bir ekranın kaydı bunları silmesin.
