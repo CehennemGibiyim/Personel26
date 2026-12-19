@@ -39,7 +39,17 @@
 > `test-admin-auth.mjs` (51) ve köprü bölümü (13) + `test-admin-ui-browser.mjs`.
 > Ayrıca hız sınırı yalnızca **hatası** denemeleri sayıyor (başarılı işlem
 > kilitlemiyordu) ve yedekten geri yükleme parolayı sessizce kaldırmıyor.
-> **Kalan:** `main`'e PR birleştirme adımı (CI yeşil; karar kullanıcıda) ve
+> Ayrıca **O-6 kapatıldı** (CI tanısı): altı süit tek adımda koşuyordu ve
+> Actions'ın ham günlüğü kısıtlı ağlardan okunamadığı için "hangi kontrol düştü"
+> sorusu yanıtlanamıyordu. Süitler ayrı adıma bölündü; `scripts/ci-suite.sh`
+> düşen kontrolün adını `::error::` anotasyonu olarak yayınlıyor (anotasyonlar
+> API ile okunabiliyor). Bu mekanizma 8. turda iki test hatasının gerçek
+> nedenini böyle buldu: (i) `AdminGate` başlangıçta durumu sunucudan almadığı
+> için her açılışta "Panel yükleniyor…" çiziyordu (SSR çıktısı gidiyordu) —
+> `src/app/page.tsx` artık `initial` geçiriyor, (ii) React kontrollü girdide
+> üçlü tıkla + Backspace temizliği güvenilir değil (native setter + `input`
+> olayı kullanılıyor) ve bir bekleme koşulu fazla gevşekti.
+> **Kalan:** `main`'e PR birleştirme adımı (koşular yeşil; karar kullanıcıda) ve
 > Dependabot depo ayarının elle açılması (sandbox token'ı 403 verdi).
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
@@ -340,7 +350,28 @@ Pages sürümünde "ekran kilidi" düzeyinde (veritabanı zaten o tarayıcıda);
 veritabanı dosyasına erişebilen `id='admin'` satırını silebilir; panel
 yeniden başladığında oturumlar düşer (`P26_SESSION_SECRET` verilmezse).
 
-## 4. Orta
+### O-6 · CI tek adımda altı süit koşuyor, düşüşün nedeni dışarıdan okunamıyor — ✅ DÜZELTİLDİ (8. tur)
+
+**Kanıt:** PR #8'in `fullstack` işinde "API, transaction, aktarim ve arayuz
+testleri" adımı düştü; `gh run view --log-failed` ve artifact indirme
+`productionresultssa12.blob.core.windows.net`'e yönlendiği için (izinli host
+değil) içerik alınamadı. Tek okunabilir kanal **anotasyonlar**dı:
+`GET /repos/<depo>/check-runs/<id>/annotations`.
+
+**Yapılan:** (1) her süit kendi adımı (`Süit: admin-auth (51 kontrol…)` gibi) —
+düşen adım adı API'den okunuyor; (2) `scripts/ci-suite.sh` şema güncellemesini
+süit başına tekrarlıyor (sıra bağımlılığı kalktı) ve `AssertionError` satırını
+`::error::` olarak basıyor; (3) `scripts/test-admin-ui-browser.mjs` başarısızlıkta
+tarayıcının kendi `fetch` görüşünü (oturum durumu, `/api/bootstrap` kodu, saklı
+etiket) anotasyona taşıyor. Denenen ama **çalışmayan** yol: kendi check-run'ını
+oluşturmak (`checks: write` + token verildi, koşulda üretilmedi) — ölü kod ve
+gereksiz izin bırakılmadı, geri alındı.
+
+**Yan etkisi (ölçüldü):** süitler ayrı adım olunca `settings-api`'nin
+"şema güncel" kontrolü de artık bağımsız; yerelde süitleri elle sıralarken
+yaşanan takma sırası hatası da ortadan kalktı.
+
+
 
 ### O-1 · Dokümante edilen npm betikleri `package.json`'da yok — ✅ DÜZELTİLDİ
 `npm run pages:build`, `npm run pages:serve`, `npm run pages:test` — `WEB-YAYINLAMA.md:55-63`,
@@ -514,6 +545,14 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    şekilde hesaplıyor) ve `xlsx` tarball erişimi **sandbox ağ kısıtı**, depo hatası
    değil. Test borcuna yeni bir kalem: açılış/yeniden başlatma davranışını ölçen
    süit yoktu → `test-boot-recalc.mjs` eklendi.
+8. ~~**Kimlik doğrulama (ürün kararı):**~~ **KARAR VERİLDİ ve UYGULANDI (8. tur)** —
+   kullanıcı "tüm panele tek yönetici parolası" seçti (PIN ve rol bazlı seçenekler
+   reddedildi). Uygulama: **Y-7**. Bu turla birlikte **O-6** (CI tanısı: süitler ayrı
+   adım + düşen kontrolün adı anotasyon olarak) kapandı.
+9. **Sırada bekleyen:** PR #8'in birleştirilmesi (koşular yeşil; karar kullanıcıda) ve
+   depo ayarında Dependabot uyarılarının elle açılması — `.github/dependabot.yml`
+   depoda artık var, ama GitHub tarafında "Dependabot alerts / security updates"
+   kapalıysa hiçbir şey üretmez (sandbox token'ı bu ayarı değiştiremedi: HTTP 403).
 
 ---
 
@@ -524,9 +563,12 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   çalıştırıldı ve `TZ=Europe/Istanbul` kullanıldı. Uygulama mantığı/API sonuçları bu
   ortamda geçerlidir; `pg` sürücüsüne özgü tuhaflıklar (ör. "portal … does not exist")
   köprünün sınırlamasıdır, **proje hatası olarak raporlanmamıştır**.
-- **Tarayıcı testleri çalıştırılamadı** (17 betik): sandbox'ta Chrome ikonu yok ve
+- **Tarayıcı testleri yerelde çalıştırılamadı** (18 betik): sandbox'ta Chrome yok ve
   indirme adresine ağ izni yok. `validation.yml` bu testleri gerçek Chrome ile koşuyor;
-  arayüz tarafındaki bulgular bu raporda **yer almıyor**.
+  8. turda `fullstack` koşusu **yeşil** (settings-browser 17 + yeni
+  `test-admin-ui-browser` 14 dahil). Bu koşullarda iki test hatası bulundu ve düzeltildi
+  (SSR "Panel yükleniyor" gerilemesi ve React kontrollü girdi temizliği) — yani arayüz
+  bulguları artık raporda; yerel koşumla CI arasındaki tek fark buydu.
 - `xlsx` bağımlılığı `cdn.sheetjs.com` adresinden geliyor; sandbox yalnızca
   `github.com / registry.npmjs.org / pypi.org` gibi birkaç anaftara izin veriyor.
   Bu yüzden `npm ci` bu ortamda **xlsx adımında düşüyor** (`ECONNRESET`);

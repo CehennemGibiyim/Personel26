@@ -184,7 +184,7 @@ npm run check:deps && npm run typecheck && npm run lint \
 npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
-                                   # admin-ui-browser · boot-recalc 8 · admin-auth 51
+                                   # admin-ui-browser 14 · boot-recalc 8 · admin-auth 51
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
 node scripts/pages-smoke-test.mjs  # 89 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
@@ -192,10 +192,14 @@ node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon g�
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?
 ```
 
-`scripts/run-with-server.sh` test adımı düştüğünde sunucu günlüğünün sonunu bir
-**check-run açıklaması** olarak GitHub API'sine yazar (`checks: write` yetkisi;
-yalnızca kendi koşusuna yazar). Böylece Actions sayfasını açamayan ortamlardan
-bile "hangi kontrol, hangi satırda düştü" görülebilir.
+CI'da her test süiti **ayrı adım** olarak koşar ve `scripts/ci-suite.sh` süit
+düştüğünde hangi kontrolün öldüğünü `::error::` satırıyla **anotasyon** olarak
+yayar. Actions'ın ham günlüğü dışarıdan (ör. kısıtlı ağlarda) okunamazken
+anotasyonlar API ile okunabilir:
+
+```bash
+gh api repos/CehennemGibiyim/Personel26/check-runs/<id>/annotations --jq '.[].message'
+```
 
 PGlite tabanlı süitler (`test-server-smoke`, `test-boot-recalc`, `ci-api-tests.sh`)
 `DATABASE_URL` + `TEST_BASE_URL` ile koşar ve veritabanı adının `test`/`smoke`

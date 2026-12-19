@@ -6,10 +6,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  # scripts/run-with-server.sh test düşüşü gerçekleşirse günlüğün sonunu bir
-  # check-run açıklaması olarak yayınlar (Actions ham günlüğü her yerden
-  # okunamıyor). Yalnızca kendi koşusuna yazar;PR/issue yetkisi verilmez.
-  checks: write
 # Aynı dal için art arda gelen push'larda eski koşuyu iptal et: yalnızca son
 # commit doğrulanır, maliyet ve yanıltıcı "main kırıldı" bildirimi azalır.
 concurrency:
@@ -37,9 +33,6 @@ jobs:
       # Sunucu ve testler aynı saat dilimini kullanır; tarih sınırı hataları
       # (ayın ilk/son günü, gece yarısı) UTC/İstanbul farkından gizlenmesin.
       TZ: Europe/Istanbul
-      # scripts/run-with-server.sh test düşüşünü check-run açıklamasına yazsın.
-      # Yalnızca `checks: write` yetkisiyle sınırlı; contents yine salt okunur.
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
