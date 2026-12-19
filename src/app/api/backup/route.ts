@@ -10,11 +10,15 @@ export const dynamic = "force-dynamic";
 
 /** Yedek listesi (veri hariç). */
 export async function GET() {
-  const rows = await db.select({
-    id: dbBackups.id, filename: dbBackups.filename, kind: dbBackups.kind,
-    recordCounts: dbBackups.recordCounts, createdAt: dbBackups.createdAt,
-  }).from(dbBackups).orderBy(desc(dbBackups.createdAt));
-  return Response.json({ backups: rows });
+  try {
+    const rows = await db.select({
+      id: dbBackups.id, filename: dbBackups.filename, kind: dbBackups.kind,
+      recordCounts: dbBackups.recordCounts, createdAt: dbBackups.createdAt,
+    }).from(dbBackups).orderBy(desc(dbBackups.createdAt));
+    return Response.json({ backups: rows });
+  } catch (e) {
+    return apiError(e, "Yedek listesi alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 /** Elle yedek al. */

@@ -8,8 +8,12 @@ import { apiError } from "@/lib/server/api-error";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const rows = await db.select().from(shiftTemplates).orderBy(desc(shiftTemplates.createdAt));
-  return Response.json({ templates: rows });
+  try {
+    const rows = await db.select().from(shiftTemplates).orderBy(desc(shiftTemplates.createdAt));
+    return Response.json({ templates: rows });
+  } catch (e) {
+    return apiError(e, "Şablonlar alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 export async function POST(req: Request) {

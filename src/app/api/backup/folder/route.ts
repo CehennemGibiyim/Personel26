@@ -7,13 +7,18 @@ import {
   setBackupFolder,
 } from "@/lib/server/backup-folder";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Kurulum klasöründeki yedekler, klasör yolu ve destek durumu. */
 export async function GET() {
-  return Response.json(backupFolderInfo());
+  try {
+    return Response.json(backupFolderInfo());
+  } catch (e) {
+    return apiError(e, "Yedek klasörü bilgisi alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 /**

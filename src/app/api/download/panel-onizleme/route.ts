@@ -1,3 +1,5 @@
+import { apiError } from "@/lib/server/api-error";
+
 export const dynamic = "force-dynamic";
 
 /**
@@ -25,14 +27,20 @@ async function readPreviewHtml(): Promise<Uint8Array | string> {
 }
 
 export async function GET() {
-  const html = await readPreviewHtml();
-  const bytes = typeof html === "string" ? new TextEncoder().encode(html) : html;
-  return new Response(bytes as unknown as BodyInit, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Disposition": `attachment; filename="index.html"; filename*=UTF-8''index.html`,
-      "Content-Length": String(bytes.byteLength),
-      "Cache-Control": "no-store",
-    },
-  });
+  // Dosya yoksa/okunamazsa gövdesiz 500 yerine JSON hata döner: arayüz
+  // `res.json()` ile okuduğu için boş gövde "beklenmeyen hata" olarak çıkıyordu.
+  try {
+    const html = await readPreviewHtml();
+    const bytes = typeof html === "string" ? new TextEncoder().encode(html) : html;
+    return new Response(bytes as unknown as BodyInit, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Disposition": `attachment; filename="index.html"; filename*=UTF-8''index.html`,
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (e) {
+    return apiError(e, "Önizleme dosyası oluşturulamadı. Lütfen tekrar deneyin.");
+  }
 }

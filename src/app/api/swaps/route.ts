@@ -13,9 +13,13 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export async function GET() {
-  const rows = await db.select().from(shiftSwapRequests);
-  rows.sort((a, b) => (b.createdAt?.toString() ?? "").localeCompare(a.createdAt?.toString() ?? ""));
-  return Response.json({ swaps: rows });
+  try {
+    const rows = await db.select().from(shiftSwapRequests);
+    rows.sort((a, b) => (b.createdAt?.toString() ?? "").localeCompare(a.createdAt?.toString() ?? ""));
+    return Response.json({ swaps: rows });
+  } catch (e) {
+    return apiError(e, "Mesai değişimleri alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 export async function POST(req: Request) {

@@ -216,12 +216,16 @@ export async function DELETE(req: Request) {
 
 /** Toplu liste (avatar verisi hariç — fotoğraflar ayrı uçtan gelir). */
 export async function GET() {
-  const people = await db.select(personnelListColumns).from(personnel);
-  const assignments = await db.select().from(personnelDepartments);
-  return Response.json({
-    personnel: people.map(p => ({
-      ...toClientPersonnel(p),
-      departmentIds: assignments.filter(a => a.personnelId === p.id).map(a => a.departmentId),
-    })),
-  });
+  try {
+    const people = await db.select(personnelListColumns).from(personnel);
+    const assignments = await db.select().from(personnelDepartments);
+    return Response.json({
+      personnel: people.map(p => ({
+        ...toClientPersonnel(p),
+        departmentIds: assignments.filter(a => a.personnelId === p.id).map(a => a.departmentId),
+      })),
+    });
+  } catch (e) {
+    return apiError(e, "Personel listesi alınamadı. Lütfen tekrar deneyin.");
+  }
 }

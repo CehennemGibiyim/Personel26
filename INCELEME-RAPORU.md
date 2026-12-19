@@ -4,9 +4,9 @@
 > O-5, O-2 ve Y-4'ün TC kısmı düzeltildi** — girdi doğrulama katmanı (`src/lib/validate.ts`)
 > ve ortak hata yanıtı (`src/lib/server/api-error.ts`).
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
-> `test-server-smoke` **65 kontrol** (21 yenisi girdi doğrulama), `test-settings-api` 21,
+> `test-server-smoke` **70 kontrol** (26 yenisi girdi doğrulama + okuma ucu), `test-settings-api` 21,
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 —
-> **269 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
+> **274 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
 > Kalan bulgular: **Y-4** (lookup hız sınırı + ikinci faktör, izin bakiyesi),
 > **O-1…O-4**, **D-1…D-5** ve bölüm 4'teki "açık" başlıkları.
 
@@ -24,7 +24,7 @@ depo testlerinin çalıştırılması ve canlı sunucuya karşı yazılmış ba�
 | ESLint | `npm run lint` | ✅ 0 hata, 0 uyarı |
 | Üretim derlemesi | `npm run build` | ✅ başarılı, `.next/standalone/server.js` üretiliyor |
 | Statik (Pages) derleme | `node scripts/pages-build.mjs` | ✅ `_site/` hazır (14.9 MB WASM dâhil) |
-| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 65/65 (girdi doğrulama + CSRF + onay akışı dâhil) |
+| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 70/70 (girdi doğrulama + CSRF + onay akışı dâhil) |
 | API/veritabanı testleri | `node scripts/test-settings-api.mjs` | ✅ 21/21 |
 | Yedek–geri yükleme | `node scripts/test-backup-roundtrip.mjs` | ✅ 29/29 |
 | Özel grup akışı | `node scripts/test-custom-groups.mjs` | ✅ 79/79 |
@@ -193,7 +193,7 @@ dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
 "pages:test":  "node scripts/pages-smoke-test.mjs"
 ```
 
-### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500 — 🟡 KISMEN DÜZELTİLDİ
+### O-2 · 9 okuma ucu `try/catch` dışına bırakmış → JSON olmayan 500 — ✅ DÜZELTİLDİ
 `announcements (GET)`, `backup (GET)`, `backup/[id] (GET)`, `backup/folder (GET)`,
 `personnel (GET)`, `personnel/avatar/[id] (GET)`, `roster/columns (GET)`, `swaps (GET)`,
 `templates (GET)`, `update/status (GET)`.
@@ -205,10 +205,14 @@ dosyalarında geçiyor; **`package.json` betiklerinde tanımlı değil** →
 `/api/announcements`, `/api/templates`, `/api/swaps`, `/api/schedules`, `/api/personnel`
 artık kimlikleri `requireUuid()` ile denetliyor ( UUID olmayan değer → 400, ham SQL yok).
 Tüm `catch` blokları JSON üreten `apiError()`'a bağlandı.
-**Kalan:** `try/catch`'i hiç olmayan **salt okuma** uçları (`announcements (GET)`,
-`backup (GET)`, `personnel (GET)`, `personnel/avatar/[id] (GET)`, `roster/columns (GET)`,
-`swaps (GET)`, `templates (GET)`, `update/status (GET)`, `backup/folder (GET)`) ve
-`GET /api/personel-lookup` sorgu uzunluğu sınırı.
+**Yapılan (kalanı):** 10 okuma ucu (`announcements`, `backup`, `backup/[id]`,
+`backup/folder`, `personnel`, `personnel/avatar/[id]`, `roster/columns`, `swaps`,
+`templates`, `update/status`, `download/panel-onizleme`) `try/catch` + `apiError()`
+içine alındı; `roster/columns (GET)` artık birim kimliğini ve dönemi
+(`requireUuid` + `parsePeriod`) denetliyor — eskiden `?dept=x&year=1&month=2`
+**okuma** isteği `ensureColumns()` üzerinden tabloya yazmaya çalışıyordu.
+Avatar ucu UUID olmayan kimlikte 404 veriyor.
+**Kalan:** `personel-lookup` sorgu uzunluğu/hız sınırı (Y-4 ile birlikte).
 
 ### O-3 · `dependencies` içindeki geliştirme araçları
 `puppeteer` (yalnızca `scripts/*-browser.mjs` ve `e2e-local.mjs`) ve `esbuild`
@@ -274,17 +278,18 @@ kontrolü.
    (eski kurulumlarda şema güncellemesini kırmaması için — bkz. Y-4 notu).
 3. ~~**Bu haftada:** `approve-stage` durum bekçisi.~~ **YAPILDI** — artık yalnızca
    `PENDING` talep onaylanır (409). Kalan iş: izin **bakiyesi** kontrolü (Y-4 ile birlikte).
-4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5)~~
-   **YAPILDI** (24 route). UUID doğrulaması yazma/silme uçlarına taşındı (O-2 kısmen);
-   **kalan:** salt okuma uçlarının `try/catch`'e alınması.
+4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
+   eksik `try/catch` + UUID doğrulaması (O-2)~~ **YAPILDI** — 24 route'ta tüm `catch`
+   blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
 5. **Bakım:** `pages:*` betikleri, `devDependencies` düzeni, `npm ci` + `engines` (O-1…O-4),
    doküman tazeliği (D-1…D-5).
 6. ~~**Test borçlusu:**~~ **YAPILDI** — girdi doğrulama regresyonları eklendi
-   (44 → **65**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
+   (44 → **70**): `-8`/`999`/metin puantaj saati, virgüllü saatin normalize edilmesi,
    30 Şubat ve `GG.AA.YYYY`, UUID olmayan kimlikler, ay 12 / yıl 1800, `25:00` vardiya
    saati (ve sütunun bozulmadığının kanıtı), bozuk şablon slotu (ve şablonun
    oluşmadığının kanıtı), 10 haneli TC, mükerrer TC → 409 ve "yanıtta ham SQL yok"
-   denetimi. Ayrıca `test-settings-api` artık şema işaretini kendisi kuruyor
+   denetimi, okuma uçlarında JSON hata (`/api/roster/columns?dept=x&year=1&month=2` →
+   400 JSON) ve avatar UUID denetimi. Ayrıca `test-settings-api` artık şema işaretini kendisi kuruyor
    (`test-backup-roundtrip`'in TRUNCATE'ı yüzünden sıraya bağımlıydı — **bu bir test
    borcuydu, giderildi**).
 

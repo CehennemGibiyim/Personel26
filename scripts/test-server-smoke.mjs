@@ -568,6 +568,26 @@ try {
     `${tcClash.status} ${tcClashBody?.error ?? ""}`.trim(),
   );
 
+  // O-2: okuma uçları hatada JSON dönmeli — boş gövdeli 500 arayüzü
+  // `res.json()` içinde patlatıyor ve kullanıcıya "beklenmeyen hata" çıkıyordu.
+  await expectBadRequest(
+    "Bozuk dönem/servis sorgusu JSON hata döndürüyor (400)", "GET",
+    "/api/roster/columns?dept=x&year=1&month=2", undefined, "Geçersiz birim numarası",
+  );
+  await expectBadRequest(
+    "Ay 12 olan sütun sorgusu reddedildi (400)", "GET",
+    `/api/roster/columns?dept=${dept.id}&year=${YEAR}&month=12`, undefined, "Geçersiz ay",
+  );
+  const okColumns = await request(`/api/roster/columns?dept=${dept.id}&year=${YEAR}&month=${MONTH}`);
+  check("Geçerli dönem sütun sorgusu çalışıyor", (okColumns.columns ?? []).length > 0, `${okColumns.columns?.length} sütun`);
+
+  const badAvatar = await fetchWithTimeout("/api/personnel/avatar/not-a-uuid");
+  await badAvatar.body?.cancel().catch(() => {});
+  check("UUID olmayan profil fotoğrafı isteği 404 dönüyor", badAvatar.status === 404, String(badAvatar.status));
+  const okAvatar = await fetchWithTimeout(`/api/personnel/avatar/${person.id}`);
+  await okAvatar.body?.cancel().catch(() => {});
+  check("Gerçek personel fotoğrafı ucu 404/200/304 ile yanıt veriyor", [200, 304, 404].includes(okAvatar.status), String(okAvatar.status));
+
   // Kimlik listeleri de denenir: UUID olmayan değer inArray() içinde Postgres'i
   // patlatıp ham SQL metnini müşteriye taşıyordu.
   await expectBadRequest(

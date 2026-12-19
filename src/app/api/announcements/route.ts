@@ -8,8 +8,12 @@ import { apiError } from "@/lib/server/api-error";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const rows = await db.select().from(announcements).orderBy(desc(announcements.createdAt));
-  return Response.json({ announcements: rows });
+  try {
+    const rows = await db.select().from(announcements).orderBy(desc(announcements.createdAt));
+    return Response.json({ announcements: rows });
+  } catch (e) {
+    return apiError(e, "Duyurular alınamadı. Lütfen tekrar deneyin.");
+  }
 }
 
 export async function POST(req: Request) {

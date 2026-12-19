@@ -2,18 +2,23 @@ import { addColumn, updateColumn, moveColumn, removeColumn, ensureColumns } from
 import { parseStaffGroup } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
+import { parsePeriod, requireUuid } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const deptId = url.searchParams.get("dept") ?? "";
-  const year = Number(url.searchParams.get("year"));
-  const month = Number(url.searchParams.get("month"));
-  if (!deptId || !year || Number.isNaN(month)) {
-    return Response.json({ error: "dept, year, month gerekli" }, { status: 400 });
+  try {
+    const url = new URL(req.url);
+    const deptId = url.searchParams.get("dept") ?? "";
+    if (!deptId) return Response.json({ error: "dept, year, month gerekli" }, { status: 400 });
+    requireUuid(deptId, "birim");
+    // Yıl/ay denetlenir: ensureColumns() eksik dönemde sütun üretmek için
+    // tabloya yazıyor, yani bozuk bir dönem okuma isteğinde bile yazma yapar.
+    const { year, month } = parsePeriod(url.searchParams.get("year"), url.searchParams.get("month"));
+    return Response.json({ columns: await ensureColumns(deptId, year, month, parseStaffGroup(url.searchParams.get("group"))) });
+  } catch (e) {
+    return apiError(e, "Nöbet sütunları alınamadı. Lütfen tekrar deneyin.");
   }
-  return Response.json({ columns: await ensureColumns(deptId, year, month, parseStaffGroup(url.searchParams.get("group"))) });
 }
 
 export async function POST(req: Request) {
