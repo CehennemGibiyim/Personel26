@@ -112,13 +112,16 @@ try {
   });
   await page.waitForFunction(() => document.querySelector('#p26-admin-password')?.value === '', { timeout: 5000 });
   await page.type('#p26-admin-password', PASSWORD);
+  // Göndermeden önce alanın gerçekten beklenen parolayı taşıdığını doğrula:
+  // önceki koşuda üçlü tıkla + Backspace temizlememişti ve yanlış parola gitti.
+  await page.waitForFunction((expected) => document.querySelector('#p26-admin-password')?.value === expected, { timeout: 5000 }, PASSWORD);
   await page.click('button[type="submit"]');
-  // Panel ya gelir ya da bir hata mesajı görünür; hangisi olduğunu günlüğe yazıyoruz.
-  await page.waitForFunction(
-    () => Boolean(document.querySelector('.screen-root')) || /[A-ZÇĞİÖŞÜ].*\./.test(document.body.innerText),
-    { timeout: 20000 },
-  );
-  if (!(await page.$('.screen-root'))) {
+  // PBKDF2 doğrulaması + panelin çizilmesi beklenir. Geniş bir eşik kullanıyoruz:
+  // istek sürerken ekrandaki sabit metne bakarak erken hüküm vermek yanıltıcı
+  // (ilk koşuda olan buydu — "Kontrol ediliyor…" hâlâ ekrandaydı).
+  try {
+    await page.waitForSelector('.screen-root', { timeout: 30000 });
+  } catch {
     throw new Error(`Giriş sonrası panel açılmadı — ekranda yazan: ${await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 200))}`);
   }
   check('Doğru parola panele alıyor', Boolean(await page.$('.screen-root')));
