@@ -1,9 +1,10 @@
 /**
  * Mutating API istekleri için tek kaynak denetimi.
  *
- * Panelde oturum/kullanıcı yok: uygulama kendi bilgisayarında (veya kurum
- * ağındaki sunucuda) tek kullanıcı için çalışıyor. Bu yüzden savunma,
- * isteğin **kaynağını** denetlemektir. Tarayıcı, `Content-Type: text/plain`
+ * Panel tek yönetici için tasarlanmıştır: oturum açıksa savunma iki katmanlıdır
+ * — önce isteğin **kaynağı** (CSRF), sonra **oturum** (bkz. src/proxy.ts ve
+ * src/lib/server/admin.ts). Kaynak denetimi burada, oturum denetimi oradadır;
+ * bu sırası nedeniyle yabancı sayfadan gelen istek 403, oturumsuz istek 401 alır. Tarayıcı, `Content-Type: text/plain`
  * gibi "simple request" kabul edilen isteklere preflight (OPTIONS) uygulamaz;
  * yani JSON ısrarı tek başına CSRF'yi engellemez. Kaynak denetimi ise
  * `Origin` başlığı üzerinden çalışır ve yabancı sayfaların yazma/silme

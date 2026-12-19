@@ -1,7 +1,7 @@
 /**
  * Basit kayan pencere hız sınırı (in-memory).
  *
- * Neden: panelde oturum/kullanıcı yok. `/personel` sorgu ekranı şifresiz çalışıyor;
+ * Neden: `/personel` sorgu ekranı şifresiz çalışıyor;
  * TC Kimlik No tek başına bir kişiyi tanımladığı için, hız sınırı olmayan bir uç
  * TC denemesiyle (veya tek bir TC'nin nöbet/izin/puantaj geçmişinin toplu
  * çekilmesiyle) kötüye kullanılabilir. README bu korumayı uzun süredir
@@ -10,6 +10,10 @@
  * Neden dışarıdan bir paket değil: panel iki yerde çalışıyor — Next.js sunucusu ve
  * GitHub Pages'te tarayıcı içi köprü (aynı route kodu). Bu yüzden Node'a özel API
  * (express-rate-limit, redis, `req.ip`) kullanılamaz; yalnızca saf JS ile yazılır.
+ *
+ * Yalnızca BAŞARISIZ denemeler sayılır (`peek` + `record`): meşru bir
+ * yöneticinin ardışık başarılı işlemleri kilitlenmeye yol açmamalıdır.
+ * `check` geriye uyum için okuma + kayıt yapar.
  *
  * Sınır bellekte tutulur, süreç yeniden başladığında sıfırlanır. Bu bilinçli bir
  * kabaca-önlem (davranış) tercihidir: çok kullanıcılı sunucu kurulumunda tek
@@ -27,7 +31,12 @@ export interface RateResult {
 }
 
 export interface RateLimiter {
+  /** Sayacı okur VE bir deneme kaydeder (geriye uyumlu davranış). */
   check(key: string): RateResult;
+  /** Yalnızca okur: sınır aşılıp aşılmadığını söyler, sayaç büyütmez. */
+  peek(key: string): RateResult;
+  /** Yalnızca hatalı denemelerde çağrılır: sayacı bir ilerletir. */
+  record(key: string): RateResult;
   /** Yalnız test/teşhis için: tüm sayaçları sıfırlar. */
   reset(): void;
 }
@@ -42,8 +51,7 @@ const MAX_KEYS = 5000;
 export function createRateLimiter(limit: number, windowMs: number): RateLimiter {
   const hits = new Map<string, number[]>();
 
-  return {
-    check(key: string): RateResult {
+  function evaluate(key: string, record: boolean): RateResult {
       const now = Date.now();
       const since = now - windowMs;
       let list = hits.get(key);
@@ -58,6 +66,10 @@ export function createRateLimiter(limit: number, windowMs: number): RateLimiter 
         }
       }
       if (!list) {
+        if (!record) {
+          // Sınır aşımı yok ve kayıt istenmedi: boş anahtar oluşturmadan dön.
+          return { allowed: true, retryAfterSec: 0, remaining: limit };
+        }
         // Sınır aşıldıysa en eski anahtarları düşür; bellek büyümeye devam etmesin.
         if (hits.size >= MAX_KEYS) {
           const oldest = [...hits.entries()].sort((a, b) => (a[1][a[1].length - 1] ?? 0) - (b[1][b[1].length - 1] ?? 0));
@@ -76,9 +88,19 @@ export function createRateLimiter(limit: number, windowMs: number): RateLimiter 
         };
       }
 
-      list.push(now);
+      if (record) list.push(now);
       return { allowed: true, retryAfterSec: 0, remaining: Math.max(0, limit - list.length) };
-    },
+    }
+
+  return {
+    /**
+     * Okuma + kayıt. Yeni kod mümkünse `peek` + `record` ikilisini kullanmalı:
+     * başarılı isteklerin de sayılması olağan kullanımda kilitlenmeye yol açar
+     * (ör. 5 kez üst üste ayar kaydeden yönetici).
+     */
+    check: (key: string) => evaluate(key, true),
+    peek: (key: string) => evaluate(key, false),
+    record: (key: string) => evaluate(key, true),
     reset() {
       hits.clear();
     },

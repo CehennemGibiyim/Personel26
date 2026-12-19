@@ -27,6 +27,7 @@ import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/settings";
 import { DialogHost, alertDialog, confirmDialog } from "@/components/dialogs";
 import GlobalAnnouncer from "@/components/GlobalAnnouncer";
 import AutoUpdate from "@/components/AutoUpdate";
+import { SessionBadge } from "@/components/AdminGate";
 import { announce, useAnnouncement } from "@/lib/announce";
 import { APP_VERSION, BROWSER_ONLY } from "@/lib/app-info";
 import { fetchUpdateCheck } from "@/lib/update-client";
@@ -574,7 +575,12 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         {page === "ayarlar" && <div className="settings-sidebar-footer">
           <div className="sidebar-workspace"><Database size={16} /><div><b>Kurum çalışma alanı</b><small>{departments.length > 0 ? "PostgreSQL bağlantısı etkin" : "Bağlantı hazırlanıyor"}</small></div></div>
           <div className="sidebar-user-card"><span className="user-avatar">YK</span><div><b>Yönetici</b><small>Kurum yönetimi</small></div><details className="sidebar-tools"><summary aria-label="Ek araçlar"><Ellipsis size={17} /></summary><div><Link href="/personel"><Fingerprint size={14} /> Personel sorgu ekranı</Link><PreviewDownloadButton /></div></details></div>
-          <div className="sidebar-version"><LockKeyhole size={9} /> Kurum içi kullanım<span>v{APP_VERSION}</span></div>
+          <div className="sidebar-version">
+            <LockKeyhole size={9} /> Kurum içi kullanım
+            <span>v{APP_VERSION}</span>
+            {/* Yönetici kilidi açıksa oturumu buradan kapatıyoruz (Ayarlar → Güvenlik). */}
+            <SessionBadge />
+          </div>
         </div>}
       </aside>
       {sidebarOpen && <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={() => setSidebarOpen(false)} />}

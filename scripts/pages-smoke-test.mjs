@@ -357,6 +357,54 @@ const info = await globalThis.__p26.info();
 check("Veritabanı özeti alındı", info.mode === "browser-pglite" && Number(info.personnel) >= 20, JSON.stringify(info).slice(0, 200));
 
 // ───────────────────────────────────────────────
+// 3b) Yönetici kilidi — tarayıcı içi köprüde de aynı kural
+//     (src/proxy.ts sunucuda; köprüde karar handleApiRequest içinde verilir)
+// ───────────────────────────────────────────────
+const ADMIN_TOKEN_STORAGE_KEY = "p26:admin-token";
+const P26_ADMIN_PASSWORD = "Kopru-Testi-2026";
+try {
+  const { data: adminOff } = await json("/api/admin/session");
+  check("PGlite: kilit kapalıyken panel açık", adminOff?.enabled === false && adminOff?.authenticated === true);
+
+  const { res: setPasswordRes, data: setPassword } = await json("/api/admin/password", p26Json({ next: P26_ADMIN_PASSWORD }));
+  check("PGlite: parola köprüden belirlendi", setPasswordRes.ok && setPassword?.enabled === true, JSON.stringify(setPassword).slice(0, 120));
+
+  const { res: lockedBootstrap } = await json("/api/bootstrap");
+  check("PGlite: kilitli köprü panel verisini vermiyor", lockedBootstrap.status === 401, `HTTP ${lockedBootstrap.status}`);
+  const { res: lockedSettings } = await json("/api/settings");
+  check("PGlite: kilitli köprü ayarları da saklıyor", lockedSettings.status === 401);
+  const { res: openHealth } = await json("/api/health");
+  check("PGlite: sağlık ucu açık kaldı", openHealth.status === 200);
+
+  const { res: badLogin, data: badLoginBody } = await json("/api/admin/session", p26Json({ password: "yanlis" }));
+  check("PGlite: hatalı parola reddedildi", badLogin.status === 401 && badLoginBody?.error === "Parola hatalı.");
+  const { res: goodLogin, data: session } = await json("/api/admin/session", p26Json({ password: P26_ADMIN_PASSWORD }));
+  check("PGlite: doğru parola oturum üretti", goodLogin.ok && typeof session?.token === "string");
+
+  // İstemci etiketi localStorage'a yazar; köprü her isteğe başlık olarak ekler.
+  globalThis.localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, JSON.stringify({ token: session.token, expiresAt: session.expiresAt }));
+  const { res: bridged } = await json("/api/bootstrap");
+  check("PGlite: saklı etiket köprüye otomatik ekleniyor", bridged.status === 200, `HTTP ${bridged.status}`);
+
+  globalThis.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+  const { res: explicit } = await json("/api/bootstrap", { headers: { "x-p26-admin": session.token } });
+  check("PGlite: açık başlıkla erişim çalışıyor", explicit.status === 200);
+  const { res: forged } = await json("/api/bootstrap", { headers: { "x-p26-admin": `${session.token.split(".")[0]}.${"A".repeat(43)}` } });
+  check("PGlite: sahte imza reddedildi", forged.status === 401);
+  const { res: unauthRemove } = await json("/api/admin/password", p26Json({ current: P26_ADMIN_PASSWORD, next: null }));
+  check("PGlite: oturumsuz kilit kaldırılamıyor", unauthRemove.status === 401);
+  const withAuth = (data) => ({ method: "POST", headers: { "Content-Type": "application/json", "x-p26-admin": session.token }, body: JSON.stringify(data) });
+  const { res: removedLock } = await json("/api/admin/password", withAuth({ current: P26_ADMIN_PASSWORD, next: null }));
+  check("PGlite: kilit kaldırılabiliyor", removedLock.ok, `HTTP ${removedLock.status}`);
+  const { res: openAgain } = await json("/api/bootstrap");
+  check("PGlite: kilit kalkınca köprü tekrar açık", openAgain.status === 200);
+} catch (error) {
+  check("PGlite: yönetici kilidi akışı hatasız", false, error instanceof Error ? error.message : String(error));
+} finally {
+  globalThis.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+}
+
+// ───────────────────────────────────────────────
 // 4) Sonuç
 // ───────────────────────────────────────────────
 console.log("\n═══════════════════════════════════════════");

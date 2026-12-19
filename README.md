@@ -68,6 +68,45 @@ npm run dev                 # http://localhost:3000
 - İlk açılışta örnek veriler (3 servis, 24 personel, 3 vardiya şablonu, 6 aylık nöbet
   geçmişi, 29 resmî tatil) otomatik yüklenir.
 
+## Yönetici parolası ve oturum
+
+Panel **varsayılan olarak şifresizdir** (kurum içi/ağda tek kullanıcı varsayımı).
+İsterseniz tüm yönetim panelini tek bir yönetici parolasıyla kilitleyebilirsiniz:
+
+1. Panele girin → **Ayarlar → Güvenlik & Parola** → parolayı belirleyin (en az 6 karakter).
+2. Sunucu kurulumunda ilk açılışı otomatikleştirebilirsiniz: `P26_ADMIN_PASSWORD="…" npm start`
+   ile başlatırsanız bu değer bir kez kabul edilir, veritabanına özeti yazılır ve
+   ortam değişkenini sonradan silebilirsiniz (`.env.example` içinde açıklaması var).
+
+Nasıl çalışır:
+
+| Konu | Davranış |
+| --- | --- |
+| Saklama | `app_settings` tablosunda `id = "admin"` satırı; **PBKDF2-SHA256, 210.000 tur**. Düz metin parola hiçbir yerde tutulmaz (JSON yedekte de yalnızca özet bulunur). |
+| Sunucu / Windows paketi | 12 saat geçerli **HttpOnly, SameSite=Lax** çerez. Karar noktası: `src/proxy.ts`. |
+| GitHub Pages (sunucusuz) | Çerez işlenmediği için oturum etiketi `localStorage`'da durur ve köprü her isteğe `x-p26-admin` başlığını ekler. Karar noktası: `src/lib/browser-db/bridge.ts`. |
+| Ortak kural | İki karar noktası da `src/lib/server/admin.ts` içindeki `decideAccess` fonksiyonunu kullanır; kurallar ayrışamaz. |
+| Arayüz | `src/components/AdminGate.tsx` kilitli durumda tüm panelin yerine giriş ekranını koyar; oturum dolduğunda kendiliğinden kilitlenir. |
+| Hız sınırı | Girişte 15 dakikada 10 **hatılı** deneme (429 + `Retry-After`), parola değişiminde 10 dakikada 5. Başarılı işlemler sayacı tüketmez. |
+| Oturumu kapatmak | Etiket sunucu tarafında da iptal edilir (iptal listesi yönetici satırında tutulur; bellek içi değil, çünkü `proxy.ts` route'larla aynı modül örneğini paylaşmaz). |
+| Kurtarma | Parola unutulursa: `delete from app_settings where id = 'admin';` (veya Windows kurulumunda veritabanı dosyasını yedekleyip aynı satırı silmek). Veriler silinmez. |
+
+Kapsam dışı (bilinçli):
+
+- **`/personel` sorgu ekranı açıktır** — personelin kendi nöbet/izin bilgisine
+  bakması içindir; hız sınırı + TC'ye ek ikinci faktör (soyad) ile korunuyor.
+- **`/api/health`** izleme uçları ve **`/api/personel-lookup`** herkese açık listededir
+  (`PUBLIC_API_PATHS`). Yeni bir API eklerken bu liste dokunmazsanız **otomatik korumalı** olur.
+- Rol/yetki ayrımı ve çok kullanıcı yoktur: tek yönetici, tek parola.
+- GitHub Pages sürümünde veritabanı zaten kullanıcının tarayıcısında durduğundan
+  kilit bir **ekran kilidi** düzeyindedir; cihazı paylaşan kişiler tarayıcı
+  verilerine ulaşabilir. İnternete açık kurulumda HTTPS ve erişim kısıtı yine de gereklidir.
+- Panel yeniden başladığında (en azından `P26_SESSION_SECRET` tanımlı değilse)
+  oturumlar düşer; tekrar giriş gerekir.
+
+Testler: `scripts/test-admin-auth.mjs` (51 kontrol, HTTP + proxy), `scripts/pages-smoke-test.mjs`
+içindeki PGlite bölümü (13 kontrol, köprü) ve `scripts/test-admin-ui-browser.mjs` (giriş ekranı).
+
 ## Web'de Yayınlama (GitHub Pages / Vercel)
 
 - **GitHub Pages** → panelin tamamı (sunucusuz; veritabanı tarayıcıda çalışır)
@@ -144,9 +183,10 @@ npm run check:deps && npm run typecheck && npm run lint \
 ```bash
 npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
-                                   # settings-api 21 · backup-roundtrip 29 · settings-browser · boot-recalc 8
+                                   # settings-api 21 · backup-roundtrip 29 · settings-browser ·
+                                   # admin-ui-browser · boot-recalc 8 · admin-auth 51
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 76 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/pages-smoke-test.mjs  # 89 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?

@@ -1,6 +1,6 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** Yedi tur düzeltme yapıldı.
+> **Durum (19.12.2026):** Sekiz tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
 >    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
@@ -23,12 +23,24 @@
 > bakiyesi/kesişimi, hız sınırı ve ikinci faktör dahil), `test-settings-api` 21,
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` **76**,
 > `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
-> `drizzle-kit migrate` sonrası).
+> `drizzle-kit migrate` sonrası). 8. turda +51 yönetici kilidi kontrolü ve
+> `pages-smoke-test` 76 → **89**; yerelde koşabilen süitlerin toplamı
+> **356 kontrol, 0 başarısız** (79 smoke · 21 settings-api · 29 backup-roundtrip ·
+> 8 boot-recalc · 79 custom-groups · 51 admin-auth · 89 pages). Chrome gereken
+> `test-settings-browser` (17) ve yeni `test-admin-ui-browser` yerelde değil, CI'da koşar.
 > 7. tur: **O-4'ün kalanı kapandı** — `dependencies` içindeki 12 paketin tamamı tam
 > sürümle sabitlendi (`next ^16.3.7 → 16.4.5`; kilit zaten 16.4.5'teydi, yani aralık
 > fiilen sürüm kaydırıyordu) ve bekçisi yazıldı: `npm run check:deps` + CI adımı.
-> **Kalan:** sorgu ekranının şifresiz kalması (kimlik doğrulama ayrı bir ürün
-> kararıdır) ve `main`'e PR açma adımı.
+> 8. tur: **Y-7 kapatıldı** — panele **tek yönetici parolası + oturum** eklendi
+> (kullanıcı kararı; "tüm panel" kapsamı, PIN/rol seçenekleri reddedildi).
+> Yeni: `src/lib/admin-auth.ts`, `src/lib/server/admin.ts`, `src/proxy.ts`,
+> `src/app/api/admin/{session,password}/route.ts`, `src/components/AdminGate.tsx`,
+> `src/components/SecuritySettings.tsx` (Ayarlar → Güvenlik). Yeni süitler:
+> `test-admin-auth.mjs` (51) ve köprü bölümü (13) + `test-admin-ui-browser.mjs`.
+> Ayrıca hız sınırı yalnızca **hatası** denemeleri sayıyor (başarılı işlem
+> kilitlemiyordu) ve yedekten geri yükleme parolayı sessizce kaldırmıyor.
+> **Kalan:** `main`'e PR birleştirme adımı (CI yeşil; karar kullanıcıda) ve
+> Dependabot depo ayarının elle açılması (sandbox token'ı 403 verdi).
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -282,6 +294,51 @@ artık testin kendisi tarafından da kaldırılıyor).
 korundu — artık yalnızca göç gerektiğinde, yani kurulum başına bir kez okunuyor.
 
 ---
+
+### Y-7 · Panele erişimde kimlik doğrulama yok — ✅ KAPATILDI (8. tur, ürün kararı)
+
+**Başlangıç durumu (doğrulandı):** `src/middleware.ts`/`src/proxy.ts` yok, hiçbir
+giriş/parola alanı yok, `DEFAULT_SETTINGS` içinde kimlik alanı yok; savunma
+yalnızca kaynak denetimi (`denyCrossOrigin`) + hız sınırıydı. Yani panelin
+açık olduğu her kurulumda (Windows masaüstü, kurum sunucusu, GitHub Pages)
+sayfayı açan herkes tüm personele ait TC, nöbet, izin ve bordro verisini
+görebilir ve değiştirebilirdi. Raporun ilk halinde bu bir **ürün kararı** olarak
+ertelenmişti; 8. turda kullanıcı "tüm panele tek yönetici parolası" seçti.
+
+**Neden `middleware.ts`/route-bazı değil de tek karar noktası?** İki ölçüm:
+ 1. GitHub Pages sürümü statik dışa aktarım (`output: "export"`): orada sunucu
+    katmanı hiç koşmaz — `src/proxy.ts`'i geçici ekleyerek derledim, Pages
+    derlemesi **başarılı** oldu ama üretilen `_site/` içinde proxy'nin karşılığı
+    yok (statik hosting'de çalışmaz). Yani tek başına yetersiz.
+ 2. Köprüde `Set-Cookie` işlenmiyor (`src/lib/browser-db/bridge.ts` isteği
+    Node'da `new Request(...)` ile yeniden kuruyor), dolayısıyla tarayıcı içi
+    sürümde çerez tabanlı oturum kurulamaz.
+Bu yüzden koruma **iki noktada** ama **tek fonksiyondan** veriliyor:
+`decideAccess()` (`src/lib/server/admin.ts`) → sunucuda `src/proxy.ts`,
+Pages'te `handleApiRequest`. Ölçülen davranış: Next 16.4.5'te `proxy.ts`
+**Node çalışma zamanında** koşuyor ve `@/db` ile gerçek sorgu yapabiliyor
+(`select 1` → `calisir`), çerezsiz `/api/bootstrap` → 401.
+
+**Yol haritası:** parolasız kurulumda davranış **birebir eski hâliyle** sürer
+(kilit kapalı → 401 yok) — mevcut kullanıcıların akışı kırılmadı.
+Kilit açıldığında: HTTP 401 `UNAUTHORIZED` + Türkçe mesaj, arayüzde giriş ekranı,
+`/api/health` ve `/api/personel-lookup` açık listede (`PUBLIC_API_PATHS`),
+yeni uçlar varsayılan olarak korumalı.
+
+**Bu turda yakalanan iki gerçek kusur:**
+ 1. Hız sınırı başarılı istekleri de sayıyordu → 5 kez üst üste ayar kaydeden
+    yönetici 10 dakika kilitleniyordu. `peek`/`record` ayrımıyla yalnızca
+    hatalı denemeler sayılıyor (`src/lib/server/rate-limit.ts`).
+ 2. Çıkış yapan oturum etiketi çalışmaya devam ediyordu: bellek içi iptal listesi
+    `proxy.ts` ile route işleyicileri arasında paylaşılmıyor (ayrı modül
+    örneği). İptal listesi `app_settings` yönetici satırına taşındı.
+ 3. Yedekten geri yükleme, parola sonradan belirlendiyse kilidi sessizce
+    kaldırabiliyordu → `restoreBackup` artık yönetici satırını koruyor.
+
+**Kabul edilen sınırlar (bilinçli, README'de de yazılı):** tek yönetici, rol yok;
+Pages sürümünde "ekran kilidi" düzeyinde (veritabanı zaten o tarayıcıda);
+veritabanı dosyasına erişebilen `id='admin'` satırını silebilir; panel
+yeniden başladığında oturumlar düşer (`P26_SESSION_SECRET` verilmezse).
 
 ## 4. Orta
 

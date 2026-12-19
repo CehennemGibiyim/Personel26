@@ -21,6 +21,8 @@ export type ApiRoute = {
 
 /** Tüm panel uçları. Yeni bir API rotası eklenirse buraya da bir satır eklenir. */
 export const API_ROUTES: ApiRoute[] = [
+  { path: "/api/admin/session", load: () => import("@/app/api/admin/session/route") },
+  { path: "/api/admin/password", load: () => import("@/app/api/admin/password/route") },
   { path: "/api/announcements", load: () => import("@/app/api/announcements/route") },
   { path: "/api/backup", load: () => import("@/app/api/backup/route") },
   { path: "/api/backup/[id]", load: () => import("@/app/api/backup/[id]/route") },

@@ -1,0 +1,30 @@
+version: 2
+
+# Amaç: YALNIZCA güvenlik.
+# - `open-pull-requests-limit: 0` planlı sürüm yükseltme PR'larını kapatır.
+# - Dependabot güvenlik uyarıları (alerts) ve otomatik "security update" PR'ları
+#   çalışmaya devam eder; risk altındaki bir paket için tek satırlık düzeltme
+#   PR'ı yine açılabilir.
+# Neden böyle: `dependencies` içindeki 12 paketin tamamı tam sürümle sabitlidir
+# (bağımlılıklar ürünün içine giriyor: Windows standalone sunucusu + Pages
+# PGlite/WASM köprüsü). Kayan/otomatik yükseltmeler bu politikayla çelişirdi;
+# elle yükseltme usulü README → "Bağımlılık sürümleri" bölümünde yazılı.
+#
+# Not: Bu dosya tek başına yetmez; depo ayarlarında "Dependabot alerts" ve
+# " Dependabot security updates" açık olmalıdır (Settings → Code security and
+# analysis), bkz. INCELEME-RAPORU.md (O-4, 7. tur notu).
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "bağımlılık"
+
+  # İş akışlarındaki actions/* de güvenlik kapsamına alınır; sürüm PR'ı açılmaz.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
