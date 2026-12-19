@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { leaveRequests } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { leaveRequests, personnel } from "@/db/schema";
+import { and, eq, inArray, lte, gte } from "drizzle-orm";
 import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
 import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
 import { requireIsoDate, requireUuid } from "@/lib/validate";
@@ -8,6 +8,11 @@ import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
+
+/** İzin kodu → görünen ad (hata mesajlarında kullanılır). */
+const LEAVE_CODE_LABEL: Record<string, string> = Object.fromEntries(
+  LEAVE_TYPES.map((t) => [t.key, t.label ?? t.key]),
+);
 
 /** Kullanıcıya gösterilecek durum adları (onay akışı hatalarında kullanılır). */
 const STATUS_LABEL: Record<string, string> = {
@@ -51,9 +56,51 @@ export async function POST(req: Request) {
     if (!LEAVE_TYPES.some(t => t.key === leaveType)) {
       return Response.json({ error: "Geçersiz izin türü. Listeden seçtiğiniz bir türü kullanın." }, { status: 400 });
     }
+    const daysCount = daysBetween(startDate, endDate);
+    if (daysCount <= 0) {
+      return Response.json({ error: "İzin süresi en az 1 gün olmalı. Tarihleri kontrol edin." }, { status: 400 });
+    }
+
+    // Kesişen talep engellenir: aynı kişiye aynı gün için iki izin kaydı,
+    // puantajda çift sayım ve bakiyede çift düşüm üretir.
+    const existingLeaves = await db.select().from(leaveRequests).where(and(
+      eq(leaveRequests.personnelId, personnelId),
+      inArray(leaveRequests.status, ["PENDING", "APPROVED"]),
+      lte(leaveRequests.startDate, endDate), gte(leaveRequests.endDate, startDate),
+    ));
+    if (existingLeaves.length) {
+      const clash = existingLeaves[0];
+      return Response.json({
+        error: `${clash.startDate}–${clash.endDate} aralığında zaten bir ${LEAVE_CODE_LABEL[clash.leaveType] ?? clash.leaveType} talebiniz var (${clash.status === "PENDING" ? "beklemede" : "onaylı"}).`,
+      }, { status: 409 });
+    }
+
+    // Yıllık izin bakiyesi: onaylı kullanımlar + yeni talep, kalan hakkı aşamaz.
+    // Bakiye alanı boşsa (eski kayıtlar) kontrol atlanır — kullanıcı kilitlenmez.
+    if (leaveType === "YILLIK") {
+      const [person] = await db.select({ annualLeaveBalance: personnel.annualLeaveBalance })
+        .from(personnel).where(eq(personnel.id, personnelId)).limit(1);
+      const balance = person?.annualLeaveBalance;
+      if (typeof balance === "number" && Number.isFinite(balance)) {
+        const year = Number(startDate.slice(0, 4));
+        const approved = await db.select().from(leaveRequests).where(and(
+          eq(leaveRequests.personnelId, personnelId), eq(leaveRequests.leaveType, "YILLIK"),
+          eq(leaveRequests.status, "APPROVED"),
+          gte(leaveRequests.startDate, `${year}-01-01`), lte(leaveRequests.endDate, `${year}-12-31`),
+        ));
+        const used = approved.reduce((sum, l) => sum + (Number(l.daysCount) || 0), 0);
+        if (used + daysCount > balance) {
+          const left = Math.max(0, balance - used);
+          return Response.json({
+            error: `${year} yılı için yıllık izin bakiyeniz ${balance} gün; ${used} gün kullandınız, ${left} gün kaldı. Bu talep ${daysCount} gün.`,
+          }, { status: 409 });
+        }
+      }
+    }
+
     const rows = await db.insert(leaveRequests).values({
       personnelId, leaveType, startDate, endDate,
-      daysCount: daysBetween(startDate, endDate),
+      daysCount,
       reason: reason ?? null, status: "PENDING", approvalStage: "HEMSIRE",
       requestedBy: body.requestedBy ?? null,
     }).returning();

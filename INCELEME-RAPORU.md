@@ -8,11 +8,15 @@
 > 3) **O-1, O-3, O-4, D-1…D-4** — `pages:*` betikleri, `esbuild`/`puppeteer`
 >    devDependencies'e, CI `npm ci`, `engines`, paket adı ve doküman tazeliği.
 > Düzeltme sonrası: `tsc` 0 hata, `eslint` 0 hata, `next build` + `pages-build` başarılı,
-> `test-server-smoke` **70 kontrol** (26 yenisi girdi doğrulama + okuma ucu), `test-settings-api` 21,
+> `test-server-smoke` **75 kontrol** (31 yenisi girdi doğrulama, okuma ucu, izin
+> bakiyesi/kesişimi ve hız sınırı), `test-settings-api` 21,
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` 75 —
-> **274 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
-> **Kalan tek ciddi bulgu: Y-4** — `personel-lookup` hız sınırı ve ikinci faktör
-> (TC tek başına yeterli) + izin **bakiyesi**/kesişen izin kontrolü.
+> **279 kontrol, 0 başarısız** (taze PGlite veritabanında, `drizzle-kit migrate` sonrası).
+> 4. tur: **Y-4'ün hız sınırı** (`src/lib/server/rate-limit.ts`, 25 sorgu/dk → 429) ve
+> izin **bakiyesi + kesişen talep** kontrolleri eklendi; README'nin "hız sınırlı"
+> iddiası artık doğru.
+> **Kalan:** Y-4 (a) — tek faktörlü sorgu ekranı (ürün kararı), `next` caretunun
+> sabitlenmesi ve D-5'in kalanı.
 > Kozmetik olarak D-5 (kısmen) ve `next` caretunun sabitlenmesi bekliyor.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
@@ -29,7 +33,7 @@ depo testlerinin çalıştırılması ve canlı sunucuya karşı yazılmış ba�
 | ESLint | `npm run lint` | ✅ 0 hata, 0 uyarı |
 | Üretim derlemesi | `npm run build` | ✅ başarılı, `.next/standalone/server.js` üretiliyor |
 | Statik (Pages) derleme | `node scripts/pages-build.mjs` | ✅ `_site/` hazır (14.9 MB WASM dâhil) |
-| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 70/70 (girdi doğrulama + CSRF + onay akışı dâhil) |
+| Sunucu duman testi | `node scripts/test-server-smoke.mjs` | ✅ 75/75 (girdi doğrulama + CSRF + onay akışı + hız sınırı) |
 | API/veritabanı testleri | `node scripts/test-settings-api.mjs` | ✅ 21/21 |
 | Yedek–geri yükleme | `node scripts/test-backup-roundtrip.mjs` | ✅ 29/29 |
 | Özel grup akışı | `node scripts/test-custom-groups.mjs` | ✅ 79/79 |
@@ -135,7 +139,7 @@ onaya döndürebiliyor; üstelik izin puantaja tekrar yazılıyor.
 **Çözüm:** `if (current.status !== "PENDING") return 400`; `approvalStage === "DONE"` iken
 onay adımı reddedilsin; izin bakiyesi/düşümü de buna göre korunsun.
 
-### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — 🟡 KISMEN DÜZELTİLDİ
+### Y-4 · `personel-lookup`: ikinci faktör yok ve hız sınırı yok — 🟡 KISMEN DÜZELTİLDİ (hız sınırı + TC mükerrerliği + izin bakiyesi geldi)
 `src/app/api/personel-lookup/route.ts:71` — "yalnızca TC" modu, TC'yi bilen herkese
 o kişinin **nöbet, izin (gerekçe dâhil), puantaj ve bakiye** verisini veriyor.
 Ayrıca README "şifresiz … (TC + soyad doğrulamalı, **hız sınırlı**)" diyor;
@@ -162,7 +166,25 @@ dönüyor ve hangi kişede olduğunu söylüyor.
   tarafından üretilen TC'ler basamak kuralını kırmıyor ama mevcut `personel-import.ts`
   kuralından farklı; API'ye basamak zorunluluğu getirmek içe aktarma ile API arasındaki
   davranışı bozacağı için 11 hane ile yetinildi (içe aktarma kendi katı kuralını koruyor).
-**Kalan:** (a) ikinci faktör ve (b) hız sınırı; izin **bakiyesi** kontrolü de hâlâ yok.
+**Yapılan (b şıkkı):** `src/lib/server/rate-limit.ts` — saf JS kayan pencere
+(süreç içi bellek, `MAX_KEYS` ile sınırlı; Node API'si yok, Pages köprüsünde de çalışır).
+`POST /api/personel-lookup` istemci başına **dakikada 25** sorguya sınırlandı
+(`P26_LOOKUP_RATE_LIMIT`, `P26_LOOKUP_WINDOW_MS` ile değiştirilebilir); aşımında
+`429 + Retry-After` ve Türkçe mesaj dönüyor. Anahtar `X-Forwarded-For` ilk adresi,
+yoksa `yerel` — çok süreçli/dağıtık kurulumda sınır **paylaşılmazdır**, orada ters
+vekil tarafında da uygulanmalı (modül başlığında notlu).
+**Yapılan (izin tarafı, O-5 kalanı):** `POST /api/leaves` artık (i) aynı kişinin
+`PENDING`/`APPROVED` **kesişen** taleplerini 409 ile reddediyor, (ii) `YILLIK`
+türünde o yılın onaylı kullanımını `annualLeaveBalance` ile karşılaştırıp
+aşımda 409 veriyor (bakiye alanı boşsa kontrol atlanır — eski kayıtlar kilitlenmez),
+(iii) `daysCount ≤ 0` üreten tarih aralığı 400'e düşüyor.
+**Kalan (a şıkkı — ürün kararı):** tek faktör. `src/app/personel/page.tsx` bilerek
+"ya ad soyad **ya da** yalnızca TC" ile sorguluyor ve `pages-smoke-test.mjs:285` bu
+davranışı test ediyor; TC'yi öğrenmek (eski belge, sözlü) yeterli olduğundan
+başkasının izin gerekçesini/puantajını görme riski devam ediyor. İkinci faktör
+zorunlu yapılırsa hem ekran hem o test güncellenmeli — tek taraflı kırılmadı.
+Regresyon: `test-server-smoke` 11) ve 12) bölümleri (bakiye 409, kesişen talep 409,
+art arda sorguların 429 + `Retry-After` üretmesi).
 
 ### Y-5 500 yanıtları ham SQL ve iç hata metnini müşteriye sızdırıyor — ✅ DÜZELTİLDİ
 **Kanıt:** `POST /api/leaves {startDate:"2027-02-30"}` →

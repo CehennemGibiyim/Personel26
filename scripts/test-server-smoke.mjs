@@ -605,6 +605,64 @@ try {
 
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: VALID_DAY }) });
 
+  // 11) İzin bakiyesi ve kesişen talep (Y-4 / O-5 kalan kısmı) ──────────────
+  const originalBalance = person.annualLeaveBalance ?? 20;
+  await request("/api/personnel", {
+    method: "PATCH",
+    body: JSON.stringify({ id: person.id, annualLeaveBalance: 1 }),
+  });
+  await expectError(
+    "Bakiyeyi aşan yıllık izin reddedildi (409)", "POST", "/api/leaves",
+    { personnelId: person.id, leaveType: "YILLIK", startDate: LEAVE_START, endDate: LEAVE_END, reason: "bakiye" },
+    409, "bakiye",
+  );
+  await request("/api/personnel", {
+    method: "PATCH",
+    body: JSON.stringify({ id: person.id, annualLeaveBalance: originalBalance }),
+  });
+
+  const overlapLeave = await request("/api/leaves", {
+    method: "POST",
+    body: JSON.stringify({ personnelId: person.id, leaveType: "MAZERET", startDate: LEAVE_START, endDate: LEAVE_END, reason: "çakışma ana" }),
+  });
+  const overlapId = overlapLeave?.leave?.id;
+  check("Kesişen izin testi için talep oluşturuldu", Boolean(overlapId));
+  const clashDayEnd = `${YEAR}-11-26`; // LEAVE_START/END 24–25 Kasım
+  await expectError(
+    "Kesişen ikinci izin talebi reddedildi (409)", "POST", "/api/leaves",
+    { personnelId: person.id, leaveType: "YILLIK", startDate: "2025-11-25", endDate: clashDayEnd, reason: "çakışma" },
+    409, "zaten bir",
+  );
+  const leavesAfterClash = await request(`/api/leaves?personnel=${person.id}`);
+  check(
+    "Reddedilen kesişen talep kaydedilmedi",
+    !(leavesAfterClash.leaves ?? []).some((row) => (row.reason ?? "").includes("çakışma") && row.id !== overlapId),
+  );
+  await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id: overlapId }) });
+
+  // 12) Sorgu ekranı hız sınırı (Y-4) ───────────────────────────────────────
+  // README uzun süredir "hız sınırlı" diyordu; artık gerçekten sınır var.
+  let lookupLimited = null;
+  for (let i = 0; i < 40; i++) {
+    const res = await fetchWithTimeout("/api/personel-lookup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName: "AYŞE ÇELİK" }),
+    });
+    const text = await res.text(); // gövde bir kez okunur: sonra .json() denenmez
+    if (res.status === 429) {
+      let body = null;
+      try { body = JSON.parse(text); } catch { /* gövde JSON değilse check düşer */ }
+      lookupLimited = { retryAfter: res.headers.get("retry-after"), body };
+      break;
+    }
+  }
+  check(
+    "Art arda sorgular hız sınırına takıyor (429 + Retry-After)",
+    Boolean(lookupLimited) && Number(lookupLimited.retryAfter) > 0 && typeof lookupLimited.body?.error === "string",
+    lookupLimited ? `Retry-After ${lookupLimited.retryAfter}` : "429 hiç gelmedi (P26_LOOKUP_RATE_LIMIT çok mu yüksek?)",
+  );
+
   // 10) Temizlik: test kayıtları geride kalmamalı ─────────────────────────
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: LAST_DAY }) });

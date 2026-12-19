@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { personnel, departments, shiftSchedules, leaveRequests, timesheetEntries, holidays } from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 import { apiError } from "@/lib/server/api-error";
+import { clientKey, createRateLimiter, envNumber } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -69,8 +70,29 @@ function matchesFullName(person: { name?: string | null; fullName?: string | nul
  * Eski açıklama:
  * 11 haneli TC + soyad doğrulanırsa o kişinin kendi nöbet, izin ve puantaj verisi döner.
  */
+/**
+ * Şifresiz sorgu ekranı için davranış hız sınırı.
+ *
+ * TC Kimlik Numarası tahmin edilebilir bir değer değildir ama kurumdaki bir
+ * kişinin TC'sini öğrenmek (fotoğraf, eski belge, sözlü) yeterlidir; sınır
+ * olmadan tek bir kişi tüm personelin izin gerekçelerini ve puantajını
+ * çekebilir. Varsayılan: dakika başına 25 sorgu/istemci.
+ * P26_LOOKUP_RATE_LIMIT / P26_LOOKUP_WINDOW_MS ile değiştirilebilir.
+ */
+const lookupLimiter = createRateLimiter(
+  envNumber("P26_LOOKUP_RATE_LIMIT", 25),
+  envNumber("P26_LOOKUP_WINDOW_MS", 60_000),
+);
+
 export async function POST(req: Request) {
   try {
+    const rate = lookupLimiter.check(clientKey(req, "lookup"));
+    if (!rate.allowed) {
+      return Response.json(
+        { error: `Çok fazla sorgu yaptınız. ${rate.retryAfterSec} saniye sonra tekrar deneyin.` },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSec), "Cache-Control": "no-store" } },
+      );
+    }
     const body = await req.json().catch(() => ({}));
     const tc = String(body.tcNo ?? "").replace(/\D/g, "");
     const surname = String(body.surname ?? "").trim();
