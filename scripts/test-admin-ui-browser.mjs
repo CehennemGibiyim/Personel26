@@ -63,6 +63,8 @@ try {
   await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#p26-admin-password', { timeout: 20000 });
   check('Kilitli panelde giriş ekranı açılıyor', Boolean(await page.$('#p26-admin-password')));
+  // Giriş ekranı çizildikten sonra panelin belirmesi için kısa bir bekleme payı.
+  await new Promise((resolve) => setTimeout(resolve, 500));
   check('Giriş ekranında panel içeriği yok', (await page.$('.screen-root')) === null);
   check('Giriş ekranı parola istediğini söylüyor', (await page.evaluate(() => document.body.innerText)).includes('yönetici parolası'));
 
@@ -79,6 +81,7 @@ try {
   await page.click('button[type="submit"]');
   await page.waitForSelector('.screen-root', { timeout: 20000 });
   check('Doğru parola panele alıyor', Boolean(await page.$('.screen-root')));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   check('Girişten sonra parola alanı kayboluyor', (await page.$('#p26-admin-password')) === null);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -97,6 +100,9 @@ try {
   check('Güvenlik sekmesi parola kartını gösteriyor', (await page.evaluate(() => document.body.innerText)).includes('PBKDF2'));
   check('Güvenlik sekmesi ETKİN durumunu gösteriyor', (await page.evaluate(() => document.body.innerText)).includes('ETKİN'));
 
+  // Düğme kendi durum sorgusu (`/api/admin/session`) çözülünce çiziliyor:
+  // tek atımlık page.$ yerine beklemek gerekir (CI'da yarış koşulu yaratıyordu).
+  await page.waitForSelector('.sidebar-logout', { timeout: 15000 });
   check('Kenar çubuğunda oturumu kapat bağlantısı var', Boolean(await page.$('.sidebar-logout')));
   await page.click('.sidebar-logout');
   await page.waitForSelector('#p26-admin-password', { timeout: 20000 });
