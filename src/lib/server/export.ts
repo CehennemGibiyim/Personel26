@@ -10,6 +10,7 @@ import {
   personnelTypeLabel, staffGroupMeta, type StaffGroup,
 } from "@/lib/shared";
 import { getShiftRangeMetrics } from "@/lib/puantaj-engine";
+import { groupBy, indexFirst } from "@/lib/group-index";
 import * as XLSX from "xlsx";
 
 export function safeFileName(...parts: (string | number)[]) {
@@ -65,11 +66,19 @@ export async function buildPuantajExport(deptId: string, year: number, month: nu
   const holidayMap = new Map(hols.map(h => [h.holidayDate, h.name]));
   const fmt = (d: number) => fmtDate(year, month, d);
   const isHoliday = (d: number) => holidayMap.has(fmt(d));
+  // Dizinler: aşağıdaki her hücre eskiden kendi satırını tam listede
+  // arıyordu (kişi × gün × satır). `indexFirst` `find` ile aynı satırı verir,
+  // bu yüzden çıktı bayt bayt değişmez.
+  const entryIndex = indexFirst(entries, (e) => `${e.personnelId}|${e.entryDate}`);
+  const leavesByPerson = groupBy(leaves, (l) => l.personnelId);
+  const scheduleByPersonDay = groupBy(schedules, (x) => `${x.personnelId}|${x.scheduleDate}`);
+  const overrideIndex = indexFirst(overrides, (o) => `${o.personnelId}|${o.weekIndex}`);
+  const personById = new Map(people.map((p) => [p.id, p]));
   const getHours = (pid: string, d: number) =>
-    entries.find(e => e.personnelId === pid && e.entryDate === fmt(d))?.hoursWorked || 0;
+    entryIndex.get(`${pid}|${fmt(d)}`)?.hoursWorked || 0;
   const isOnLeaveDay = (pid: string, d: number) => {
     const date = fmt(d);
-    return leaves.some(l => l.personnelId === pid && date >= l.startDate && date <= l.endDate);
+    return (leavesByPerson.get(pid) ?? []).some(l => date >= l.startDate && date <= l.endDate);
   };
   const weekRequired = (wk: number[], ptype: string, pid?: string) =>
     Math.round(wk.filter(d => !isWeeklyRestDay(year, month, d) && !isHoliday(d) && (!pid || !isOnLeaveDay(pid, d))).length
@@ -82,7 +91,7 @@ export async function buildPuantajExport(deptId: string, year: number, month: nu
       const hrs = getHours(person.id, d);
       if (isHoliday(d)) bmRaw += hrs;
       else if (isWeekendDay(year, month, d)) fmRaw += hrs;
-      for (const s of schedules.filter(x => x.personnelId === person.id && x.scheduleDate === fmt(d))) {
+      for (const s of scheduleByPersonDay.get(`${person.id}|${fmt(d)}`) ?? []) {
         if (isNightRange(s.startTime, s.endTime)) gm += getShiftRangeMetrics(s.startTime, s.endTime).worked;
       }
     }
@@ -93,11 +102,11 @@ export async function buildPuantajExport(deptId: string, year: number, month: nu
     };
   };
   const weekMetric = (pid: string, wi: number, wk: number[], field: "worked" | "night" | "extra" | "holiday") => {
-    const ov = overrides.find(o => o.personnelId === pid && o.weekIndex === wi);
+    const ov = overrideIndex.get(`${pid}|${wi}`);
     const v = ov?.[field];
     if (v !== null && v !== undefined) return Number(v) || 0;
     if (field === "worked") return weekWorked(pid, wk);
-    const person = people.find(p => p.id === pid);
+    const person = personById.get(pid);
     if (!person) return 0;
     return overtimeFor(person, wk)[field === "night" ? "gm" : field === "extra" ? "fm" : "bm"];
   };
@@ -118,7 +127,7 @@ export async function buildPuantajExport(deptId: string, year: number, month: nu
       const ot = overtimeFor(p, wk);
       const row: (string | number)[] = [p.name, personnelTypeLabel(p.personnelType)];
       wk.forEach(d => {
-        const entry = entries.find(e => e.personnelId === p.id && e.entryDate === fmt(d));
+        const entry = entryIndex.get(`${p.id}|${fmt(d)}`);
         const leave = entry ? LEAVE_CODE_MAP[entry.shiftType] : null;
         row.push(leave?.code || (entry?.hoursWorked || ""));
       });
@@ -160,7 +169,7 @@ export async function buildPuantajExport(deptId: string, year: number, month: nu
     const row: (string | number)[] = [p.name, personnelTypeLabel(p.personnelType)];
     weeks.forEach((wk, wi) => {
       wk.forEach(d => {
-        const entry = entries.find(e => e.personnelId === p.id && e.entryDate === fmt(d));
+        const entry = entryIndex.get(`${p.id}|${fmt(d)}`);
         const leave = entry ? LEAVE_CODE_MAP[entry.shiftType] : null;
         row.push(leave?.code || (entry?.hoursWorked || ""));
       });
@@ -223,17 +232,21 @@ export async function buildNobetExport(deptId: string, year: number, month: numb
     ? await db.select().from(shiftSchedules).where(and(inArray(shiftSchedules.personnelId, ids), gte(shiftSchedules.scheduleDate, startD), lte(shiftSchedules.scheduleDate, endD)))
     : [];
   const fmt = (d: number) => fmtDate(year, month, d);
-  const personName = (id: string) => people.find(p => p.id === id)?.name ?? "?";
+  const nameById = new Map(people.map(p => [p.id, p.name]));
+  const personName = (id: string) => nameById.get(id) ?? "?";
   const colHeader = (c: { service: string; shiftLabel: string }) =>
     c.service ? `${c.service} (${c.shiftLabel})` : c.shiftLabel;
-  const recordFor = (d: number, key: string) =>
-    schedules.find(s => s.scheduleDate === fmt(d) && String((s as { columnKey?: string | null }).columnKey ?? "") === key);
+  // (gün, sütun) → atama: eskiden her hücre için tüm çizelge taranıyordu.
+  const recordIndex = indexFirst(schedules,
+    (s) => `${s.scheduleDate}|${String((s as { columnKey?: string | null }).columnKey ?? "")}`);
+  const recordFor = (d: number, key: string) => recordIndex.get(`${fmt(d)}|${key}`);
 
+  const schedulesByPerson = groupBy(schedules, (s) => s.personnelId);
   function calcStats(person: (typeof people)[number]) {
     const required = Math.round(allDays.filter(d => !isWeeklyRestDay(year, month, d) && !holidaySet.has(fmt(d))).length
       * requiredDailyHours(person.personnelType) * 100) / 100;
     let worked = 0, nightHours = 0, extraHours = 0, holidayHours = 0, workDays = 0;
-    schedules.filter(s => s.personnelId === person.id).forEach(s => {
+    (schedulesByPerson.get(person.id) ?? []).forEach(s => {
       const hrs = getShiftRangeMetrics(s.startTime, s.endTime).worked;
       if (hrs <= 0) return;
       const day = parseInt(s.scheduleDate.slice(-2));
@@ -313,11 +326,13 @@ export async function buildPersonelExport(opts: { dept?: string; type?: string; 
     db.select().from(personnelDepartments),
     db.select().from(departments),
   ]);
-  const deptName = (id: string | null) => depts.find(d => d.id === id)?.name ?? "—";
+  const deptNameById = new Map(depts.map(d => [d.id, d.name]));
+  const deptName = (id: string | null) => (id ? deptNameById.get(id) : undefined) ?? "—";
   const q = (opts.q ?? "").trim().toLocaleLowerCase("tr");
+  const assignmentsByPerson = groupBy(assignments, (a) => a.personnelId);
   let list = allPeople.map(p => ({
     ...p,
-    deptIds: assignments.filter(a => a.personnelId === p.id).map(a => a.departmentId),
+    deptIds: (assignmentsByPerson.get(p.id) ?? []).map(a => a.departmentId),
   }));
   if (opts.dept && opts.dept !== "ALL") {
     list = list.filter(p => p.departmentId === opts.dept || p.deptIds.includes(opts.dept!));

@@ -27,10 +27,15 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
   CANCELLED: { label: "İptal", cls: "bg-slate-500/15 text-slate-300 border-slate-500/40" },
 };
 
-/** Servisteki personelin izin taleplerini çeker. */
-async function fetchLeaves(dept: string, staff: Personnel[]): Promise<LeaveRequest[]> {
-  const ids = staff.filter(p => personnelInDepartment(p, dept)).map(p => p.id);
-  const res = await fetch(`/api/leaves?personnel=${ids.join(",")}`);
+/**
+ * Servisin izin taleplerini çeker.
+ *
+ * Eskiden personelin id listesi URL'e yazılıyordu (büyük serviste ~4 KB sorgu
+ * ve 2.000 üstü personelde reddedilen istek). Sunucu artık `dept` ile
+ * servisin aktif personelini kendi çözüyor — aynı küme, tek parametre.
+ */
+async function fetchLeaves(dept: string): Promise<LeaveRequest[]> {
+  const res = await fetch(`/api/leaves?dept=${dept}`);
   const data = await res.json();
   return data.leaves ?? [];
 }
@@ -55,7 +60,7 @@ export default function LeavesPage({
 
   async function load() {
     setLoading(true);
-    try { setLeaves(await fetchLeaves(selectedDept, personnel)); }
+    try { setLeaves(await fetchLeaves(selectedDept)); }
     finally { setLoading(false); }
   }
   useEffect(() => {
@@ -64,7 +69,7 @@ export default function LeavesPage({
     void (async () => {
       // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
       try {
-        const rows = await fetchLeaves(selectedDept, personnel);
+        const rows = await fetchLeaves(selectedDept);
         if (!active) return;
         setLeaves(rows);
       } finally {

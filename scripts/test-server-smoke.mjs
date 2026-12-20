@@ -1021,6 +1021,139 @@ try {
     await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id: movedPersonId, hard: true }) });
   }
 
+  // 17) Okuma yolları (P-8, P-9): filtresiz tablo dökümü yok, servis
+  // filtresi sunucuda çözülüyor, köprü atamaları kümenin parçası.
+  // 14. turda ölçüldü: `/api/leaves` filtresiz çağrıldığında tüm tabloyu
+  // (4.800 kayıt / 2.638 KB) indiriyordu ve **boş bir servisin ekranı** diğer
+  // servislerin izinlerini gösteriyordu. P-9: aynı uçlardaki `filter` döngüsü
+  // personel × atama sayısıyla çarpıyordu (5.000 kişide ~30 milyon karşılaştırma).
+  {
+    // Bu bölüm yazma yapıyor; bir kontrol düştüğünde dışarıdaki `finally`
+    // çalışmaz, o yüzden temizlik burada kendi try/finally'sinde duruyor.
+    let deptLeaveId = null, bridgeLeaveId = null, bridgePersonId = null, otherDeptId = null;
+    try {
+    const noFilter = await request("/api/leaves");
+    check("Filtresiz izin isteği tüm tabloyu döndürmüyor",
+      Array.isArray(noFilter.leaves) && noFilter.leaves.length === 0,
+      `${noFilter.leaves?.length ?? "?"} kayıt`);
+    const emptyList = await request("/api/leaves?personnel=");
+    check("Boş personel listesi tüm tabloyu döndürmüyor",
+      emptyList.leaves?.length === 0, JSON.stringify(emptyList).slice(0, 80));
+
+    const deptLeave = await request("/api/leaves", {
+      method: "POST",
+      body: JSON.stringify({ personnelId: member.id, leaveType: "MAZERET", startDate: LEAVE_START, endDate: LEAVE_END, reason: "dept filtresi" }),
+    });
+    deptLeaveId = deptLeave?.leave?.id ?? null;
+    check("Servis filtresi testi için izin talebi açıldı", Boolean(deptLeaveId),
+      JSON.stringify(deptLeave).slice(0, 120));
+
+    const byPersonnel = await request(`/api/leaves?personnel=${member.id}`);
+    check("personnel= filtresi talebi getiriyor (geriye uyum)",
+      (byPersonnel.leaves ?? []).some((row) => row.id === deptLeaveId),
+      `${byPersonnel.leaves?.length} kayıt`);
+
+    const byDept = await request(`/api/leaves?dept=${dept.id}`);
+    check("dept= filtresi aynı talebi sunucu tarafında buluyor",
+      (byDept.leaves ?? []).some((row) => row.id === deptLeaveId),
+      `${byDept.leaves?.length} kayıt`);
+
+    // Küme, istemcideki `personnelInDepartment` kuralıyla aynı olmalı.
+    const bootData = await request("/api/bootstrap");
+    const deptStaff = new Set((bootData.personnel ?? [])
+      .filter((row) => row.departmentId === dept.id || (row.departmentIds ?? []).includes(dept.id))
+      .map((row) => row.id));
+    const outside = [...new Set((byDept.leaves ?? []).map((row) => row.personnelId))]
+      .filter((id) => !deptStaff.has(id));
+    check("dept filtresi yalnızca servisin aktif personelini kapsıyor",
+      outside.length === 0, `taşan: ${outside.join(", ")}`);
+
+    // Ana servisi başka olan ama **köprüden** bu servise bağlı personel de
+    // kapsamda olmalı (istemci kuralı departmentIds'e de bakıyor).
+    const otherDept = await request("/api/departments", { method: "POST", body: JSON.stringify({ name: "Duman Kopru Servisi" }) });
+    otherDeptId = otherDept.department?.id ?? otherDept.id;
+    const bridgePerson = await request("/api/personnel", {
+      method: "POST",
+      body: JSON.stringify({ name: "Duman Kopru Izin", departmentIds: [otherDeptId], personnelType: "MEMUR", staffGroup: "DESTEK" }),
+    });
+    bridgePersonId = bridgePerson.personnel?.id ?? null;
+    const bridgePatch = await request("/api/personnel", {
+      method: "PATCH", body: JSON.stringify({ id: bridgePersonId, departmentIds: [otherDeptId, dept.id] }),
+    });
+    // Yalnızca köprü ataması gönderilen PATCH eskiden 500 üretiyordu
+    // ("No values to set"): ana departman değişmiyorsa güncellenecek alan yok.
+    check("Yalnızca köprü ataması gönderen PATCH başarısız olmuyor",
+      (bridgePatch.personnel?.departmentIds ?? []).length === 2,
+      JSON.stringify(bridgePatch.personnel?.departmentIds ?? []));
+    const bridgeLeave = await request("/api/leaves", {
+      method: "POST",
+      body: JSON.stringify({ personnelId: bridgePersonId, leaveType: "MAZERET", startDate: LEAVE_START, endDate: LEAVE_END, reason: "köprü izni" }),
+    });
+    bridgeLeaveId = bridgeLeave?.leave?.id ?? null;
+    check("Köprü testi için izin talebi açıldı", Boolean(bridgeLeaveId),
+      JSON.stringify(bridgeLeave).slice(0, 120));
+    const byDeptAfterBridge = await request(`/api/leaves?dept=${dept.id}`);
+    check("Köprüden bağlı personelin izni de dept filtresinde görünüyor",
+      (byDeptAfterBridge.leaves ?? []).some((row) => row.id === bridgeLeaveId),
+      `${byDeptAfterBridge.leaves?.length} kayıt`);
+    const byOtherDept = await request(`/api/leaves?dept=${otherDeptId}`);
+    check("Ana servisi diğer olan kişinin izni orada da görünüyor",
+      (byOtherDept.leaves ?? []).some((row) => row.id === bridgeLeaveId),
+      `${byOtherDept.leaves?.length} kayıt`);
+    const otherWithoutMine = await request(`/api/leaves?dept=${otherDeptId}`);
+    check("Başka servisin izni dept filtresine sızmıyor",
+      !(otherWithoutMine.leaves ?? []).some((row) => row.id === deptLeaveId),
+      (otherWithoutMine.leaves ?? []).map((row) => row.id).join(", "));
+
+    // P-9: gruplama Map'e geçince köprü listesi davranışı değişmemeli.
+    // Karşılaştırma için bootstrap **sonradan** okunur: köprü satırı bu
+    // bölümde eklendi, bölüm başındaki okuma eski hâli taşır.
+    const peopleList = await request("/api/personnel");
+    const bootAfter = await request("/api/bootstrap");
+    const bridgeRow = peopleList.personnel.find((row) => row.id === bridgePersonId);
+    const bootBridgeRow = (bootAfter.personnel ?? []).find((row) => row.id === bridgePersonId);
+    check("Çok servisli kişinin köprü listesi her iki uçta aynı",
+      JSON.stringify([...(bridgeRow?.departmentIds ?? [])].sort()) ===
+      JSON.stringify([...(bootBridgeRow?.departmentIds ?? [])].sort()) &&
+      (bridgeRow?.departmentIds ?? []).includes(dept.id) && (bridgeRow?.departmentIds ?? []).includes(otherDeptId),
+      `personnel=${JSON.stringify(bridgeRow?.departmentIds ?? [])} bootstrap=${JSON.stringify(bootBridgeRow?.departmentIds ?? [])}`);
+    const memberRow = peopleList.personnel.find((row) => row.id === member.id);
+    check("Tek servisli kişinin köprü listesi boş değil ve servis id'sini taşıyor",
+      (memberRow?.departmentIds ?? []).length >= 1 && (memberRow?.departmentIds ?? []).includes(dept.id) ===
+      (memberRow?.departmentId === dept.id || (memberRow?.departmentIds ?? []).includes(dept.id)),
+      JSON.stringify(memberRow?.departmentIds ?? []));
+
+    // Hata yolları: bozuk girdi veritabanına değil yanıta dönmeli.
+    await expectError("UUID olmayan dept filtresi reddedildi", "GET", "/api/leaves?dept=abc", undefined, 400);
+    await expectError("UUID olmayan personel id reddedildi", "GET", "/api/leaves?personnel=henus-kim", undefined, 400);
+    expectError("400 üstü id filtresi reddediliyor", "GET",
+      `/api/leaves?personnel=${Array.from({ length: 401 }, () => "00000000-0000-0000-0000-000000000000").join(",")}`,
+      undefined, 400, "dept");
+    const unknownDept = await request("/api/leaves?dept=00000000-0000-0000-0000-000000000000");
+    check("Olmayan servis boş liste veriyor (tüm tablo değil)",
+      unknownDept.leaves?.length === 0, JSON.stringify(unknownDept).slice(0, 80));
+
+    // Temizlik (asıl): normal akışta burada silinir; finally yalnızca
+    // bir kontrol düştüğünde artan kayıtları toplar.
+    for (const id of [deptLeaveId, bridgeLeaveId]) {
+      if (id) await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id }) });
+    }
+    if (bridgePersonId) await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id: bridgePersonId, hard: true }) });
+    if (otherDeptId) await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: otherDeptId }) });
+    const afterCleanup = await request(`/api/leaves?dept=${dept.id}`);
+    check("Filtre test izinleri temizlendi",
+      !(afterCleanup.leaves ?? []).some((row) => [deptLeaveId, bridgeLeaveId].includes(row.id)),
+      (afterCleanup.leaves ?? []).map((row) => row.reason ?? row.id).join(" | ").slice(0, 120));
+    deptLeaveId = null; bridgeLeaveId = null; bridgePersonId = null; otherDeptId = null;
+    } finally {
+      for (const id of [deptLeaveId, bridgeLeaveId]) {
+        if (id) await request("/api/leaves", { method: "DELETE", body: JSON.stringify({ id }) }).catch(() => {});
+      }
+      if (bridgePersonId) await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id: bridgePersonId, hard: true }) }).catch(() => {});
+      if (otherDeptId) await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: otherDeptId }) }).catch(() => {});
+    }
+  }
+
   // 15) Harici kopya (O-12): hedef doğrulama, kopyalama ve SHA-256 kanıtı ───
   // Yedekler veritabanıyla aynı makinede duruyordu; disk arızası ikisini
   // birlikte götürür. Bu bölüm üç şeyi kanıtlar: göreli hedef **reddedilir**

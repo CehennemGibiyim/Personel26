@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { personnel, personnelDepartments, departments } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { isValidPersonnelType, parseStaffGroup, suggestedGroupForTitle } from "@/lib/shared";
-import { personnelListColumns, toClientPersonnel } from "@/lib/server/core";
+import { groupAssignments, personnelListColumns, toClientPersonnel } from "@/lib/server/core";
 import { badRequest, checkListSize, checkTextFields, normalizeTcNo, PERSONNEL_TEXT, requireIsoDate, requireUuid } from "@/lib/validate";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
@@ -188,7 +188,12 @@ export async function PATCH(req: Request) {
       if (!primary || !departmentIds.includes(primary)) patch.departmentId = departmentIds[0];
       await setAssignments(id, departmentIds);
     }
-    const rows = await db.update(personnel).set(patch).where(eq(personnel.id, id)).returning(personnelListColumns);
+    // Yalnızca `departmentIds` gönderilip ana departmanda değişiklik
+    // gerekmediğinde patch boş kalır; boşa `set({})` drizzle'da "No values to
+    // set" hatası üretiyordu (500). Bu durumda kayıt okunarak döndürülür.
+    const rows = Object.keys(patch).length
+      ? await db.update(personnel).set(patch).where(eq(personnel.id, id)).returning(personnelListColumns)
+      : await db.select(personnelListColumns).from(personnel).where(eq(personnel.id, id));
     if (!rows[0]) return Response.json({ error: "Personel bulunamadı" }, { status: 404 });
     const assignments = await db.select().from(personnelDepartments).where(eq(personnelDepartments.personnelId, id));
     scheduleMutationBackup();
@@ -230,10 +235,13 @@ export async function GET() {
   try {
     const people = await db.select(personnelListColumns).from(personnel);
     const assignments = await db.select().from(personnelDepartments);
+    // Map ile gruplama: eski `filter` hâli personel × atama sayısı kadar
+    // çalışıyordu (5.000 kişilik kurulumda ~30 milyon karşılaştırma).
+    const byPerson = groupAssignments(assignments);
     return Response.json({
       personnel: people.map(p => ({
         ...toClientPersonnel(p),
-        departmentIds: assignments.filter(a => a.personnelId === p.id).map(a => a.departmentId),
+        departmentIds: byPerson.get(p.id) ?? [],
       })),
     });
   } catch (e) {
