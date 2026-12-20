@@ -180,7 +180,7 @@ export default function LeavesPage({
             )}
           >
             <Filter className="w-3 h-3 opacity-50" />{label}
-            <span className="bg-white/10 rounded px-1.5 py-0.5 text-[10px]">{counts[k] ?? 0}</span>
+            <span className="bg-white/10 rounded px-1.5 py-0.5 text-[10px] text-white on-dark">{counts[k] ?? 0}</span>
           </button>
         ))}
       </div>

@@ -431,7 +431,7 @@ html[data-p26-light="true"] {
   --pui-soft: color-mix(in srgb, var(--theme-text, #1e293b) 82%, var(--theme-panel, #ffffff));
   --pui-sky: #075985;
   --pui-amber: #92400e;
-  --pui-amber-strong: #b45309;
+  --pui-amber-strong: #92400e;
   --pui-emerald: #065f46;
   --pui-rose: #9f1239;
   --pui-option-bg: #ffffff;
