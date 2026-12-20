@@ -263,16 +263,39 @@ Testler: `scripts/test-backup-integrity.mjs` (28 kontrol, sunucusuz),
 `test-server-smoke.mjs` içindeki doğrulama bölümü (12 kontrol) ve
 `pages-smoke-test.mjs` köprü kontrolleri (5 kontrol).
 
+## Girdi sınırları (uzunluk ve boyut)
+
+Arayüz alanları `maxLength` ile sınırlar; ama API, Excel/CSV içe aktarımı ve
+GitHub Pages köprüsü aynı uçlara doğrudan yazar. Bu yüzden **sunucu tarafında**
+da sınır vardır — tek savunma arayüz olsaydı 400.000 karakterlik bir ad
+kaydedilebilir, tek bir şişik kayıt her liste yanıtını (1,6 MB) ve her JSON
+yedekini (2,3 MB) ağırlaştırırdı.
+
+- **Yazı alanları** — `src/lib/validate.ts` · `TEXT_LIMITS` (tek kaynak):
+  ad soyad 150 (içe aktarma kuralıyla aynı, 3–150), ünvan 120, telefon 32,
+  e-posta 200, adres 1000, yakın iletişim 500, personel notu 5000, servis adı
+  120, duyuru başlığı 200 / metni 20000, izin gerekçesi ve karar notu 2000,
+  vardiya/hizmet etiketi 160, şablon ve grup adı 120.
+  Aşımda istek **kırpılmaz**, **400** ile reddedilir — sessiz kırpma veriyi bozar.
+- **İstek gövdesi** — `src/lib/body-limit.ts` + `src/proxy.ts`: yazma istekleri
+  gövde **hiç okunmadan** `Content-Length` üzerinden reddedilir → **413**.
+  Varsayılan **2 MB**; bilerek büyük uçlar istisnalı: `database` ve `backup`
+  64 MB (geri yükleme dosyası, base64 fotoğraflar), `personnel/import` 32 MB,
+  `personnel/avatar` 2 MB. `P26_*` ile değiştirilmez; sabittir.
+- **Listeler** — servis ataması en fazla 100, bir şablonda en fazla 60 vardiya.
+- **Kimliksiz uç** — `POST /api/personel-lookup` hem dakikada 25 sorguyla hem de
+  girdi uzunluğuyla (soyad/ad 160) sınırlıdır.
+
 ## Testler
 
 ```bash
-npm run smoke                      # yalıtılmış boş veritabanı: 96 sunucu kontrolü
+npm run smoke                      # yalıtılmış boş veritabanı: 107 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
                                    # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
                                    # · period-lock 42
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 102 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/pages-smoke-test.mjs  # 106 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
 node scripts/test-backup-integrity.mjs  # 28 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği

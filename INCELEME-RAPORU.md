@@ -63,6 +63,16 @@
 > mevcut kurulumların davranışı değişmedi. Bu turda ayrıca **O-7** (ci-suite
 > tanısının kendisi bozuktu) ve **O-8** (üç yazma ucunda yıl/ay denetimi yoktu)
 > bulundu ve kapatıldı.
+> 11. tur: **O-10** — yazı alanlarında uzunluk, istek gövdesinde boyut sınırı yoktu.
+> Canlı sunucuda ölçüldü: 400.000 karakterlik personel adı **kaydediliyordu**
+> (`GET /api/personnel` 1,62 MB, tek yedek 2,34 MB) ve 25 MB'lık gövde
+> kimliksiz `personel-lookup` ucaında okunup çözümleniyordu. `TEXT_LIMITS` +
+> `checkTextFields()` (10 yazma ucunda) ve `src/lib/body-limit.ts` + Proxy 413
+> eklendi; `name` üst sınırı içe aktarma kuralıyla eşitlendi (3–150). Raporun
+> bölümlerinde "kalan" duran iki bayat satır da (lookup uzunluğu, izin bakiyesi)
+> gerçekte kapalı oldukları için güncellendi. Yerelde **472 kontrol, 0 başarısız**
+> (107 smoke · 21 settings-api · 29 backup-roundtrip · 8 boot-recalc · 79
+> custom-groups · 52 admin-auth · 42 period-lock · 106 pages · 28 bütünlük).
 > 10. tur: raporun kalan tek kod önerisi **yedeklerin güvenilirliği**ydı; çalışılırken
 > ortaya çıkan gerçek bulgu **O-9** — panel hiçbir yedeğin **yüklenebilir** olduğunu
 > denetlemiyordu. `POST /api/backup/verify` + `.sql` kuyruk denetimi eklendi, arayüzde
@@ -504,7 +514,7 @@ içine alındı; `roster/columns (GET)` artık birim kimliğini ve dönemi
 (`requireUuid` + `parsePeriod`) denetliyor — eskiden `?dept=x&year=1&month=2`
 **okuma** isteği `ensureColumns()` üzerinden tabloya yazmaya çalışıyordu.
 Avatar ucu UUID olmayan kimlikte 404 veriyor.
-**Kalan:** `personel-lookup` sorgu uzunluğu/hız sınırı (Y-4 ile birlikte).
+~~**Kalan:** `personel-lookup` sorgu uzunluğu/hız sınırı~~ **KAPATILDI (11. tur):** hız sınırı Y-4 ile, **girdi uzunluğu ve gövde boyutu** O-10 ile geldi.
 
 ### O-3 · `dependencies` içindeki geliştirme araçları — ✅ DÜZELTİLDİ
 `puppeteer` (yalnızca `scripts/*-browser.mjs` ve `e2e-local.mjs`) ve `esbuild`
@@ -566,8 +576,9 @@ başlama tarihini ve izin bakiyelerini (0–365 gün, tam sayı) denetliyor;
 `shiftCount`'u temizlenmiş listeden hesaplıyor; `PUT /api/overrides` dönem/hafta
 indeksini ve sayısal değerleri sınırlıyor; `POST/PATCH /api/schedules` saat + tarih +
 kimlik denetimi yapıyor; `PATCH/DELETE /api/swaps` da öyle (ayrıca `PENDING` dışı talep
-409 — Y-3 deseniyle tutarlı). **Kalan:** aynı personelin kesişen izinleri ve bakiye
-kontrolü.
+409 — Y-3 deseniyle tutarlı). ~~**Kalan:** aynı personelin kesişen izinleri ve bakiye
+kontrolü~~ **KAPATILDI** (Y-4 notundaki "izin tarafı" bölümü: kesişen talep 409,
+bakiye aşımı 409, `daysCount ≤ 0` 400).
 
 ---
 
@@ -691,6 +702,55 @@ yedek yine de aynı diskte durur.
 
 ---
 
+### O-10 · Yazı alanlarında uzunluk, istek gövdesinde boyut sınırı yoktu — ✅ KAPATILDI (11. tur)
+
+**Kanıt (canlı sunucuda ölçüldü, 20.12.2026):**
+
+| Deneme | Sonuç |
+| --- | --- |
+| `POST /api/personnel` · `name` = 400.000 karakter | **200, kaydedildi.** Sonrasında `GET /api/personnel` → **1,62 MB**, tek bir `POST /api/backup` yedeği → **2,34 MB** |
+| `POST /api/announcements` · `body` = 200.000 karakter | **200, kaydedildi** — her duyuru listesinde baştan dönüyor |
+| `POST /api/personel-lookup` · 25 MB gövde | gövde **okunup çözümlendi**, yanıt 0,07 s sonra mantık hatasıyla 400 |
+| `PUT /api/settings` · 400.000 karakter kurum adı | **400** — ayar tarafında zaten sınır vardı (`validateSettings`, 180/1000) |
+
+Yani tek bir şişik kayıt tabloyu açmayı, yedek almayı ve yazdırma görünümünü
+birlikte ağırlaştırıyordu; `personel-lookup` ise **kimliksiz** açık bir uçtu ve
+hız sınırı istek *sayısını* sınırlıyordu, tek bir 25 MB'lık gövdeyi değil.
+
+**Yapılan:**
+- `src/lib/validate.ts`: `TEXT_LIMITS` (tek kaynak), `checkTextFields()`,
+  `checkListSize()`, `PERSONNEL_TEXT`. Değer **kırpılmaz, reddedilir** — sessiz
+  kırpma kullanıcının verisini bozar. `name` üst sınırı içe aktarma kuralıyla
+  birebir eşitlendi (**3–150**, `personnel-import.ts`'te zaten vardı); iki yazma
+  yolu arasında başka bir tutarsızlık kalmasın diye.
+- Uygulanan uçlar: `personnel` (POST + PATCH), `departments` (PATCH),
+  `announcements` (POST + PATCH), `leaves` (gerekçe + karar notu), `templates`
+  (ad + `requireTemplateSlots` içinde slot etiketleri), `roster/columns`
+  (ekleme + güncelleme), `schedules` (POST + PATCH), `swaps`, `personel-lookup`.
+- `src/lib/body-limit.ts` (yeni) + `src/proxy.ts`: yazma istekleri **gövde hiç
+  okunmadan** `Content-Length` üzerinden reddedilir → **413** ve Türkçe mesaj.
+  Varsayılan 2 MB; bilerek büyük uçlar istisnalı: `database`/`backup` 64 MB
+  (geri yükleme + base64 fotoğraflar), `personnel/import` 32 MB, avatar 2 MB.
+  Modül Web API kullanır, GitHub Pages köprüsüyle aynı sayıları görür.
+
+**Testler:** `test-server-smoke.mjs` 96 → **107** (beş alan reddi + "reddedilen
+yazım veriye dokunmadı" + tam 150 karakterin kabulü + kalıcı silme + 413) ve
+`pages-smoke-test.mjs` 102 → **106** (köprüde alan redleri, normal girdinin
+çalıştığı). `check:deps`, `tsc`, `eslint src scripts`, `next build`, `pages:build`
+temiz; 11. tur toplamı **472 kontrol, 0 başarısız**.
+
+**Bilinçli sınır:** `Content-Length` gönderilmeyen (parçalı/seçkisiz aktarım)
+isteklerde boyut denetimi atlanır — o yolda alan uzunluk sınırları devreye
+girer. Gerçek akış önlemi (istek gövdesini akıştan saymak) Proxy'de gövdeyi
+tüketmeden mümkün değil; Next 16 proxy'sinde bunu denemek mevcut yönlendirmeyi
+kırm riski taşıdığı için tercih edilmedi ve raporlandı.
+
+**Bulgu notu (tasarım, kusur değil):** `DELETE /api/personnel` varsayılan olarak
+**pasifleştirir** (`isActive=false`), kalıcı silme `hard: true` ister — bu turda
+deneme kayıtlarının temizlenmesi bu yüzden `hard` ile yapıldı.
+
+---
+
 ## 5. Düşük / kozmetik
 
 - **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
@@ -733,7 +793,8 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    TC mükerrerliği uygulama düzeyinde; **unique index bilinçli olarak eklenmedi**
    (eski kurulumlarda şema güncellemesini kırmaması için — bkz. Y-4 notu).
 3. ~~**Bu haftada:** `approve-stage` durum bekçisi.~~ **YAPILDI** — artık yalnızca
-   `PENDING` talep onaylanır (409). Kalan iş: izin **bakiyesi** kontrolü (Y-4 ile birlikte).
+   `PENDING` talep onaylanır (409). ~~Kalan iş: izin **bakiyesi** kontrolü~~
+   **KAPATILDI** (Y-4 notu: bakiye aşımı 409 + kesişen talep 409).
 4. ~~**Kısa vadede:** ortak `apiError()` ile hata metni sızıntısını kesme (Y-5) ve
    eksik `try/catch` + UUID doğrulaması (O-2)~~ **YAPILDI** — 24 route'ta tüm `catch`
    blokları `apiError()` kullanıyor; okuma uçları da `try/catch`'e alındı.
@@ -787,6 +848,14 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     `.sql` kopyalarının kesik olup olmadığını son 1 KB'ına bakarak anlıyor ve sonucu
     ayarlarda saklıyor. Harici kopyalama maddesi **duruyor** (doğrulanan yedek yine
     aynı diskte); kod tarafında açık madde kalmadı — tek dış adım Dependabot ayarı.
+12. ~~**Kalan öneri: girdi boyutları**~~ **YAPILDI (11. tur)** — 10. turda yedek
+    şişkinliği ölçülürken ortaya çıktı: panele **400.000 karakterlik bir ad**
+    kaydedilebiliyordu ve tek kayıt her listeyi/yedeği MB boyutuna taşıyordu
+    (**O-10**). Yazı alanları artık `TEXT_LIMITS` ile sınırlı, gövdeler
+    `Content-Length` üzerinden 413 ile reddediliyor. Raporun bölümlerinde
+    "kalan" olarak duran iki satır (lookup girdi uzunluğu, izin bakiyesi) de
+    gerçekte kapatılmıştı; metin güncellendi. **Kalan:** Dependabot depo ayarı
+    (kullanıcıda) ve harici yedek kopyası (işletim işi).
 
 ---
 
