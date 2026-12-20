@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useId, useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Fingerprint, CalendarDays, Moon, Clock, ShieldCheck, KeyRound,
@@ -34,6 +34,10 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 };
 
 export default function PersonelSelfService() {
+  // Etiketler alanlara `useId()` ile bağlanır (WCAG 1.3.1 / 3.3.2).
+  const tcId = useId();
+  const surnameId = useId();
+  const nameId = useId();
   const [mode, setMode] = useState<"tc" | "name">("tc");
   const [tc, setTc] = useState("");
   // TC ile sorgu artık ikinci faktör istiyor (Y-4a): soyad olmadan API 400 döner.
@@ -136,8 +140,9 @@ export default function PersonelSelfService() {
             {mode === "tc" ? (
               <div className="space-y-3">
                 <div>
-                  <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">TC Kimlik No</label>
+                  <label htmlFor={tcId} className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">TC Kimlik No</label>
                   <input
+                    id={tcId}
                     value={tc}
                     inputMode="numeric"
                     autoFocus
@@ -148,8 +153,9 @@ export default function PersonelSelfService() {
                   />
                 </div>
                 <div>
-                  <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">Soyad</label>
+                  <label htmlFor={surnameId} className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">Soyad</label>
                   <input
+                    id={surnameId}
                     value={surname}
                     autoComplete="off"
                     onChange={e => setSurname(e.target.value)}
@@ -161,8 +167,9 @@ export default function PersonelSelfService() {
               </div>
             ) : (
               <div>
-                <label className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">Ad Soyad</label>
+                <label htmlFor={nameId} className="text-white/50 text-[11px] font-bold uppercase tracking-wider block mb-1.5">Ad Soyad</label>
                 <input
+                  id={nameId}
                   value={fullName}
                   autoFocus
                   onChange={e => setFullName(e.target.value)}

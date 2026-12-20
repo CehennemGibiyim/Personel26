@@ -311,7 +311,7 @@ function NewLeaveModal({ personnel, onCreated, onClose }: {
             {personnel.map(p => <option key={p.id} value={p.id}>{p.name}{p.title ? ` — ${p.title}` : ""}</option>)}
           </SelectInput>
         </Field>
-        <Field label="İzin Türü">
+        <Field label="İzin Türü" as="group">
           <div className="grid grid-cols-3 gap-1.5">
             {LEAVE_TYPES.map(t => (
               <button

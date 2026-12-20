@@ -25,6 +25,10 @@ jobs:
         run: npx next typegen
       - name: TypeScript kontrolü
         run: npx tsc --noEmit --pretty false
+      # Tarayıcı gerektirmeyen erişilebilirlik bekçisi: Windows paket yolunda da
+      # aynı değişmezler denensin (etiket bağları, tablo semantiği, odak çizgisi).
+      - name: "Süit: a11y-labels (tarayıcısız)"
+        run: node scripts/test-a11y-labels.mjs
       - name: Üretim derlemesi
         run: npm run build
       - name: Taşınabilir paket üret

@@ -1,5 +1,8 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  Children, cloneElement, isValidElement, useEffect, useId, useRef,
+  type ReactElement, type ReactNode,
+} from "react";
 import Image from "next/image";
 import { X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { MONTHS } from "@/lib/shared";
@@ -142,11 +145,56 @@ export function Btn({ children, onClick, variant = "ghost", disabled, title, sma
 }
 
 // ─── Form elemanları ───
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+/**
+ * Etiketli form alanı.
+ *
+ * **Neden `htmlFor`:** eski hâlinde `<label>` ile alan yan yana duruyordu ama
+ * aralarında bağ yoktu (`htmlFor`/`id` yok, `<label>` alanı sarmıyordu).
+ * Sonuçta ekran okuyucu alanı "metin düzenleme / açılır liste" diye
+ * anons ediyordu ve etikete tıklayınca alana odaklanmıyordu — paneldeki
+ * 50'den fazla form alanının tamamı etkileniyordu (WCAG 1.3.1 / 3.3.2 / 4.1.2).
+ *
+ * Tek çocuk varsa onun `id`'si üstlenilir (çocukta zaten `id` varsa o
+ * kullanılır), yoksa `useId()` ile üretilir. Birden fazla kontrol içeren
+ * (düğme/ON-OFF grupları) alanlar için `as="group"` verilir: o durumda
+ * `<label>` yerine `role="group" + aria-label` kullanılır — bir etiketi
+ * aynı anda birkaç kontrole bağlamak doğru değildir.
+ */
+/** Etiket doğrudan bağlanamayan kabı/öğeyi tanımlar (id bunlara yapışmaz). */
+const NON_LABELABLE_TAGS = new Set([
+  "div", "span", "p", "section", "article", "ul", "ol", "li", "table", "tbody",
+  "tr", "td", "button", "a", "label", "fieldset", "datalist",
+]);
+
+export function Field({ label, children, hint, as }: {
+  label: string; children: ReactNode; hint?: string; as?: "group";
+}) {
+  const autoId = useId();
+  const single = isValidElement(children) && Children.count(children) === 1;
+  // Etiket yalnızca gerçek bir form alanına bağlanabilir; `<div>` gibi
+  // sarmalayıcıya verilen `id` `label[for]` bağını boşa çıkarır. Bu durumda
+  // alan topluluğu `role="group"` olarak adlandırılır.
+  const childType = single ? (children as ReactElement).type : null;
+  const labelable = single && !(typeof childType === "string" && NON_LABELABLE_TAGS.has(childType));
+  const existingId = labelable ? (children.props as { id?: unknown }).id : undefined;
+  const controlId = typeof existingId === "string" && existingId ? existingId : autoId;
+
+  if (as === "group" || !labelable) {
+    return (
+      <div role="group" aria-label={label}>
+        <span aria-hidden="true" className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">{label}</span>
+        {children}
+        {hint && <p className="text-white/30 text-[10px] mt-1">{hint}</p>}
+      </div>
+    );
+  }
+
   return (
     <div>
-      <label className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">{label}</label>
-      {children}
+      <label htmlFor={controlId} className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">{label}</label>
+      {single
+        ? cloneElement(children as ReactElement<{ id?: string }>, { id: controlId })
+        : children}
       {hint && <p className="text-white/30 text-[10px] mt-1">{hint}</p>}
     </div>
   );

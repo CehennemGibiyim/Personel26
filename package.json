@@ -18,6 +18,7 @@
     "check:deps": "node scripts/check-pinned-deps.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test:boot": "node scripts/test-boot-recalc.mjs",
+    "test:a11y-labels": "node scripts/test-a11y-labels.mjs",
     "test:e2e": "node scripts/e2e-local.mjs",
     "pages:build": "node scripts/pages-build.mjs",
     "pages:serve": "node scripts/pages-serve.mjs",

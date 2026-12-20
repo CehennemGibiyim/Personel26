@@ -87,6 +87,7 @@ export default function PrintOptionsModal({
         <div>
           <div className="text-white/50 text-[11px] font-medium uppercase tracking-wider mb-1.5">Dipnot</div>
           <TextArea
+            aria-label="Yazdırma dipnotu"
             value={note}
             onChange={e => setNote(e.target.value)}
             placeholder={notePlaceholder}

@@ -965,6 +965,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
         {/* Ekleme */}
         <div className="flex gap-2">
           <TextInput
+            aria-label="Yeni servis adı"
             autoFocus={startWithAdd}
             value={newName}
             onChange={e => setNewName(e.target.value)}
@@ -999,6 +1000,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
               )}>
                 {editing ? (
                   <TextInput
+                    aria-label={`Servis adı — ${d.name}`}
                     autoFocus
                     value={editName}
                     onFocus={e => e.target.select()}

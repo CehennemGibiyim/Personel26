@@ -213,7 +213,7 @@ export default function TemplatesPage({
             <Field label="Şablon Adı">
               <TextInput value={editing.name} onChange={e => setEditing(p => p ? { ...p, name: e.target.value } : p)} />
             </Field>
-            <Field label="Genel şablon mu?" hint="İşaretli ise şablon tüm servislerde kullanılabilir.">
+            <Field label="Genel şablon mu?" hint="İşaretli ise şablon tüm servislerde kullanılabilir." as="group">
               <label className="flex items-center gap-2 text-white/70 text-xs bg-white/5 rounded-lg px-3 py-2 cursor-pointer">
                 <input
                   type="checkbox" className="accent-sky-400"

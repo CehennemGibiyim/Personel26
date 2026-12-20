@@ -1123,6 +1123,138 @@ sıcak okuma yolları `groupAssignments()` kullanıyor; nöbet sütunu kurulumu 
 şablon uygulaması üç toplu yazım noktasını da koruyor. Yorum satırları
 denetim dışı (`codeOnly`) — "eski hâl şöyleydi" notları bekçiyi düşürmesin.
 
+### P-14 · `<Field>` etiketi alana bağlıyordu — 55 alanlık erişilebilirlik kök nedeni — ✅ DÜZELTİLDİ (16. tur)
+
+Paneldeki form etiketlerinin neredeyse tamamı tek bir bileşenden geliyor:
+`ui-kit.Field({ label, children, hint })`. Bileşen etiketi bir `<span>` olarak
+çiziyor, çocuğa **hiçbir `id`/`htmlFor` bağı kurmuyordu**. Kaynak taraması 55
+`<Field>` kullanımının **0'ında** bağ buldu — yani ekran okuyucu "Puantaj ·
+Çalışılan" hücresine geldiğinde ne yazdığını duyamıyordu; tek bir yerdeki eksik,
+tüm panelin etiketlerini etkisiz kılıyordu.
+
+Düzeltme köke kondu: `Field` artık `useId()` üretiyor, tek çocukta `cloneElement`
+ile `id`'yi kontrole verip `<label htmlFor>` ile bağlıyor (çocakta `id` varsa ona
+saygı duyuyor), ve çocuk **etiketlenebilir değilse** (sarmalayıcı `<div>`, düğme
+destesi) sessizce `role="group"` + `aria-label` düşüyor — `label[for]` bir
+`<div>`'e yapışamıyor.
+
+    if (as === "group" || !labelable) {
+      return (
+        <div role="group" aria-label={label}>
+          <span aria-hidden="true" …>{label}</span>
+
+Aynı tek değişiklik, kendi erişilebilir adı olmayan **26 alanı** tek tek
+dokunmadan adlandırdı (55 `<Field>` bloğunun içindekiler; 22'si zaten kendi
+adını taşıyordu). Kalan açık noktalar elle kapatıldı: **25 yeni `aria-label`** (gizli `type="file"` inputları —
+Yedekleme, Veritabanı, Toplu aktarım, Logo; Puantaj haftalık dört `o-inp` ve
+`day-inp` hücreleri; Nöbet `roster-select`; Personel filtre `select`leri; bordro
+tutar alanları, Nöbet şablon adı, yeni servis adı, geri bildirim metni, yazdırma
+dipnotu) ve **9 `as="group"`** (çok kontrollü `<Field>` blokları: izin
+tarihi aralığı, departman onay kutuları, personel sınıfı/grubu, şablon ve
+pencere alanları). Puantaj hücrelerinde `title` tek başına bırakılmadı: aynı
+metin `aria-label` ile ad olarak da veriliyor, çünkü `title` ekran okuyucuda
+garantili duyurulmuyor.
+
+### P-15 · Odak çizgisi `outline:none` ile sökülmüştü — ✅ DÜZELTİLDİ (16. tur)
+
+Dört kural erişilebilir imzayı kaldırıyordu; `globals.css:33`'teki
+`input:focus-visible` kuralı bunlardan ikisini **spesifisite yüzünden**
+ezerken ikisini hiç göremiyordu:
+
+- `.pui .day-inp` / `.pui .o-inp` (spesifisite `0,2,0` > `input:focus-visible`
+  `0,1,1`) — panelin en yoğun klavye yolunda (31 gün × personel) görünür odak
+  **yoktu**; `.o-inp`'te yalnızca kesikli alt çizginin rengi değişiyordu.
+  `.pui .day-inp:focus-visible { outline: 2px solid #38bdf8 }` ile geri geldi.
+  (Mevcut `…:focus-visible { outline-offset: 1px }` kuralı `outline`
+  tanımlamadığı için tek başına hiçbir şey yapmıyordu.)
+- `settings.css` `.search-modal-input input` ve `.theme-search input` —
+  `outline:none` kaldırıldı, yerine `:focus-visible` çizgisi yazıldı.
+- Düğme/bağlantı için taban kural yoktu: `a, button, [role=button],
+  [role=checkbox], [role=tab], summary` `:focus-visible` → 2px çizgi eklendi
+  (bazı bileşenlerde hiç `focus:` sınıfı yoktu).
+
+### P-16 · Beş `<label>` hiçbir alana bağlı değildi — ✅ DÜZELTİLDİ (16. tur)
+
+`/personel` sorgu ekranında "TC Kimlik No / Soyad / Ad Soyad" ve bordrodaki
+`MoneyField`/`InputCard` başlıkları alandan **kardeş** duruyordu (`htmlFor` yok).
+Üçe `useId()` + `htmlFor`/`id` bağı kuruldu. (Statik taramanın "yinelenen id"
+diye raporladığı `p26-dialog-input` iki ayrı `dialogs.tsx` satırında yaşıyor ama
+aynı `<input>`/`<textarea>` dalının iki kopyası: derleme anında tek düğüm
+çiziliyor — **bulgu değil**.)
+
+### P-17 · Tablo ve bölge semantiği zaten yerindeydi — ✅ DOĞRULANDI (16. tur)
+
+Önceki turların işi olduğu için tekrarlanmadı, yalnızca doğrulandı: tüm
+`<table>` öğeleri `aria-label` taşıyor (Nöbet çizelgesi, Aylık puantaj cetveli,
+SQL yedek geçmişi, bordro tabloları…), tüm `<thead>` hücreleri `scope="col"`,
+`<img>`'lerin hepsinde `alt` var, `lang="tr"` ve sekiz dosyada `role="alert"`
+duruyor. "İçeriğe geç" bağlantısı, diyalog odak tuzağı, Esc ve odak iadesi
+`test-dialogs-a11y-browser.mjs`'te zaten test ediliyordu.
+
+### P-18 · Yeni bekçiler: `test-a11y-labels.mjs` (tarayıcısız) + `test-form-labels-a11y-browser.mjs` (Chrome)
+
+Statik tarama `<Field>` bağlantısını **göremez** — bağ, React'in çalışma
+zamanında ürettiği `id` ile kuruluyor. Bu yüzden iki katman kuruldu:
+
+1. `scripts/test-a11y-labels.mjs` — Chrome gerekmez, dört yapısal değişmez:
+   **(A)** `<Field>` blokları: iç içe geçmez, `label` taşır, birden çok kontrol
+   içeriyorsa `as="group"` olmalıdır, tek çocuğu etiketlenebilir olmalıdır;
+   **(B)** `<Field>`/`<label>` dışında kalan kontroller kendi adını taşır
+   (`{...props}` aktaran ui-kit sarmalayıcıları muaf; `id` + eşleşen `htmlFor`
+   yeterli) ve hiçbir `<label>` ilişkisiz durmaz; **(C)** tablolar adlı,
+   `<thead>` hücreleri `scope`lu; **(D)** `outline` kaldıran her kural
+   listelenmiştir (yeni biri eklenirse düşer) ve odak imzası üreten sekiz kural
+   yerinde duruyordur. Şu an: **39 dosya, 55 `<Field>` bloğu, 0 bulgu**.
+   Bekçinin kendisi de **negatif testle** doğrulandı: eski `page.tsx` +
+   enjekte edilmiş üç kusurla çalıştırıldığında 7 bulgu veriyor (3 ilişkisiz
+   etiket, 1 çok-çocuklu grupsuz `Field`, 1 adsız kontrol, 1 listelenmemiş
+   `outline:none`).
+2. `scripts/test-form-labels-a11y-browser.mjs` — gerçek DOM'da erişilebilir ad
+   (`el.labels` → `aria-labelledby` → `aria-label`; yalnız `placeholder`/`title`
+   kabul değil, adlandırılmış `role="group"` içindekiler hariç), yinelenen `id`,
+   kırık `label[for]`/`aria-labelledby` hedefleri, adsız gruplar, boş `<label>`,
+   iki açık pencerede (Personel Ekle, Yeni İzin Talebi) alan adları ve **Tab ile
+   gezinen her durakta görünür odak imzası** (WCAG 2.4.7) denetleniyor; 11
+   bölümün tamamı dolaşıyor.
+
+**Süit ilk CI koşusunda gerçek bir kusur buldu**: Nöbet bölümündeki şablon adı
+alanı yalnızca `placeholder` ile adlanıyordu (düşen kontrolün sınıfı, adı ve
+bağlamı anotasyon olarak düştü — `::error::form-labels-a11y-browser düştü — bölüm
+nöbet: …[{"control":"input:text","source":"placeholder",…}]`). Aynı taramada
+üç alan daha çıktı: AppShell "yeni servis adı", Yardım geri bildirim metni ve
+yazdırma dipnotu — dördü de görsel olarak yanda duran metne bağlı, erişilebilir
+adı yoktu. Bekçiye bu sınıfı kaynağında yakalayan **`kontrol:zayıf-ad`** kuralı
+eklendi (kuralın boşluk üretmediği, `htmlFor` bağı sökülerek doğrulandı);
+tarayıcı süitindeki grup politikası netleşti: tek alanlık grup adlandırabilir,
+çok alanlı grupta her alanın kendi adı olmalıdır.
+
+`validation.yml`'e iki adım eklendi ("Süit: a11y-labels", "Süit:
+form-labels-a11y-browser"); `package.json`'a `npm run test:a11y-labels` girdi.
+**Chrome bu sandbox'ta yok**, bu yüzden ikinci süit yerelde koşturulamadı;
+kanıtı CI'da geldi (aşağıda).
+
+**CI döngüsü üç turda yeşile geldi ve süit bu süreçte dört gerçek kusur buldu.**
+Ham günlük ve artifact blob'ları bu ağdan okunamadığı için (bkz. bölüm 7) süit
+kendi tanısını `::error::` / `::notice::` anotasyonu olarak basacak şekilde
+güçlendirildi; `gh api …/check-runs/<id>/annotations` ile okundu:
+
+1. Koşum 50668111374 — `bölüm nöbet: 68 alan, 1 sorun (input:text,
+   source=placeholder, "Şablon adı…")` → Nöbet şablon adı alanına `aria-label`
+   verildi; aynı sınıfta üç alan daha kapatıldı (yeni servis adı, geri bildirim
+   metni, yazdırma dipnotu) ve bekçiye `kontrol:zayıf-ad` kuralı eklendi.
+2. Koşum 50668732806 — sorun sayısı **1 → 0**; düşme nedeni düğme adının
+   yanlış tahmini ("Personel Ekle" yerine gerçek metin "Yeni Personel") →
+   `clickByText` aday listesi almaya başladı.
+3. Koşum 50669331944 → **fullstack YEŞİL (2m35s)**.
+
+Yeşil koşumun ölçtüğü şey: **11 bölümde 160 görünür alanın tamamı adlı**
+(puantaj 55 · nöbet 68 · bordro 24 · şablon 1 · personel yönetimi 5 · yardım 2 ·
+ayarlar 5; izin/değişim/analiz/yedekleme o an boştu), iki açık pencerede (yeni
+personel, izin talebi) alan adları ve etiket-id bağları geçerli; yinelenen `id`,
+kırık `label[for]` ve adsız `role="group"` yok; **Puantaj ve Ayarlar'da Tab ile
+gezinen her durakta görünür odak imzası** var. Yani 16. turun iddiaları artık
+kaynak taraması değil, gerçek tarayıcı ölçümü.
+
 ---
 
 ## 5. Düşük / kozmetik
@@ -1267,6 +1399,22 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     `?dept=` iddiası bir ölçüm artefaktı olduğu için **geri alındı**.
     **Kod tarafında açık madde yok**; kalan iki adım kullanıcıda (Dependabot
     ayarı, `cross-spawn` `override`'ı).
+17. **Erişilebilirlik turu (16. tur)** — kök neden **P-14** (`<Field>` bağı) ve
+    odak çizgisi **P-15** kapandı; **P-16…P-18** tamamlandı ve Chrome süiti
+    CI'da **yeşil**: 11 bölümde 160 görünür alan, 0 adsız; puantaj + ayarlar
+    odak gezinmesi geçti. Kalan:
+    - **Kontrast ölçümü** yapılmadı: panelin renk paleti elle seçildi;
+      WCAG 1.4.3 (4,5:1) oranları `axe`/`lighthouse` gibi bir araçla hiç
+      ölçülmedi. Ayrı bir tur konusu.
+    - **Ekran okuyucu ile manuel geçiş** (NVDA/VoiceOver) hiç yapılmadı;
+      `aria-label` metinlerinin Türkçe okunuşu (örn. "·" ayıracı, "1. hafta")
+      yalnızca kod incelemesiyle ayarlandı.
+    - `role="alert"` yaygın ama **`aria-live` bölgesi tercihleri** (polite vs
+      assertive) denetlenmedi; hata iletilerinin bir bölümü `role="alert"`
+      ile kesinti yapıyor.
+    - Panel kilidi açıkken (`AdminGate`) tarama yapılamıyor: bekçi yalnızca
+      kaynak/CSS denetliyor, Chrome süiti "Panel açık" varsayıyor — parola
+      kurulu bir ortamda süitin ilk adımı atlamalı.
 
 ---
 
@@ -1277,12 +1425,25 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   çalıştırıldı ve `TZ=Europe/Istanbul` kullanıldı. Uygulama mantığı/API sonuçları bu
   ortamda geçerlidir; `pg` sürücüsüne özgü tuhaflıklar (ör. "portal … does not exist")
   köprünün sınırlamasıdır, **proje hatası olarak raporlanmamıştır**.
+- **16. turda doğrulanan ortam sınırı:** `~/.cache/puppeteer/chrome` ve
+  `chrome-headless-shell` dizinleri **boş**; `puppeteer.launch()`
+  "Could not find Chrome (ver. 154.0.8037.57)" ile düşüyor, indirme ise
+  ağ izni olmayan `storage.googleapis.com`'a çıkıyor. Yeni Chrome süiti bu
+  yüzden yerelde **koşturulamadı**; yerelde kanıtlananlar: tarayıcısız bekçi
+  (0 bulgu + negatif testle 7 bulgu), SSR çıktısında `label[for]`↔`id`
+  eşleşmesi (`_site/personel/index.html` → `_R_lubvb_` çiftleri kırık değil),
+  `tsc --noEmit`, `eslint`, `check:deps`, `npm run build`, 148 + 21 + 79 sunucu
+/API/özel-grup kontrolü ve 112 Pages kontrolü.
 - **Tarayıcı testleri yerelde çalıştırılamadı** (18 betik): sandbox'ta Chrome yok ve
   indirme adresine ağ izni yok. `validation.yml` bu testleri gerçek Chrome ile koşuyor;
   8. turda `fullstack` koşusu **yeşil** (settings-browser 17 + yeni
   `test-admin-ui-browser` 14 dahil). Bu koşullarda iki test hatası bulundu ve düzeltildi
   (SSR "Panel yükleniyor" gerilemesi ve React kontrollü girdi temizliği) — yani arayüz
   bulguları artık raporda; yerel koşumla CI arasındaki tek fark buydu.
+  **16. turda bu sınır ilk kez aşıldı:** yeni Chrome süiti düşme nedenini ve
+  bölüm bölüm sayımlarını `::error::` / `::notice::` anotasyonu olarak basıyor;
+  üç CI turunda dört gerçek kusur bu yolla bulunup kapatıldı ve koşum
+  50669331944'te `fullstack` yeşil verdi (bkz. P-18).
   **9. turda da aynı şey oldu:** `fullstack` PR #9'un ilk koşusunda düştü ve Chrome
   süiti gerçek bir arayüz hatası buldu (aşağıda "Y-9 (sonrası)"). Yerelde 42 API
   kontrolü + 6 köprü kontrolü geçiyordu; kopukluk arayüzün beklediği veri biçimindeydi.

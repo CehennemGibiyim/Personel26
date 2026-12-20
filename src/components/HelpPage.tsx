@@ -408,6 +408,7 @@ export default function HelpPage() {
             <span className="ml-auto text-[9.5px] text-white/30">v{APP_VERSION} bilgisi otomatik eklenir</span>
           </div>
           <textarea
+            aria-label="Geri bildirim metni"
             value={message}
             onChange={event => setMessage(event.target.value)}
             rows={5}
@@ -433,6 +434,7 @@ export default function HelpPage() {
             </button>
             <button
               type="button"
+              aria-label="Geri bildirimi panoya kopyala"
               onClick={copyFeedback}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 text-[11px] font-bold text-white/55 transition hover:bg-white/[.07] hover:text-white"
             >

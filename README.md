@@ -381,6 +381,9 @@ bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kon
 node scripts/pages-smoke-test.mjs  # 112 kontrol: tarayıcı içi PGlite köprüsü + ilk yük bütçesi (npm run pages:test)
 node scripts/test-backup-integrity.mjs  # 52 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
 npm run test:perf-indexes          # 62 kontrol: indeks mutabakatı + açılış güvencesi + sorgu planı + okuma yolu bekçileri
+node scripts/test-a11y-labels.mjs  # 0 bulgu hedefi: <Field> etiket bağları, adsız kontrol, tablo semantiği, odak çizgisi (tarayıcı gerekmez)
+bash scripts/run-with-server.sh "node scripts/test-form-labels-a11y-browser.mjs"
+                                   # gerçek Chrome: her bölümdeki görünür alanların erişilebilir adı + klavye odak imzası
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?
