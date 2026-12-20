@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 /**
  * Personel26 — sunucu (PostgreSQL) duman testi.
@@ -929,6 +932,86 @@ try {
     hugeResponse.status === 413 && typeof hugeBody?.error === "string" && hugeBody.error.includes("çok büyük"),
     `${hugeResponse.status} ${hugeBody?.error ?? ""}`.trim(),
   );
+
+  // 15) Harici kopya (O-12): hedef doğrulama, kopyalama ve SHA-256 kanıtı ───
+  // Yedekler veritabanıyla aynı makinede duruyordu; disk arızası ikisini
+  // birlikte götürür. Bu bölüm üç şeyi kanıtlar: göreli hedef **reddedilir**
+  // (yanlış diske yazma riski), kopya gerçekten diske yazılır ve sağlama
+  // toplamı doğrulanır, hedef kaldırılınca kopyalar **silinmez**.
+  const mirrorRoot = mkdtempSync(path.join(os.tmpdir(), "p26-mirror-"));
+  const mirrorTarget = path.join(mirrorRoot, "harici");
+  try {
+    const folderBefore = await request("/api/backup/folder");
+    check("Yedek klasörü bilgisi harici kopya alanını taşıyor",
+      folderBefore.mirror && typeof folderBefore.mirror.configured === "boolean" &&
+      "exists" in folderBefore.mirror && "last" in folderBefore.mirror,
+      JSON.stringify(folderBefore.mirror ?? null).slice(0, 120));
+
+    await expectBadRequest("Göreli harici kopya hedefi reddedildi (400)", "POST", "/api/backup/folder",
+      { action: "set-mirror", folder: "yedekler" }, "mutlak");
+    await expectBadRequest("Hedefsiz kopyalama reddedildi (400)", "POST", "/api/backup/folder",
+      { action: "mirror" }, "seçili değil");
+
+    const setMirror = await request("/api/backup/folder", {
+      method: "POST", body: JSON.stringify({ action: "set-mirror", folder: mirrorTarget }),
+    });
+    check("Harici hedef kabul edildi ve klasör oluşturuldu",
+      setMirror.ok === true && setMirror.folder === mirrorTarget && existsSync(mirrorTarget),
+      JSON.stringify(setMirror).slice(0, 160));
+    check("Yazma denemesi hedefte iz bırakmadı",
+      existsSync(mirrorTarget) && !readdirSync(mirrorTarget).includes(".personel26-yazma-denemesi"),
+      existsSync(mirrorTarget) ? readdirSync(mirrorTarget).join(", ") : "hedef yok");
+
+    const mirrored = await request("/api/backup/folder", {
+      method: "POST", body: JSON.stringify({ action: "mirror" }),
+    });
+    const summary = mirrored.summary ?? {};
+    check("Harici kopya en az bir doğrulanmış dosya üretti",
+      mirrored.ok === true && summary.verified >= 1 && summary.failed.length === 0,
+      JSON.stringify(summary).slice(0, 200));
+    const mirroredFiles = existsSync(path.join(mirrorTarget, "json"))
+      ? readdirSync(path.join(mirrorTarget, "json")) : [];
+    check("Kopya hedef diskte gerçekten duruyor", mirroredFiles.length >= 1, mirroredFiles.join(", "));
+    check("Kopyalanan dosya boş değil",
+      mirroredFiles.every((name) => statSync(path.join(mirrorTarget, "json", name)).size > 50),
+      mirroredFiles.map((name) => `${name}:${statSync(path.join(mirrorTarget, "json", name)).size}`).join(", "));
+
+    // Sağlama doğrulaması: kopyalardan birini boz, ikinci çalıştırma bunu
+    // "eşleşmiyor" diye yakalamalı (sessiz yarım yazım senaryosu).
+    const tamperTarget = path.join(mirrorTarget, "json", mirroredFiles[0]);
+    const stored = JSON.parse(readFileSync(tamperTarget, "utf8"));
+    writeFileSync(tamperTarget, JSON.stringify(stored) + " ", "utf8");
+    const remirror = await request("/api/backup/folder", {
+      method: "POST", body: JSON.stringify({ action: "mirror" }),
+    });
+    const brokenName = path.basename(tamperTarget);
+    // Bozuk kopya baytları kaynakla eşleşmediği için **yeniden yazılır**;
+    // sonuç doğrulanmış olmalı — asıl amaç "bozuğun fark edilmesi".
+    check("Bozulmuş kopya ikinci çalıştırmada onarıldı",
+      remirror.summary?.failed?.length === 0 &&
+      readFileSync(path.join(mirrorTarget, "json", brokenName), "utf8") === JSON.stringify(stored, null, 2),
+      JSON.stringify(remirror.summary?.failed ?? []).slice(0, 160));
+
+    const statusAfter = await request("/api/backup/folder");
+    check("Son kopya özeti arayüzde görünüyor",
+      statusAfter.mirror?.configured === true && statusAfter.mirror?.exists === true &&
+      typeof statusAfter.mirror?.last?.at === "string" && statusAfter.mirror.last.verified >= 1,
+      JSON.stringify(statusAfter.mirror ?? null).slice(0, 200));
+
+    // Hedefi kaldırmak kopyaları silmemeli (kullanıcı diski söktüğünde
+    // "yedeklerim gitti" paniği yaratmamak için bilinçli tercih).
+    const cleared = await request("/api/backup/folder", {
+      method: "POST", body: JSON.stringify({ action: "set-mirror", folder: "" }),
+    });
+    check("Hedef kaldırılınca ayar sıfırlanır, kopyalar kalır",
+      cleared.ok === true && !cleared.folder && readdirSync(path.join(mirrorTarget, "json")).length >= 1,
+      JSON.stringify(cleared).slice(0, 140));
+    const statusCleared = await request("/api/backup/folder");
+    check("Kaldırılan hedef arayüzde configured:false",
+      statusCleared.mirror?.configured === false, JSON.stringify(statusCleared.mirror ?? null).slice(0, 140));
+  } finally {
+    rmSync(mirrorRoot, { recursive: true, force: true });
+  }
 
   // 10) Temizlik: test kayıtları geride kalmamalı ─────────────────────────
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });

@@ -62,6 +62,7 @@ async function loadModules() {
         `export * from ${JSON.stringify(path.join(root, "src", "lib", "server", "backup-folder.ts"))};`,
         `export * from ${JSON.stringify(path.join(root, "src", "lib", "server", "verify-backup.ts"))};`,
         `export { BACKUP_TABLES } from ${JSON.stringify(path.join(root, "src", "lib", "server", "backups.ts"))};`,
+        `export { cleanMirrorFolder, cleanBackupMirror } from ${JSON.stringify(path.join(root, "src", "lib", "settings.ts"))};`,
       ].join("\n"),
       resolveDir: root,
       loader: "ts",
@@ -80,7 +81,7 @@ async function loadModules() {
 }
 
 const modules = await loadModules();
-const { BACKUP_TABLES, DUMP_COMPLETION_MARKER, dumpLooksComplete, listBackupFiles, verifyBackupPayload } = modules;
+const { BACKUP_TABLES, DUMP_COMPLETION_MARKER, dumpLooksComplete, listBackupFiles, verifyBackupPayload, cleanMirrorFolder, cleanBackupMirror } = modules;
 assert.equal(typeof dumpLooksComplete, "function", "dumpLooksComplete dışa aktarılmalı");
 
 // ───────────────────────────────────────────────
@@ -242,6 +243,47 @@ const rowsVerdict = modules.verifyBackupRows([
 check("Toplu denetim bozuk satırı ayırır, sağlam satırı korur",
   rowsVerdict.length === 2 && rowsVerdict[0].ok === true && rowsVerdict[1].ok === false &&
   rowsVerdict[1].filename === "kotu.json", JSON.stringify(rowsVerdict.map((row) => row.ok)));
+
+// ───────────────────────────────────────────────
+// 4) Harici kopya hedefi ve özeti (O-12)
+// ───────────────────────────────────────────────
+console.log("\n· Harici kopya: hedef doğrulama ve özet ayıklama");
+
+// Yanlış diske yazmak "yedek aldım" sanısı üretir: yalnız mutlak yol kabul edilir.
+for (const good of ["/mnt/usb/personel26", "E:\\Personel26-Yedek", "\\\\sunucu\\paylasim\\yedek", "/yedek"]) {
+  check(`Mutlak hedef kabul ediliyor (${good})`, cleanMirrorFolder(good) === good, String(cleanMirrorFolder(good)));
+}
+for (const bad of ["", "   ", "backups", "./yedek", "..\\yedek", "yedek", "C:Personel26", null, 42, ["x"], {}]) {
+  check(`Geçersiz hedef reddediliyor (${JSON.stringify(bad) ?? String(bad)})`, cleanMirrorFolder(bad) === null);
+}
+check("Hedef baş/son boşlukları temizleniyor", cleanMirrorFolder("  /mnt/usb/yedek  ") === "/mnt/usb/yedek");
+check("Aşırı uzun hedef reddediliyor (500+)", cleanMirrorFolder(`/yedek/${"x".repeat(520)}`) === null);
+check("Uzun ama geçerli hedef kabul ediliyor (500 sınırının hemen altı)",
+  cleanMirrorFolder(`/y/${"x".repeat(480)}`)?.length === 483 && cleanMirrorFolder(`/y/${"x".repeat(497)}`)?.length === 500 && cleanMirrorFolder(`/y/${"x".repeat(498)}`) === null);
+
+// Özet ayıklama: bozuk satır ayarları ezmemez.
+check("Bozuk özet kaydı yok sayılıyor",
+  [null, undefined, "metin", 7, [], { at: "dun" }].every((value) => cleanBackupMirror(value) === null));
+const okSummary = cleanBackupMirror({
+  at: "2026-12-19T10:00:00.000Z", target: "/mnt/usb/yedek",
+  jsonCopied: 3, sqlCopied: 2, verified: 5, bytes: 12345, failed: ["a.sql: saglama uymadi"],
+});
+check("Geçerli özet alanlarıyla okunuyor",
+  okSummary?.verified === 5 && okSummary.jsonCopied === 3 && okSummary.bytes === 12345 && okSummary.failed.length === 1,
+  JSON.stringify(okSummary));
+const dirty = cleanBackupMirror({
+  at: "2026-12-19T10:00:00.000Z", target: "/mnt/usb/yedek",
+  jsonCopied: -5, sqlCopied: "2", verified: Number.NaN, bytes: 1e30,
+  failed: Array.from({ length: 90 }, (unused, index) => `dosya-${index}`).concat([42, null]),
+});
+check("Negatif/bozuk sayılar sıfıra çekiliyor", dirty?.jsonCopied === 0 && dirty?.verified === 0 && dirty?.bytes === 1_000_000_000,
+  JSON.stringify({ jsonCopied: dirty?.jsonCopied, verified: dirty?.verified, bytes: dirty?.bytes }));
+check("Başarısız dosya listesi 40 ile sınırlı ve yalnız metin",
+  dirty?.failed.length === 40 && dirty.failed.every((line) => typeof line === "string"), String(dirty?.failed.length));
+check("Göreli hedefli özet reddediliyor",
+  cleanBackupMirror({ at: "2026-12-19T10:00:00.000Z", target: "backups" }) === null);
+check("Tarih olmayan özet reddediliyor",
+  cleanBackupMirror({ at: "dün akşam", target: "/mnt/usb/yedek" }) === null);
 
 // ───────────────────────────────────────────────
 rmSync(tmpDir, { recursive: true, force: true });

@@ -7,7 +7,7 @@ import { BROWSER_ONLY } from "@/lib/app-info";
 import { formatBytes } from "@/lib/version-utils";
 import { confirmDialog } from "@/components/dialogs";
 
-type BackupFile = { name: string; size: number; modifiedAt: string };
+type BackupFile = { name: string; size: number; modifiedAt: string; /** pg_dump son satırı var mı? */ complete?: boolean };
 type FolderInfo = {
   supported: boolean;
   reason: string | null;
@@ -19,7 +19,17 @@ type FolderInfo = {
   previousFiles: number;
   files: BackupFile[];
   retentionDays: number;
+  /** Harici kopya (ayna) durumu; sunucu `GET /api/backup/folder` ile taşır. */
+  mirror?: MirrorInfo;
 };
+
+/** `app_settings.lastBackupMirror` özeti. */
+type MirrorSummary = {
+  at: string; target: string; jsonCopied: number; sqlCopied: number;
+  verified: number; failed: string[]; bytes: number;
+};
+
+type MirrorInfo = { configured: boolean; folder: string | null; exists: boolean; last: MirrorSummary | null };
 
 type DesktopBridge = {
   isDesktop?: boolean;
@@ -55,6 +65,11 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
   const [draft, setDraft] = useState("");
   const [savingPath, setSavingPath] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [mirror, setMirror] = useState<MirrorInfo | null>(null);
+  const [mirrorDraft, setMirrorDraft] = useState("");
+  const [mirrorEditing, setMirrorEditing] = useState(false);
+  const [mirrorBusy, setMirrorBusy] = useState(false);
   // notify her render'da yeni bir fonksiyon olabilir; yükleme döngüsünü önlemek
   // için güncel referansı tutulur, yükleme yalnızca bir kez çalışır.
   const notifyRef = useRef(notify);
@@ -64,7 +79,80 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
     const response = await fetch("/api/backup/folder", { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data?.error ?? "Yedek klasörü okunamadı.");
-    return data as FolderInfo;
+    const info = data as FolderInfo;
+    setMirror(info.mirror ?? null);
+    return info;
+  }
+
+  /**
+   * `.sql` kopyalarının sonunu denetletir (pg_dump tamamlanma işareti).
+   * Sunucu tarafı `dumpLooksComplete()` dosyanın yalnızca son 1 KB'ını okur;
+   * burada amaç sonucu **kullanıcıya göstermek** — kesik yedek sessiz kalarak
+   * "yedek var" güvenliği üretmemeli.
+   */
+  async function verifyFiles() {
+    setChecking(true);
+    try {
+      const response = await fetch("/api/backup/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error ?? "Yedekler doğrulanamadı.");
+      const truncated: string[] = data?.truncated ?? [];
+      if (truncated.length) notify(`${truncated.length} SQL yedeği eksik yazılmış: ${truncated.join(", ")}`, true);
+      else notify(`${data?.checked ?? 0} SQL yedeği doğrulandı, hepsi tam.`);
+      await load();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Yedekler doğrulanamadı.", true);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function saveMirror(folder: string | null) {
+    setMirrorBusy(true);
+    try {
+      const response = await fetch("/api/backup/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set-mirror", folder: folder ?? "" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error ?? "Harici kopya hedefi kaydedilemedi.");
+      setMirror(data?.mirror ?? null);
+      setMirrorEditing(false);
+      notify(data?.folder ? `Harici kopya hedefi: ${data.folder}` : "Harici kopya hedefi kaldırıldı.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Harici kopya hedefi kaydedilemedi.", true);
+    } finally {
+      setMirrorBusy(false);
+    }
+  }
+
+  async function runMirror() {
+    setMirrorBusy(true);
+    try {
+      const response = await fetch("/api/backup/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mirror" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error ?? "Harici kopya oluşturulamadı.");
+      const summary = data?.summary as MirrorSummary | undefined;
+      setMirror(await (await fetch("/api/backup/folder", { cache: "no-store" })).json().then((x) => x?.mirror ?? null));
+      if (summary?.failed?.length) {
+        notify(`Harici kopya: ${summary.verified} dosya doğrulandı, ${summary.failed.length} dosya kopyalanamadı.`, true);
+      } else {
+        notify(`Harici kopya tamam: ${summary?.verified ?? 0} dosyanın SHA-256 sağlama doğrulandı.`);
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Harici kopya oluşturulamadı.", true);
+    } finally {
+      setMirrorBusy(false);
+    }
   }
 
   const load = useCallback(async () => {
@@ -311,14 +399,31 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
           {busy ? <Loader2 size={15} className="animate-spin" /> : <HardDriveDownload size={15} />} Şimdi yedek al
         </button>
         <button className="settings-btn" disabled={busy || !!restoring} onClick={load}><RefreshCw size={15} /> Yenile</button>
+        <button className="settings-btn" disabled={checking || busy} onClick={verifyFiles} title="Dosyaların sonunu denetle (pg_dump tamamlanma işareti)">
+          {checking ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />} SQL bütünlüğünü doğrula
+        </button>
         <span className="settings-muted">Program kapatılırken de otomatik yedek alınır (en fazla 15 dakikada bir).</span>
       </div>
+
+      {(() => {
+        const broken = (info?.files ?? []).filter((file) => file.complete === false);
+        if (!broken.length) return null;
+        return <div className="settings-note backup-folder-broken">
+          <AlertTriangle size={16} />
+          <p><b>{broken.length} SQL yedeği eksik yazılmış:</b> {broken.map((file) => file.name).join(", ")}. Bunlar
+          geri yüklemede yarıda kalır. Yazma kesintisi genelde disk dolu, antivirüs müdahalesi veya
+          güç kesilmesi nedeniyle olur — <b>yenisini alın</b>.</p>
+        </div>;
+      })()}
 
       <div className="backup-folder-files">
         {info.files.slice(0, 6).map(file => <div className="backup-file-row" key={file.name}>
           <HardDriveDownload size={14} />
           <span className="backup-file-name" title={file.name}>{file.name}</span>
-          <span className="backup-file-meta">{formatBytes(file.size)} · {formatDate(file.modifiedAt)}</span>
+          <span className="backup-file-meta">
+            {formatBytes(file.size)} · {formatDate(file.modifiedAt)}
+            {file.complete === false && <b className="backup-file-broken" title="pg_dump tamamlanma işareti yok: dosya yarıda yazılmış, geri yüklemede patlar.">EKSIK YAZILMIŞ</b>}
+          </span>
           <button
             className="backup-file-restore"
             disabled={!!restoring || busy}
@@ -339,5 +444,86 @@ export default function LocalBackupCard({ notify }: { notify: (message: string, 
         </div>}
       </div>
     </>}
+
+    <div className="backup-mirror">
+      <div className="backup-mirror-head">
+        <div>
+          <b>Harici kopya</b>
+          <p>
+            Yedekler veritabanıyla aynı makinede durur; disk arızasında ikisi birlikte gider. Buradan bir
+            USB disk/harici SSD/ağ paylaşımı hedefi seçin: panelden indirilen JSON yedekleriyle aynı biçimde
+            kopyalanır ve her kopyanın <b>SHA-256</b> sağlama toplamı kaynakla karşılaştırılır.
+            {info?.supported ? " SQL kopyaları da hedefe taşınır (tamamlanmış olanlar; eksik yazılmış dosyalar kopyalanmaz)." : " Panelden indirilen JSON yedekleri kopyalanır."}
+          </p>
+        </div>
+        <div className="backup-mirror-actions">
+          <button
+            className="settings-btn small"
+            onClick={() => { setMirrorDraft(mirror?.folder ?? ""); setMirrorEditing(true); }}
+            disabled={mirrorBusy}
+          >
+            <FolderCog size={13} /> {mirror?.configured ? "Hedefi değiştir" : "Hedef seç"}
+          </button>
+          <button className="settings-btn small primary" onClick={runMirror} disabled={mirrorBusy || !mirror?.configured}>
+            {mirrorBusy ? <Loader2 size={13} className="animate-spin" /> : <HardDriveDownload size={13} />} Şimdi kopyala
+          </button>
+        </div>
+      </div>
+
+      {mirrorEditing && <>
+        <label className="backup-folder-input">Harici kopya klasörü
+          <input
+            className="settings-input"
+            value={mirrorDraft}
+            onChange={(event) => setMirrorDraft(event.target.value)}
+            placeholder="E:\Personel26-Harici-Yedek  veya  \\sunucu\paylasim\yedek"
+            spellCheck={false}
+            autoFocus
+          />
+        </label>
+        <div className="backup-folder-setting-actions">
+          <button className="settings-btn small primary" onClick={() => saveMirror(mirrorDraft.trim())} disabled={mirrorBusy || !mirrorDraft.trim()}>
+            {mirrorBusy ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Kaydet ve dene
+          </button>
+          {mirror?.configured && <button className="settings-btn small" onClick={() => saveMirror(null)} disabled={mirrorBusy}>
+            <Undo2 size={13} /> Hedefi kaldır
+          </button>}
+          <button className="settings-btn small" onClick={() => setMirrorEditing(false)} disabled={mirrorBusy}>Vazgeç</button>
+        </div>
+        <p className="backup-folder-hint">
+          Tam (mutlak) yol girin. Klasör yoksa oluşturulur ve yazma izni hemen denenir. Hedef, yedek klasörünün
+          kendisi olamaz. Kaldırmak hedefte duran kopyaları silmez.
+        </p>
+      </>}
+
+      {mirror?.configured && !mirrorEditing && (mirror.last ? <div className="backup-mirror-status">
+        <span>HEDEF</span><b title={mirror.folder ?? ""}>{mirror.folder}</b>
+        <span>SON KOPYA</span><b>{formatDate(mirror.last.at)}</b>
+        <span>DOĞRULANAN</span><b>{mirror.last.verified} dosya · {formatBytes(mirror.last.bytes)}</b>
+        {mirror.last.failed.length > 0 && <span className="row-status warning">{mirror.last.failed.length} başarısız</span>}
+        {!mirror.exists && <span className="row-status warning">HEDEF GÖRÜN MÜYOR? Klasör şu an açık değil</span>}
+      </div> : <p className="backup-folder-hint">Hedef seçildi: <code>{mirror.folder}</code>. İlk kopya için <b>Şimdi kopyala</b> düğmesini kullanın.</p>)}
+
+      {mirror?.configured && !mirror.exists && mirror.last && <div className="settings-note">
+        <AlertTriangle size={16} />
+        <p>Seçili harici hedef şu anda erişilemiyor (USB disk takılı değil ya da ağ paylaşımı kapalı). Kopyalama
+        yapmadan önce diski bağlayın; panel hedefi ezmez, yalnızca hata gösterir.</p>
+      </div>}
+
+      {mirror?.last?.failed.length ? <div className="settings-note backup-mirror-failed">
+        <AlertTriangle size={16} />
+        <div>
+          <b>Son kopyada doğrulanamayan dosyalar</b>
+          <ul>{mirror.last.failed.slice(0, 8).map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>
+      </div> : null}
+
+      <div className="backup-mirror-help">
+        <p><b>Neden SHA-256?</b> USB belleğe yazılan dosyalar sessizce yarım kalabilir. Panel her kopyayı yazdıktan
+        sonra yeniden okuyup sağlama toplamını kaynakla karşılaştırır; eşleşmeyen dosya <b>başarısız</b> olarak listelenir.</p>
+        <p><b>Otomatik mi?</b> Kopyalama şimdilik elle (veya kapanış yedeğinden sonra) yapılır. Hedefin takılı
+        olmadığı bir anda otomatik kopya, boş bir diske karşı bile <i>yedek aldım</i> sanısı üretebileceği için bilinçli olarak elle bırakıldı.</p>
+      </div>
+    </div>
   </div>;
 }

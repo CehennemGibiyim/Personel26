@@ -63,6 +63,19 @@
 > mevcut kurulumların davranışı değişmedi. Bu turda ayrıca **O-7** (ci-suite
 > tanısının kendisi bozuktu) ve **O-8** (üç yazma ucunda yıl/ay denetimi yoktu)
 > bulundu ve kapatıldı.
+> 13. tur: **O-12 kapatıldı — harici kopya artık bir ürün özelliği.** Raporun kalan
+> tek maddesi buydu: 10. turda yedekler **doğrulanır** hâle geldi ama doğrulanan
+> kopya hâlâ veritabanıyla **aynı diskte** duruyordu; disk arızasında ikisi birlikte
+> gider. Yeni: `src/lib/server/backup-mirror.ts` (hedef doğrulama + kopyalama +
+> **SHA-256 sağlama karşılaştırması**), `backupMirrorFolder` / `lastBackupMirror`
+> ayar alanları, `POST /api/backup/folder` içinde `set-mirror` · `mirror` · `check`
+> aksiyonları ve Ayarlar → Yedekler kartında **Harici kopya** bölümü. Ayarlar →
+> Hakkında → İşlem geçmişindeki çıplak etiketler (BACKUP_CHECK / STAFF_GROUP /
+> BACKUP_MIRROR) Türkçeye çevrildi; `cross-spawn`/Dependabot maddeleri kullanıcıda
+> duruyor. Yerelde **508 kontrol, 0 başarısız** (119 smoke · 21 settings-api ·
+> 29 backup-roundtrip · 8 boot-recalc · 79 custom-groups · 52 admin-auth ·
+> 42 period-lock · 106 pages · **52 yedek bütünlüğü**). **PR #13 birleştirildi:**
+> merge commit `5e9505b`.
 > 12. tur: **O-11** — Dependabot ayarı kapalı olduğu için depo hiçbir güvenlik
 > sinyali üretmiyordu (12. turda API yine HTTP 403). Telafi olarak
 > `scripts/dependency-audit.mjs` + haftalık `dependency-audit.yml` + her PR'da
@@ -834,6 +847,70 @@ npm pkg set overrides.cross-spawn=7.1.2 && npm install && npm run audit:deps:all
 
 `npm run audit:deps` ürün tarafını, `audit:deps:all` kalan danışmaları gösterir.
 
+### O-12 · Doğrulanan yedek, veritabanıyla aynı diskte duruyordu — ✅ KAPATILDI (13. tur)
+
+**Kanıt (13. turda ölçülen mevcut durum):** `GET /api/backup/folder` yedek klasörü
+olarak kurulum dizininin **altındaki** `backups` klasörünü döndürüyor
+(`src/lib/server/backup-folder.ts` içindeki `defaultBackupFolder()` =
+`process.cwd()/backups`), Windows paketinde de durum aynı: veritabanı, JSON
+yedekleri (`db_backups` tablosu) ve `.sql` kopyaları **tek fiziksel diskte**.
+10. turda eklenen doğrulama (`/api/backup/verify`, `dumpLooksComplete`) "yedek işe
+yarar mı" sorusunu cevaplıyor; **"`disk gittiğinde yedek nerede`" sorusu hâlâ
+açıktı**. Raporda bölüm 6 madde 11–13'te "kalan tek madde" olarak duruyordu.
+
+Raporun önceki turlarında bu madde "işletim/altyapı işi" diye bırakılmıştı. 13.
+turda **ürün özelliği** olarak kapatıldı: kullanıcının diski sökmesi tek başına
+koruyucu değil, panelin kopyayı **doğrulaması** gerekiyordu.
+
+**Yapılan:**
+- `src/lib/server/backup-mirror.ts` (yeni):
+  · `mirrorStatus()` — hedef tanımlı mı, klasör şu an **erişilebilir** mi, son kopya özeti.
+  · `setMirrorFolder()` — hedef mutlak yol olmalı; klasör yoksa oluşturulur ve
+    **yazma denemesi** hemen yapılır (izin yoksa hata o an alınır, "kopyaladım"
+    yazısından sonra değil). Hedef, yedek klasörünün kendisi olamaz.
+  · `runBackupMirror()` — en yeni JSON yedekleri `hedef/json/`, **tamamlanmış** `.sql`
+    kopyalarını `hedef/sql/` altına yazar (SQL'ler belleğe alınmadan akışla
+    kopyalanır), her kopyayı yazdıktan sonra **yeniden okuyup SHA-256'sını kaynakla
+    karşılaştırır**; eşleşmeyen dosya `failed` listesine yazar. Hedefte aynı baytlar
+    varsa yeniden yazmaz (USB ömrü). Sonuç `lastBackupMirror` olarak saklanır,
+    eski kopyalar `backupRetention` ile budanır.
+- `src/lib/settings.ts`: `backupMirrorFolder` + `lastBackupMirror` alanları ve
+  ayıklayıcıları (`cleanMirrorFolder` yalnız mutlak yolu kabul eder, 500 karakter
+  üstü reddedilir; `cleanBackupMirror` bozuk satırı varsayılanı ezemez, sayıları
+  sınırlar, başarısız listesini 40 ile sınırlar).
+- `src/app/api/backup/folder/route.ts`: `GET` artık `mirror` alanını taşıyor;
+  `POST` içinde `set-mirror`, `mirror` ve (10. turdan eksik kalan arayüz bağlantısı)
+  **`check`** aksiyonları; hata sınıflandırmasına `seçili değil` / `mutlak` eklendi →
+  kullanıcı hatası **400** döner (500 değil).
+- `src/components/LocalBackupCard.tsx`: **Harici kopya** bölümü — hedef yolu,
+  Gözat/Kaydet, **Şimdi kopyala**, son kopya özeti (doğrulanan dosya + boyut +
+  tarih), hedef takılı değilken uyarı, başarısız dosya listesi. Aynı kartta
+  10. turda sunucuda olan ama arayüzde **görünmeyen** iki şey bağlandı: kesik `.sql`
+  satır rozeti (`EKSIK YAZILMIŞ`) ve **SQL bütünlüğünü doğrula** düğmesi.
+- `src/components/DatabaseSettings.tsx`: geri yükleme diyaloğu artık dosyayı
+  **yüklemeden önce** doğrulayıcıdan geçirip sonucu gösteriyor (satır içi denetim;
+  denetim ulaşılamazsa akış engellenmez, sunucu yine doğruluyor).
+
+**Bilinçli sınır:** kopyalama **elle** (veya yedek aldıktan sonra) yapılır; hedef
+takılı değilken otomatik kopya "yedek aldım" sanısı üreteceği için zamanlayıcı
+eklenmedi. Kopyalar şifrelenmez — hedefin kendisi (USB disk, ağ paylaşımı) kurumun
+fiziksel güvenliğine emanet; panel yalnızca **sağlama doğrular**.
+
+**Doğrulama (13. tur, canlı sunucuda ölçüldü):**
+- `POST /api/backup/folder {action:"set-mirror", folder:"yedekler"}` → **400**
+  "…tam (mutlak) bir yol olmalı…"; hedefsiz `{action:"mirror"}` → **400**.
+- Geçerli hedef → `ok:true`, klasör oluştu, yazma denemesi izi
+  (`.personel26-yazma-denemesi`) temizlendi.
+- `mirror` → `verified: 10`, `failed: []`, `bytes: 7.551.324`; hedefte 10 JSON
+  dosyası gerçekten duruyor (her biri ~750 KB).
+- Kopyalardan biri elle **bozuldu** (sonuna boşluk eklendi) → ikinci çalıştırma
+  baytları kaynakla eşitledi (sessiz yarım yazım yakalanıyor).
+- Hedef kaldırılınca `configured:false` oldu, **kopyalar hedefte kaldı**.
+- Süitler: `test-server-smoke` **107 → 119** (12 yeni harici kopya kontrolü),
+  `test-backup-integrity` **28 → 52** (24 yeni saf fonksiyon kontrolü).
+
+---
+
 ---
 
 ## 5. Düşük / kozmetik
@@ -931,16 +1008,17 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     işe yarar mı"** olduğu görüldü: **O-9**. Panel artık JSON yedeklerini geri
     yüklemede kullanılan doğrulayıcıdan + FK/sayım/tarih denetimlerinden geçiriyor,
     `.sql` kopyalarının kesik olup olmadığını son 1 KB'ına bakarak anlıyor ve sonucu
-    ayarlarda saklıyor. Harici kopyalama maddesi **duruyor** (doğrulanan yedek yine
-    aynı diskte); kod tarafında açık madde kalmadı — tek dış adım Dependabot ayarı.
+    ayarlarda saklıyor. O tarihte harici kopyalama maddesi
+    **duruyordu** (doğrulanan yedek yine aynı diskte); 13. turda **O-12** olarak
+    kapandı — bkz. madde 14.
 12. ~~**Kalan öneri: girdi boyutları**~~ **YAPILDI (11. tur)** — 10. turda yedek
     şişkinliği ölçülürken ortaya çıktı: panele **400.000 karakterlik bir ad**
     kaydedilebiliyordu ve tek kayıt her listeyi/yedeği MB boyutuna taşıyordu
     (**O-10**). Yazı alanları artık `TEXT_LIMITS` ile sınırlı, gövdeler
     `Content-Length` üzerinden 413 ile reddediliyor. Raporun bölümlerinde
     "kalan" olarak duran iki satır (lookup girdi uzunluğu, izin bakiyesi) de
-    gerçekte kapatılmıştı; metin güncellendi. **Kalan:** Dependabot depo ayarı
-    (kullanıcıda) ve harici yedek kopyası (işletim işi).
+    gerçekte kapatılmıştı; metin güncellendi. **Kalan:** o an için Dependabot depo
+    ayarı (kullanıcıda) ve harici yedek kopyası — ikincisi 13. turda kapandı.
 13. ~~**Kalan dış adım: Dependabot depo ayarı**~~ **KOD TARAFI KAPATILDI (12. tur)** —
     ayar hâlâ kullanıcıda (token iki turda da HTTP 403 verdi), ama depo artık
     **kendi sinyalini üretiyor**: `dependency-audit.yml` haftalık ürün+geliştirme
@@ -949,6 +1027,14 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     **1 kritik** (`cross-spawn` 7.0.6) danışma var; tek `override` ile kapanıyor
     ama sandbox ağı xlsx yüzünden kilit yeniden çözmeye izin vermiyor (komut
     **O-11** maddesinde bırakıldı). Kalan: **harici yedek kopyası** (işletim/altyapı).
+14. ~~**Kalan: harici yedek kopyası**~~ **KAPATILDI (13. tur)** — 10. turda yedekler
+    doğrulanır hâle gelmişti ama doğrulanan kopya veritabanıyla **aynı diskte**
+    duruyordu (**O-12**). Panel artık USB disk / harici SSD / ağ paylaşımı hedefine
+    kopyalıyor, her kopyanın **SHA-256**'sını kaynakla karşılaştırıyor, hedef takılı
+    değilse bunu kartta söylüyor. Kopyalama bilinçli olarak **elle**: hedef takılı
+    değilken otomatik kopya, boş bir diske karşı bile "yedek aldım" sanısı üretirdi.
+    **Kod tarafında açık madde kalmadı**; kalan iki adım kullanıcıda (Dependabot
+    ayarı, `cross-spawn` `override`'ı).
 
 ---
 
@@ -988,6 +1074,13 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **13. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 119 sunucu + 106 köprü
+  + **52 yedek bütünlüğü** + 21 settings-api + 29 backup-roundtrip + 42 dönem kilidi +
+  52 yönetici parolası + 79 özel grup + 8 açılış kontrolü = **508 kontrol, 0 başarısız**;
+  `tsc`, `eslint src scripts`, `check:deps`, `next build` temiz. Harici kopya
+  kontrolleri **canlı sunucuya** karşı koştı (gerçek dosya yazımı + sağlama
+  doğrulaması + elle bozulmuş kopyanın onarılması). Chrome süitleri yine `validation.yml`
+  koşusunda.
 - **10. tur doğrulaması yerelde yapıldı ve Chrome'a ihtiyaç duymadı:** 96 sunucu +
   102 köprü + 28 bütünlük + 21 settings-api + 29 backup-roundtrip + 42 dönem kilidi +
   52 yönetici parolası + 79 özel grup + 8 açılış kontrolü, `tsc`, `eslint src scripts`,

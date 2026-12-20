@@ -166,6 +166,11 @@ select.settings-input option { background:#101b2c; }
 .restore-preview { padding:14px; border:1px solid #344861; border-radius:7px; background:#17273d; margin-bottom:18px; }
 .restore-preview b { display:block; font-size:11px; word-break:break-all; }
 .restore-preview span { display:block; color:#859fbe; font-size:10px; margin-top:5px; }
+.restore-verdict { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-size:9.5px; line-height:1.6; }
+.restore-verdict svg { flex-shrink:0; margin-top:1px; }
+.restore-verdict.ok { color:#7fc89a; }
+.restore-verdict.bad { color:#f0b6b6; }
+.restore-verdict.wait { color:#d9c08a; }
 .restore-confirm-label { font-size:11px; }
 .restore-confirm-label .settings-input { margin-top:9px; }
 .notification-container { position:relative; }
@@ -273,6 +278,29 @@ select.settings-input option { background:#101b2c; }
 .local-backup .settings-note.backup-folder-previous { border-color:#6b5324; background:#2a2113; color:#dcc49b; }
 .local-backup .settings-note.backup-folder-previous svg { color:#d9a441; }
 .local-backup code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:9px; color:#9dc3e6; background:#162335; border:1px solid #24364c; border-radius:4px; padding:0 4px; }
+
+/* ── Bütünlük doğrulama + harici kopya (O-12) ───────────────────────────── */
+.backup-file-broken { margin-left:6px; padding:1px 5px; border:1px solid #7d3b3b; border-radius:4px; background:#2b1414; color:#f0a8a8; font-size:7.6px; letter-spacing:.04em; }
+.backup-folder-broken { border-color:#6b2f2f; background:#241314; color:#eab8b8; }
+.backup-folder-broken svg { color:#ef6b6b; }
+.backup-folder-broken code, .backup-mirror-failed code { color:#f2c6c6; }
+.backup-mirror { margin:2px 22px 20px; padding:14px; border:1px solid #24384f; border-radius:9px; background:#0c1624; }
+.backup-mirror-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:11px; }
+.backup-mirror-head b { display:block; font-size:10.5px; color:#d5e7fa; }
+.backup-mirror-head p { margin:4px 0 0; max-width:520px; font-size:8.9px; line-height:1.7; color:#7f97b4; }
+.backup-mirror-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.backup-mirror .backup-folder-input { margin-top:13px; }
+.backup-mirror-status { display:flex; flex-wrap:wrap; align-items:center; gap:6px 9px; margin-top:13px; padding-top:11px; border-top:1px solid #223550; }
+.backup-mirror-status span { font-size:7.8px; letter-spacing:.06em; text-transform:uppercase; color:#65819e; }
+.backup-mirror-status b { font-size:9.2px; color:#b8cfe6; font-weight:600; overflow-wrap:anywhere; }
+.backup-mirror-status .row-status.warning { font-size:7.8px; }
+.backup-mirror-failed { border-color:#6b2f2f; background:#241314; color:#eab8b8; }
+.backup-mirror-failed svg { color:#ef6b6b; }
+.backup-mirror-failed ul { margin:5px 0 0; padding-left:15px; font-size:8.6px; line-height:1.75; }
+.backup-mirror-help { margin-top:12px; display:grid; gap:7px; }
+.backup-mirror-help p { margin:0; font-size:8.6px; line-height:1.75; color:#748ea9; }
+.backup-mirror-help b { color:#a2bdd6; }
+.backup-mirror-help i { font-style:normal; color:#cbb98a; }
 .settings-table { width:100%; border-collapse:collapse; font-size:10px; }
 .settings-table th { color:#718aaa; font-size:8px; font-weight:500; letter-spacing:.8px; text-align:left; background:#132136; border-bottom:1px solid #2c415e; padding:13px 18px; white-space:nowrap; }
 .settings-table td { color:#a6bcda; padding:14px 18px; border-bottom:1px solid #263b5480; }

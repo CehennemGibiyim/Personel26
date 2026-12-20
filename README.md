@@ -276,9 +276,40 @@ Sonucun özeti `app_settings` içindeki `lastBackupCheck` alanında durur; sayfa
 yenilense de "en son ne zaman doğrulandı" görünür. GitHub Pages sürümünde dosya
 yedekleri olmadığı için yalnızca JSON denetimi koşar.
 
-Testler: `scripts/test-backup-integrity.mjs` (28 kontrol, sunucusuz),
-`test-server-smoke.mjs` içindeki doğrulama bölümü (12 kontrol) ve
+Testler: `scripts/test-backup-integrity.mjs` (52 kontrol, sunucusuz),
+`test-server-smoke.mjs` içindeki doğrulama + harici kopya bölümü (12 + 12 kontrol) ve
 `pages-smoke-test.mjs` köprü kontrolleri (5 kontrol).
+
+## Harici kopya: yedeği veritabanıyla aynı diskte tutmayın
+
+Doğrulanan bir yedek hâlâ **tek diske** duruyorsa disk arızasında ikisi birlikte
+gider. Ayarlar → **Yedekler → Harici kopya** bölümünden bir USB disk, harici SSD
+veya ağ paylaşımı klasörü seçin (`E:\Personel26-Yedekler`,
+`\\sunucu\paylasim\yedek`, `/mnt/usb/yedek`):
+
+1. **Hedef doğrulanır:** yalnız tam (mutlak) yol kabul edilir; göreli yol
+   reddedilir. Klasör yoksa oluşturulur ve **yazma denemesi** hemen yapılır —
+   izin sorunu "kopyaladım" yazısından önce ortaya çıkar. Hedef, yedek
+   klasörünün kendisi olamaz.
+2. **Kopyalanır:** panelden indirilen JSON yedekleriyle aynı biçimde
+   `hedef/json/` altına yazılır; Windows kurulumundaki `.sql` kopyaları
+   `hedef/sql/` altına **akışla** (belleğe almadan) taşınır. Kesik yazılmış
+   `.sql` dosyaları kopyalanmaz — listede **EKSIK YAZILMIŞ** rozetiyle görünür.
+3. **Doğrulanır:** her kopya yazıldıktan sonra yeniden okunur ve **SHA-256**
+   sağlama toplamı kaynakla karşılaştırılır. Eşleşmeyen dosya "başarısız"
+   olarak listelenir; hedefte aynı baytlar zaten varsa gereksiz yere yeniden
+   yazılmaz.
+4. **Korunur:** son kopyanın tarihi, doğrulanan dosya sayısı ve boyutu
+   `app_settings.lastBackupMirror` içinde durur; hedef takılı değilse kart
+   "klasör şu an açık değil" diye uyarır. Hedefi kaldırmak **kopyaları silmez**,
+   eski kopyalar saklama süresine göre budanır.
+
+Kopyalama bilinçli olarak **elle** yapılır (ilk yedekten sonra bir kez): hedefin
+takılı olmadığı bir anda otomatik kopya, boş bir diske karşı bile "yedek aldım"
+sanısı üretirdi. Kopyalar şifrelenmez; hedefin fiziksel güvenliği kurumundur.
+
+Sunucu uçları: `POST /api/backup/folder` → `{action:"set-mirror", folder}`,
+`{action:"mirror"}` ve `GET /api/backup/folder` içindeki `mirror` alanı.
 
 ## Girdi sınırları (uzunluk ve boyut)
 

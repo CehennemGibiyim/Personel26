@@ -34,6 +34,24 @@ Verileriniz `data\` klasöründedir; SQL yedekleri varsayılan olarak kurulum kl
 
 1.6.1 sürümünden itibaren SQL yedekleri `Personel26-Yonet.ps1` betiğiyle değil, paketteki `pg_dump.exe` doğrudan çalıştırılarak alınır. Böylece antivirüs programlarının sık engellediği `powershell.exe -ExecutionPolicy Bypass` zinciri yedekleme yolundan çıkarılmıştır. Yedek, panelden seçilen klasöre (varsayılan: kurulum klasöründeki `backups`) yazılır.
 
+### Harici kopya (yedekleri başka diske almak)
+
+Yedekler varsayılan olarak kurulum klasöründedir — yani **veritabanıyla aynı diskte**.
+Disk arızasında ikisi birlikte gider. **Ayarlar → Yedekleme & Veritabanı →
+Harici kopya** bölümünden bir USB disk, harici SSD veya ağ paylaşımı klasörü
+seçin (ör. `E:\Personel26-Yedekler`, `\\sunucu\paylasim\yedek`):
+
+- Yalnız **tam yol** kabul edilir; klasör yoksa oluşturulur ve yazma izni anında
+  denenir. Hedef, yedek klasörünün kendisi olamaz.
+- Panelden indirilen JSON yedekleriyle aynı biçimde `json\` alt klasörüne,
+  tamamlanmış SQL yedekleri `sql\` alt klasörüne kopyalanır. **Kesik yazılmış**
+  SQL dosyaları kopyalanmaz ve listede `EKSIK YAZILMIŞ` rozetiyle görünür.
+- Her kopya yazıldıktan sonra yeniden okunur ve **SHA-256** sağlama toplamı
+  kaynakla karşılaştırılır; eşleşmeyen dosya ekranda "başarısız" olarak listelenir.
+- Hedef diski çıkardığınızda kart "klasör şu an açık değil" uyarısı verir;
+  hedefi kaldırmak kopyaları **silmez**. Kopyalama elle yapılır
+  (**Şimdi kopyala**), otomatik zamanlayıcı bilinçli olarak yoktur.
+
 Antivirüs yedek dosyasını yine de engellerse, antivirüsün izin/istisna listesine **Personel26 kurulum klasörünü** ve `backups` dizinini ekleyin. Windows Güvenlik → **Fidye yazılımı koruması** → **Klasör erişimi denetimi** açıksa Personel26'ya izin verin. Engellenen dosya karantinaya alındıysa geri yükleyip istisna ekledikten sonra **Yedekleme → Şimdi yedek al** ile yeniden deneyin; güvenlik yazılımını tamamen kapatmanız gerekmez.
 
 ## Kurulum dosyasını (.exe) üretmek
