@@ -531,6 +531,7 @@ export default function NobetPage({
                           <td key={col.id} className="roster-td">
                             <select
                               value={rec?.personnelId ?? ""}
+                              aria-label={`${d}.${String(month + 1).padStart(2, "0")} ${dayName(year, month, d)} · ${formatDutyColumn(col)} · nöbet personeli`}
                               onChange={e => setCell(d, col, e.target.value)}
                               disabled={busy}
                               title={rec ? `${personName(rec.personnelId)} · ${col.startTime}–${col.endTime} · net ${getShiftRangeMetrics(rec.startTime, rec.endTime).worked}s${warn ? " · ⚠ çakışma/dinlenme uyarısı" : ""}` : `${d} ${formatDutyColumn(col)}`}

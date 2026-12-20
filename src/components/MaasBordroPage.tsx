@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Banknote,
   Calculator,
@@ -77,10 +77,11 @@ function numberValue(value: string) {
 }
 
 function MoneyField({ label, value, autoValue, overridden, onChange, onReset, suffix = "₺", help }: MoneyFieldProps) {
+  const inputId = useId();
   return (
     <div className="rounded-xl border border-white/[.08] bg-white/[.025] p-3">
       <div className="flex items-start justify-between gap-2 mb-1.5">
-        <label className="text-[11px] font-bold text-white/65">{label}</label>
+  <label htmlFor={inputId} className="text-[11px] font-bold text-white/65">{label}</label>
         {autoValue !== undefined && (
           <span className={cx("text-[9px] font-bold", overridden ? "text-amber-300" : "text-emerald-300")}>
             {overridden ? "MANUEL" : "OTOMATİK"}
@@ -89,6 +90,7 @@ function MoneyField({ label, value, autoValue, overridden, onChange, onReset, su
       </div>
       <div className="flex items-center gap-2">
         <input
+          id={inputId}
           inputMode="decimal"
           value={String(value).replace(".", ",")}
           onChange={e => onChange(numberValue(e.target.value))}
@@ -116,11 +118,12 @@ function ReadonlyMoney({ label, value, tone = "text-white" }: { label: string; v
 }
 
 function InputCard({ label, value, onChange, suffix = "", help }: { label: string; value: number; onChange: (v: number) => void; suffix?: string; help?: string }) {
+  const inputId = useId();
   return (
     <div className="rounded-xl border border-white/[.08] bg-white/[.025] p-3">
-      <label className="block text-[11px] font-bold text-white/65 mb-1.5">{label}</label>
+      <label htmlFor={inputId} className="block text-[11px] font-bold text-white/65 mb-1.5">{label}</label>
       <div className="flex items-center gap-2">
-        <input inputMode="decimal" value={String(value).replace(".", ",")} onChange={e => onChange(numberValue(e.target.value))} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2 text-sm font-bold text-white outline-none focus:border-sky-400/60" />
+        <input id={inputId} inputMode="decimal" value={String(value).replace(".", ",")} onChange={e => onChange(numberValue(e.target.value))} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2 text-sm font-bold text-white outline-none focus:border-sky-400/60" />
         {suffix && <span className="text-xs text-white/40">{suffix}</span>}
       </div>
       {help && <div className="mt-1 text-[9px] text-white/35">{help}</div>}

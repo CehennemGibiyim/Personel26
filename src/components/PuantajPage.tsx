@@ -25,6 +25,13 @@ import PeriodLockBanner from "@/components/PeriodLockBanner";
 // ─────────────────────────────────────────────
 // Puantaj hücre girişi (kod veya saat — kaynak ShiftCodeCell)
 // ─────────────────────────────────────────────
+/**
+ * Puantaj günü hücresi.
+ *
+ * `title` tek başına erişilebilir ad olarak güvenilir değildir (ekran
+ * okuyucular ipucunu her zaman duyurmaz); aynı metin `aria-label` ile
+ * ad olarak da verilir.
+ */
 function ShiftCodeCell({ value, disabled, onCommit, title, className }: {
   value: string; disabled: boolean; onCommit: (val: string) => void; title: string; className: string;
 }) {
@@ -41,6 +48,7 @@ function ShiftCodeCell({ value, disabled, onCommit, title, className }: {
       type="text"
       value={draft}
       title={title}
+      aria-label={title}
       disabled={disabled}
       maxLength={5}
       onChange={e => setDraft(e.target.value.toUpperCase().replace(/[^0-9A-ZİÜÖÇĞŞ.,]/g, ""))}
@@ -442,17 +450,18 @@ export default function PuantajPage({
                         defaultValue={wWrk || ""}
                         onBlur={e => saveWeeklyOverride(person.id, globalWi, "worked", e.target.value)}
                         className="o-inp" title="Haftalık çalışılan (elle düzeltilebilir)"
+                        aria-label={`${person.name} · ${globalWi + 1}. hafta çalışılan saati (elle düzeltilebilir)`}
                       />
                     </td>
                     <td className={`p-td sum ${wDiff >= 0 ? "c-diff-pos" : "c-diff-neg"}`}>{wDiff > 0 ? `+${wDiff}` : wDiff}</td>
                     <td className="p-td sum c-extra">
-                      <input key={`oe-${person.id}-${globalWi}-${wExtra}`} defaultValue={wExtra || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "extra", e.target.value)} className="o-inp" title="Fazla mesai (elle düzeltilebilir)" />
+                      <input key={`oe-${person.id}-${globalWi}-${wExtra}`} defaultValue={wExtra || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "extra", e.target.value)} className="o-inp" title="Fazla mesai (elle düzeltilebilir)" aria-label={`${person.name} · ${globalWi + 1}. hafta fazla mesai saati`} />
                     </td>
                     <td className="p-td sum c-night">
-                      <input key={`on-${person.id}-${globalWi}-${wNight}`} defaultValue={wNight || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "night", e.target.value)} className="o-inp" title="Gece mesaisi (elle düzeltilebilir)" />
+                      <input key={`on-${person.id}-${globalWi}-${wNight}`} defaultValue={wNight || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "night", e.target.value)} className="o-inp" title="Gece mesaisi (elle düzeltilebilir)" aria-label={`${person.name} · ${globalWi + 1}. hafta gece mesaisi saati`} />
                     </td>
                     <td className="p-td sum c-hol">
-                      <input key={`oh-${person.id}-${globalWi}-${wHoliday}`} defaultValue={wHoliday || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "holiday", e.target.value)} className="o-inp" title="Bayram mesaisi (elle düzeltilebilir)" />
+                      <input key={`oh-${person.id}-${globalWi}-${wHoliday}`} defaultValue={wHoliday || ""} onBlur={e => saveWeeklyOverride(person.id, globalWi, "holiday", e.target.value)} className="o-inp" title="Bayram mesaisi (elle düzeltilebilir)" aria-label={`${person.name} · ${globalWi + 1}. hafta bayram mesaisi saati`} />
                     </td>
                   </Fragment>
                 );

@@ -999,6 +999,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
               )}>
                 {editing ? (
                   <TextInput
+                    aria-label={`Servis adı — ${d.name}`}
                     autoFocus
                     value={editName}
                     onFocus={e => e.target.select()}

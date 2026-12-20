@@ -259,6 +259,7 @@ export default function BackupPage() {
         <input
           ref={fileRef}
           type="file"
+          aria-label="Geri yüklenecek JSON yedek dosyası"
           accept=".json,application/json"
           className="hidden"
           onChange={event => { const file = event.target.files?.[0]; if (file) void readBackupFile(file); }}

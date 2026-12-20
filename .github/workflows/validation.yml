@@ -114,8 +114,17 @@ jobs:
       # uygulama içi girdi penceresiyle sorulması, Yardım sayfasındaki
       # kopyalama uyarısının aynı pencereyi kullanması ve Ayarlar/Yedekleme
       # ekranlarının kendi panellerinin aynı davranışları.
+      # Erişilebilirlik bekçisi (Chrome gerekmez): <Field> etiket bağlantıları,
+      # adsız kontroller, tablo semantiği ve odak çizgisi değişmezleri.
+      - name: "Süit: a11y-labels (tarayıcısız etiket/odak bekçisi)"
+        run: node scripts/test-a11y-labels.mjs
       - name: Erişilebilir pencere tarayıcı testi
         run: bash scripts/run-with-server.sh "node scripts/test-dialogs-a11y-browser.mjs"
+      # Form alanlarının erişilebilir adı, etiket-id bağları (useId hidrasyonu
+      # dahil) ve klavye odağının görünür imzası: kaynak taramasının göremediği
+      # <Field> bağlantılarını gerçek DOM üzerinde doğrular.
+      - name: "Süit: form-labels-a11y-browser (Chrome, alan adları ve odak imzası)"
+        run: bash scripts/run-with-server.sh "node scripts/test-form-labels-a11y-browser.mjs"
       # Ayrı, her koşuda sıfırdan kurulan veritabanı; kendi verisini kendisi tohumlar.
       - name: Postgres duman testi (yalitilmis bos veritabani)
         run: npm run smoke

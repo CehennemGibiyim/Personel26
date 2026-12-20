@@ -35,7 +35,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 2px;
 }
 /* Tablo hücrelerinde çizgi komşu hücrelere taşmasın. */
-.pui .day-inp:focus-visible, .pui .o-inp:focus-visible { outline-offset: 1px; }
+.pui .day-inp:focus-visible, .pui .o-inp:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+
+/* Düğme ve bağlantılarda klavye odağı (WCAG 2.4.7).
+   Bazı bileşenlerde hiç `focus:` sınıfı yok, bazılarında yalnızca halka var;
+   bu taban çizgi hepsinin görünür bir odak imzası olmasını garanti eder. */
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
+[role="checkbox"]:focus-visible, [role="tab"]:focus-visible, summary:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }

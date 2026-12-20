@@ -205,27 +205,27 @@ export default function PersonnelPage({
         <div className="relative flex-1 min-w-[180px]">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
           <input
-            value={query} onChange={e => setQuery(e.target.value)}
+            value={query} onChange={e => setQuery(e.target.value)} aria-label="Personel arama (isim, ünvan veya TC)"
             placeholder="İsim, ünvan veya TC ara…"
             className="w-full bg-white/[.06] border border-white/12 rounded-lg pl-8 pr-3 py-2 text-white text-xs outline-none focus:border-sky-400/60 placeholder:text-white/25"
           />
         </div>
-        <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)}
+        <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)} aria-label="Servise göre filtrele"
           className="bg-white/[.06] border border-white/12 rounded-lg px-2.5 py-2 text-white text-xs font-semibold outline-none focus:border-sky-400/60 [&>option]:bg-slate-900">
           <option value="ALL">Tüm Departmanlar</option>
           {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Personel sınıfına göre filtrele"
           className="bg-white/[.06] border border-white/12 rounded-lg px-2.5 py-2 text-white text-xs font-semibold outline-none focus:border-sky-400/60 [&>option]:bg-slate-900">
           <option value="ALL">Tüm Sınıflar</option>
           {PERSONNEL_TYPE_ORDER.map(t => <option key={t} value={t}>{PERSONNEL_TYPE_META[t].label}</option>)}
         </select>
-        <select value={groupFilter} onChange={e => setGroupFilter(e.target.value)}
+        <select value={groupFilter} onChange={e => setGroupFilter(e.target.value)} aria-label="Personel grubuna göre filtrele"
           className="bg-white/[.06] border border-white/12 rounded-lg px-2.5 py-2 text-white text-xs font-semibold outline-none focus:border-sky-400/60 [&>option]:bg-slate-900">
           <option value="ALL">Tüm Gruplar</option>
           {listStaffGroups(list).map(g => <option key={g} value={g}>{staffGroupMeta(g).label}</option>)}
         </select>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Duruma göre filtrele (aktif/pasif)"
           className="bg-white/[.06] border border-white/12 rounded-lg px-2.5 py-2 text-white text-xs font-semibold outline-none focus:border-sky-400/60 [&>option]:bg-slate-900">
           <option value="ALL">Aktif + Pasif</option>
           <option value="ACTIVE">Yalnızca Aktif</option>
@@ -540,7 +540,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-400/30 bg-sky-500/15 text-sky-200 text-xs font-semibold cursor-pointer hover:bg-sky-500/25 transition">
                 <Upload className="w-3.5 h-3.5" /> {previewSrc ? "Değiştir" : "Fotoğraf Seç"}
-                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                <input type="file" aria-label="Fotoğraf dosyası seç (JPEG, PNG veya WEBP)" accept="image/jpeg,image/png,image/webp" className="hidden"
                   onChange={e => { pickAvatar(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
               {previewSrc && (
@@ -574,7 +574,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
           </datalist>
         </Field>
 
-        <Field label="Personel Grubu *" hint="Her grubun ayrı nöbet çizelgesi ve ayrı puantajı vardır.">
+        <Field label="Personel Grubu *" hint="Her grubun ayrı nöbet çizelgesi ve ayrı puantajı vardır." as="group">
           <div className="grid grid-cols-2 gap-2">
             {listStaffGroups().map(g => (
               <button
@@ -590,7 +590,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
             ))}
           </div>
         </Field>
-        <Field label="Personel Sınıfı *" hint="İşçi: 45s/hf + mola düşümü · Memur/Hemşire: 40s/hf. Puantaj ve limit hesapları bu seçime göre yapılır.">
+        <Field label="Personel Sınıfı *" hint="İşçi: 45s/hf + mola düşümü · Memur/Hemşire: 40s/hf. Puantaj ve limit hesapları bu seçime göre yapılır." as="group">
           <div className="grid grid-cols-3 gap-2">
             {PERSONNEL_TYPE_ORDER.map(t => (
               <button
@@ -607,7 +607,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
           </div>
         </Field>
 
-        <Field label="Departmanlar *" hint="Birden fazla departmana atanabilir. Yıldızlı (★) departman ana departmandır.">
+        <Field label="Departmanlar *" as="group" hint="Birden fazla departmana atanabilir. Yıldızlı (★) departman ana departmandır.">
           <div className="grid sm:grid-cols-2 gap-2">
             {departments.map(d => (
               <label key={d.id} className={cx(
@@ -674,7 +674,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
         </Field>
 
         {initial && (
-          <Field label="Durum">
+          <Field label="Durum" as="group">
             <label className="flex items-center gap-2 text-white/75 text-xs bg-white/5 rounded-lg px-3 py-2.5 cursor-pointer">
               <input type="checkbox" checked={isActive} onChange={e => setIsActive(e.target.checked)} className="accent-emerald-400" />
               Aktif {isActive ? "" : "(pasif personel listelerden gizlenir, geçmiş korunur)"}

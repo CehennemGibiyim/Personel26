@@ -75,7 +75,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
             {TITLE_SUGGESTIONS.map(t => <option key={t} value={t} />)}
           </datalist>
         </Field>
-        <Field label="Departman">
+        <Field label="Departman" as="group">
           <div className="grid grid-cols-2 gap-2">
             {departments.map(d => (
               <label key={d.id} className="flex items-center gap-2 text-white/80 text-xs bg-white/5 hover:bg-white/[.08] rounded-lg px-2.5 py-2 cursor-pointer transition">
@@ -88,7 +88,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
             ))}
           </div>
         </Field>
-        <Field label="Personel Grubu *" hint="Her grubun ayrı nöbet çizelgesi ve ayrı puantajı vardır.">
+        <Field label="Personel Grubu *" hint="Her grubun ayrı nöbet çizelgesi ve ayrı puantajı vardır." as="group">
           <div className="grid grid-cols-2 gap-2">
             {listStaffGroups().map(g => (
               <button
@@ -104,7 +104,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
             ))}
           </div>
         </Field>
-        <Field label="Personel Sınıfı">
+        <Field label="Personel Sınıfı" as="group">
           <div className="grid grid-cols-2 gap-2">
             {(["MEMUR", "ISCI"] as const).map(t => (
               <button
@@ -197,9 +197,9 @@ export function PersonnelManageModal({ department, personnel, onChanged, onClose
           <div key={p.id} className={cx("flex items-center gap-2 rounded-xl border px-3 py-2 transition", p.isActive ? "bg-white/[.04] border-white/10" : "bg-white/[.02] border-white/5 opacity-50")}>
             {editingId === p.id ? (
               <div className="flex-1 grid grid-cols-3 gap-2">
-                <TextInput autoFocus onFocus={e => e.target.select()} value={editName} onChange={e => setEditName(e.target.value.toUpperCase())} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
-                <TextInput value={editTc} placeholder="TC No" inputMode="numeric" onChange={e => setEditTc(e.target.value.replace(/\D/g, "").slice(0, 11))} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
-                <TextInput value={editTitle} placeholder="Ünvan" onChange={e => setEditTitle(e.target.value)} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
+                <TextInput aria-label={`${p.name} — ad soyad`} autoFocus onFocus={e => e.target.select()} value={editName} onChange={e => setEditName(e.target.value.toUpperCase())} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
+                <TextInput aria-label={`${p.name} — TC kimlik no`} value={editTc} placeholder="TC No" inputMode="numeric" onChange={e => setEditTc(e.target.value.replace(/\D/g, "").slice(0, 11))} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
+                <TextInput aria-label={`${p.name} — ünvan`} value={editTitle} placeholder="Ünvan" onChange={e => setEditTitle(e.target.value)} onKeyDown={e => e.key === "Enter" && saveEdit(p)} />
               </div>
             ) : (
               <div className="flex-1 min-w-0">
