@@ -408,6 +408,7 @@ export default function HelpPage() {
             <span className="ml-auto text-[9.5px] text-white/30">v{APP_VERSION} bilgisi otomatik eklenir</span>
           </div>
           <textarea
+            aria-label="Geri bildirim metni"
             value={message}
             onChange={event => setMessage(event.target.value)}
             rows={5}

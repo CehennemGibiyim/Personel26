@@ -609,7 +609,7 @@ export default function NobetPage({
             <p className="text-white/35 text-[11px]">Mevcut sütun düzenini kaydedin; <b className="text-white/60">Sütunları Kur</b> yalnızca düzeni kurar, <b className="text-white/60">İşle</b> düzeni kurup {MONTHS[month]} {year} ayını taslakla doldurur.</p>
           </div>
           <div className="flex gap-2">
-            <TextInput value={tplName} onChange={e => setTplName(e.target.value)} placeholder="Şablon adı, örn. Standart Servis Düzeni" onKeyDown={e => e.key === "Enter" && saveTemplate()} />
+            <TextInput aria-label="Kaydedilecek vardiya şablonunun adı" value={tplName} onChange={e => setTplName(e.target.value)} placeholder="Şablon adı, örn. Standart Servis Düzeni" onKeyDown={e => e.key === "Enter" && saveTemplate()} />
             <Btn small variant="primary" onClick={saveTemplate} disabled={!tplName.trim() || !columns.length}><Save className="w-3.5 h-3.5" /> Kaydet</Btn>
           </div>
           <label className="flex items-center gap-2 text-white/55 text-xs cursor-pointer">

@@ -1145,10 +1145,11 @@ destesi) sessizce `role="group"` + `aria-label` düşüyor — `label[for]` bir
 
 Aynı tek değişiklik, kendi erişilebilir adı olmayan **26 alanı** tek tek
 dokunmadan adlandırdı (55 `<Field>` bloğunun içindekiler; 22'si zaten kendi
-adını taşıyordu). Kalan açık noktalar elle kapatıldı: **21 yeni `aria-label`** (gizli `type="file"` inputları —
+adını taşıyordu). Kalan açık noktalar elle kapatıldı: **25 yeni `aria-label`** (gizli `type="file"` inputları —
 Yedekleme, Veritabanı, Toplu aktarım, Logo; Puantaj haftalık dört `o-inp` ve
 `day-inp` hücreleri; Nöbet `roster-select`; Personel filtre `select`leri; bordro
-tutar alanları) ve **9 `as="group"`** (çok kontrollü `<Field>` blokları: izin
+tutar alanları, Nöbet şablon adı, yeni servis adı, geri bildirim metni, yazdırma
+dipnotu) ve **9 `as="group"`** (çok kontrollü `<Field>` blokları: izin
 tarihi aralığı, departman onay kutuları, personel sınıfı/grubu, şablon ve
 pencere alanları). Puantaj hücrelerinde `title` tek başına bırakılmadı: aynı
 metin `aria-label` ile ad olarak da veriliyor, çünkü `title` ekran okuyucuda
@@ -1215,6 +1216,17 @@ zamanında ürettiği `id` ile kuruluyor. Bu yüzden iki katman kuruldu:
    iki açık pencerede (Personel Ekle, Yeni İzin Talebi) alan adları ve **Tab ile
    gezinen her durakta görünür odak imzası** (WCAG 2.4.7) denetleniyor; 11
    bölümün tamamı dolaşıyor.
+
+**Süit ilk CI koşusunda gerçek bir kusur buldu**: Nöbet bölümündeki şablon adı
+alanı yalnızca `placeholder` ile adlanıyordu (düşen kontrolün sınıfı, adı ve
+bağlamı anotasyon olarak düştü — `::error::form-labels-a11y-browser düştü — bölüm
+nöbet: …[{"control":"input:text","source":"placeholder",…}]`). Aynı taramada
+üç alan daha çıktı: AppShell "yeni servis adı", Yardım geri bildirim metni ve
+yazdırma dipnotu — dördü de görsel olarak yanda duran metne bağlı, erişilebilir
+adı yoktu. Bekçiye bu sınıfı kaynağında yakalayan **`kontrol:zayıf-ad`** kuralı
+eklendi (kuralın boşluk üretmediği, `htmlFor` bağı sökülerek doğrulandı);
+tarayıcı süitindeki grup politikası netleşti: tek alanlık grup adlandırabilir,
+çok alanlı grupta her alanın kendi adı olmalıdır.
 
 `validation.yml`'e iki adım eklendi ("Süit: a11y-labels", "Süit:
 form-labels-a11y-browser"); `package.json`'a `npm run test:a11y-labels` girdi.

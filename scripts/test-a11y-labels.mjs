@@ -163,6 +163,16 @@ for (const file of files) {
     const named = /aria-label=|aria-labelledby=|title=|placeholder=|htmlFor=/.test(attrs) || boundById;
     if (!named && !wrappedInLabel) {
       report("kontrol:adsız", file, lineOf(code, m.index), `<${m.name}> ${attrs.replace(/\s+/g, " ").trim().slice(0, 80)}`);
+      continue;
+    }
+    // Yalnız `title`/`placeholder` ile adlanan alan (Field bağı veya sarmalayan
+    // <label> yoksa) kırılgandır: dolu alanda placeholder kaybolur, ipucu ise
+    // ekran okuyucuda garantili duyurulmaz (WCAG 3.3.7 / 1.3.1).
+    const weakOnly = boundById
+      ? false
+      : !/aria-label=|aria-labelledby=/.test(attrs) && /title=|placeholder=/.test(attrs);
+    if (weakOnly && !wrappedInLabel) {
+      report("kontrol:zayıf-ad", file, lineOf(code, m.index), `<${m.name}> ${attrs.replace(/\s+/g, " ").trim().slice(0, 80)}`);
     }
   }
 

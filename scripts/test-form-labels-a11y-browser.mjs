@@ -123,6 +123,7 @@ async function auditControls(scope = "body") {
     const groupName = (el) => {
       const group = el.closest('[role="group"], [role="radiogroup"], [role="table"], fieldset');
       if (!group) return "";
+      el.__groupCount = group.querySelectorAll("input, select, textarea").length;
       const labelled = byId(group.getAttribute("aria-labelledby"));
       if (labelled.length) return flat(labelled.map((n) => n.textContent).join(" "));
       const own = flat(group.getAttribute("aria-label"));
@@ -142,7 +143,10 @@ async function auditControls(scope = "body") {
       const group = groupName(el);
       // Yalnızca adlandırılmış grup içindeki (role="group") ve tek satırlık
       // hücre/alın öğeleri zayıf adla kabul eder; diğer her şey güçlü ad ister.
-      const accepted = found.strong || (Boolean(group) && found.source !== "yok");
+      // Grup tek alanlık bir kutuyu tek başına adlandırabilir; aynı grupta
+      // birden fazla alan varsa her birinin kendi adı olmalıdır.
+      const aloneInGroup = Boolean(group) && (el.__groupCount ?? 1) <= 1;
+      const accepted = found.strong || aloneInGroup || (Boolean(group) && found.source !== "yok");
       if (!accepted) {
         problems.push({
           control: `${el.tagName.toLowerCase()}${el.type ? `:${el.type}` : ""}`,
