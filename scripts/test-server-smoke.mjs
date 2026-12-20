@@ -410,6 +410,154 @@ try {
     !(backupsAfterOwnDelete.backups ?? []).some((row) => row.id === backup.id),
   );
 
+  // 7b) Yedek doğrulama: "yedek var" ≠ "yedek işe yarar" ────────────────────
+  // Bozuk yedekler ancak geri yükleme gecesinde fark edilir. Bu bölüm hem
+  // sağlam yedeğin onaylandığını hem de üç gerçek bozulma biçiminin (kırpılmış
+  // satır + sayım uyuşmazlığı, FK yetim satırı, ters izin aralığı) yakalandığını
+  // doğrular. Bozuk satırlar doğrudan tabloya yazılır: panel kendi yedeklerini
+  // asla bozmaz, ama diske yarıda yazılmış bir yedeği doğrulamak zorundadır.
+  const { Pool } = await import("pg");
+  const smokePool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const corruptIds = [];
+  try {
+    const good = await request("/api/backup", { method: "POST" });
+    check("Doğrulama için yedek alındı", Boolean(good?.id), good?.filename);
+
+    const goodVerify = await request("/api/backup/verify", {
+      method: "POST",
+      body: JSON.stringify({ id: good.id }),
+    });
+    check(
+      "Sağlam yedek doğrulandı",
+      goodVerify.checked === 1 && goodVerify.results?.[0]?.ok === true,
+      goodVerify.results?.[0]?.summary,
+    );
+    check(
+      "Doğrulama özeti ayarlara işlendi",
+      Boolean(goodVerify.at) && (await request("/api/backup")).lastCheck?.checked >= 1,
+    );
+
+    // Dosyadan yükleme akışı: gövde satır içi gönderilince de aynı denetim koşmalı.
+    const inlineResponse = await fetchWithTimeout("/api/backup/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: "bos metin", filename: "smoke-inline.json" }),
+    });
+    const inlineBody = await inlineResponse.json();
+    check(
+      "Satır içi yedek denetimi bozuk gövdeyi reddediyor",
+      inlineResponse.status === 200 && inlineBody.inline === true && inlineBody.ok === false,
+      JSON.stringify(inlineBody).slice(0, 160),
+    );
+
+    const downloaded = await request(`/api/backup/${good.id}`);
+    const payload = downloaded.format === "personel26" ? downloaded.data : downloaded;
+    const personnelCount = (payload.personnel ?? []).length;
+    check("Yedek gövdesinde personel satırları var", personnelCount > 0, `${personnelCount} satır`);
+
+    // a) Kırpılmış + sayım uyuşmazlığı: son personel satırı silinmiş ama
+    //    record_counts hâlâ eski sayıyı gösteriyor.
+    const truncated = { ...payload, personnel: (payload.personnel ?? []).slice(0, -1) };
+    const inserted = await smokePool.query(
+      `INSERT INTO db_backups (filename, kind, record_counts, data)
+       VALUES ($1, 'MANUAL', $2::jsonb, $3::jsonb) RETURNING id`,
+      [
+        "SMOKE-KIRPILMIS.json",
+        JSON.stringify({ personnel: personnelCount }),
+        JSON.stringify(truncated),
+      ],
+    );
+    corruptIds.push(inserted.rows[0].id);
+
+    // b) FK yetimi + ters izin aralığı: olmayan personele bağlı puantaj/izin.
+    const orphanId = "00000000-0000-4000-8000-000000000000";
+    const brokenRefs = {
+      ...payload,
+      timesheet_entries: [...(payload.timesheet_entries ?? []), {
+        id: "00000000-0000-4000-8000-000000000001",
+        personnelId: orphanId,
+        entryDate: FIRST_DAY,
+        hoursWorked: 8,
+        notes: "smoke",
+        shiftType: "MANUAL",
+      }],
+      leave_requests: [...(payload.leave_requests ?? []), {
+        id: "00000000-0000-4000-8000-000000000002",
+        personnelId: orphanId,
+        leaveType: "YILLIK",
+        startDate: LEAVE_END,
+        endDate: LEAVE_START,
+        status: "APPROVED",
+        reason: "smoke",
+      }],
+    };
+    const broken = await smokePool.query(
+      `INSERT INTO db_backups (filename, kind, record_counts, data)
+       VALUES ($1, 'MANUAL', $2::jsonb, $3::jsonb) RETURNING id`,
+      ["SMOKE-FK-YETIMI.json", "{}", JSON.stringify(brokenRefs)],
+    );
+    corruptIds.push(broken.rows[0].id);
+
+    const clippedVerify = await request("/api/backup/verify", {
+      method: "POST",
+      body: JSON.stringify({ id: corruptIds[0] }),
+    });
+    const clipped = clippedVerify.results?.[0];
+    check(
+      "Kırpılmış yedek reddedildi ve sayım uyuşmazlığı bulundu",
+      clipped?.ok === false && (clipped.errors ?? []).some((issue) => issue.message.includes("kayıt")),
+      JSON.stringify(clipped?.errors ?? []).slice(0, 180),
+    );
+
+    const orphanVerify = await request("/api/backup/verify", {
+      method: "POST",
+      body: JSON.stringify({ id: corruptIds[1] }),
+    });
+    const orphan = orphanVerify.results?.[0];
+    const orphanErrors = (orphan?.errors ?? []).map((issue) => issue.message);
+    check("FK yetimi bulunan yedek reddedildi", orphan?.ok === false, JSON.stringify(orphan?.summary ?? "").slice(0, 160));
+    check(
+      "Yetim satır foreign key uyarısıyla işaretlendi",
+      orphanErrors.some((message) => message.includes("foreign key")),
+      JSON.stringify(orphanErrors).slice(0, 220),
+    );
+    check("Ters izin aralığı yakalandı", orphanErrors.some((message) => message.includes("bitiş")));
+
+    const sweep = await request("/api/backup/verify", { method: "POST", body: "{}" });
+    check(
+      "Toplu doğrulama bozukları ayrı saydı",
+      sweep.failed >= 2 && sweep.ok >= 1,
+      `sağlam ${sweep.ok}, bozuk ${sweep.failed}`,
+    );
+
+    const listAfterCheck = await request("/api/backup");
+    check(
+      "Yedek listesi son doğrulamayı taşıyor",
+      listAfterCheck.lastCheck?.failed >= 2 && typeof listAfterCheck.lastCheck?.at === "string",
+      JSON.stringify(listAfterCheck.lastCheck).slice(0, 160),
+    );
+
+    // c) .sql dosya yedeği denetimi: kesik yazılmış kopya tespit edilmeli.
+    const folderCheck = await request("/api/backup/folder", {
+      method: "POST",
+      body: JSON.stringify({ action: "check" }),
+    });
+    check(
+      "SQL dosyası doğrulaması kesik dosyaları ayırdı",
+      Array.isArray(folderCheck.truncated) && Array.isArray(folderCheck.files),
+      `${folderCheck.checked ?? 0} dosya, ${folderCheck.truncated?.length ?? 0} kesik`,
+    );
+
+    await request("/api/backup", { method: "DELETE", body: JSON.stringify({ ids: corruptIds }) });
+    const afterCleanup = await request("/api/backup");
+    check(
+      "Deneme yedekleri temizlendi",
+      !corruptIds.some((id) => (afterCleanup.backups ?? []).some((row) => row.id === id)),
+    );
+  } finally {
+    await smokePool.end().catch(() => {});
+  }
+
   // 8) Onay akışı bütünlüğü: üç aşama çalışmalı, ret geri alınamaz ──────────
   const leave = await request("/api/leaves", {
     method: "POST",

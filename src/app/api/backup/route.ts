@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { dbBackups } from "@/db/schema";
 import { desc, inArray } from "drizzle-orm";
 import { writeBackup } from "@/lib/server/core";
+import { lastBackupCheck } from "@/lib/server/backups";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
@@ -15,7 +16,7 @@ export async function GET() {
       id: dbBackups.id, filename: dbBackups.filename, kind: dbBackups.kind,
       recordCounts: dbBackups.recordCounts, createdAt: dbBackups.createdAt,
     }).from(dbBackups).orderBy(desc(dbBackups.createdAt));
-    return Response.json({ backups: rows });
+    return Response.json({ backups: rows, lastCheck: await lastBackupCheck() });
   } catch (e) {
     return apiError(e, "Yedek listesi alınamadı. Lütfen tekrar deneyin.");
   }

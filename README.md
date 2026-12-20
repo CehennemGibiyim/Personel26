@@ -30,7 +30,8 @@ süreçlerini tek panelden yöneten web uygulaması.
   otomatik kilitle" kuralı mevcuttur. Varsayılan: kapalı (bkz. aşağıdaki bölüm)
 - **Yedekleme** — Günlük otomatik + manuel yedek, kapanışta SQL yedeği,
   kurulum klasöründeki `backups` dizini ve klasör yolu, tek tıkla geri yükleme
-  (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek
+  (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek,
+  **"Yedekleri Doğrula"** denetimi (bkz. aşağıdaki bölüm)
 - **`/personel`** — Şifresiz, salt-okunur personel sorgu ekranı (ad soyad **ya da**
   TC + soyad ile; `src/app/personel/page.tsx`). TC tek başına kabul edilmez:
   kimlik numarasını öğrenmek (eski belge, fotoğraf) tüm personelin izin gerekçesini
@@ -228,16 +229,51 @@ npm run check:deps && npm run typecheck && npm run lint \
   && npm run build && npm run pages:build && npm run smoke
 ```
 
+## Yedek doğrulama: "yedek var" ≠ "yedek işe yarar"
+
+Panel yedekleri listeliyor ve geri yükleme sunuyor; ama bir yedeğin gerçekten
+yüklenebilir olduğunu hiçbir yer kontrol etmiyordu. Gerçek hayatta yedekler şu
+biçimlerde bozuk olur ve **ancak geri yükleme gecesinde** anlaşılır:
+
+- `pg_dump` diske yarıda yazar (disk dolu, güç kesilir, antivirüs yazmayı böler)
+  → `.sql` dosyasının son yarısı yoktur.
+- JSON yedek elle taşınmış/silinmiştir → bir tablo eksik ya da satır sayısı
+  yedeğin kendi `record_counts` alanıyla uyuşmaz.
+- Yedekte personel kaydı olmayan bir puantaj/izin satırı kalmıştır → geri
+  yükleme foreign key yüzünden **ortasında patlar** ve veritabanı yarılı kalır.
+
+`Yedekler` sayfasındaki **Yedekleri Doğrula** düğmesi üçünü de önceden denetler:
+
+| Denetim | Nereden |
+| --- | --- |
+| Biçim, tablo listesi, kimlikler, kolon adları | geri yüklemede kullanılan `validateBackup()` — aynı kapı |
+| `record_counts` ile dosyadaki satır sayısının mutabakatı | `src/lib/server/verify-backup.ts` |
+| Foreign key yetimleri (puantaj, izin, atama, nöbet, duyuru…) | `verify-backup.ts` |
+| Ters izin tarih aralığı, yedekte olmayan nöbet sütun anahtarı | `verify-backup.ts` (uyarı) |
+| `.sql` kopyasının tamamlanma işareti (`PostgreSQL database dump complete`) | `dumpLooksComplete()` — dosyanın yalnızca son 1 KB'ı okunur |
+
+Diske indirilmiş bir yedek dosyası **geri yükleme için seçildiği anda** aynı
+denetimden geçer (uygulamaya yazmadan, satır içi istekle).
+
+Sonucun özeti `app_settings` içindeki `lastBackupCheck` alanında durur; sayfa
+yenilense de "en son ne zaman doğrulandı" görünür. GitHub Pages sürümünde dosya
+yedekleri olmadığı için yalnızca JSON denetimi koşar.
+
+Testler: `scripts/test-backup-integrity.mjs` (28 kontrol, sunucusuz),
+`test-server-smoke.mjs` içindeki doğrulama bölümü (12 kontrol) ve
+`pages-smoke-test.mjs` köprü kontrolleri (5 kontrol).
+
 ## Testler
 
 ```bash
-npm run smoke                      # yalıtılmış boş veritabanı: 83 sunucu kontrolü
+npm run smoke                      # yalıtılmış boş veritabanı: 96 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
                                    # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
                                    # · period-lock 42
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 95 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/pages-smoke-test.mjs  # 102 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/test-backup-integrity.mjs  # 28 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?

@@ -6,6 +6,8 @@ import {
   restoreFolderBackup,
   setBackupFolder,
 } from "@/lib/server/backup-folder";
+import { recordBackupCheck } from "@/lib/server/backups";
+import { logActivity } from "@/lib/server/settings";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
 
@@ -37,6 +39,28 @@ export async function POST(request: Request) {
     if (action === "open") {
       openBackupFolder();
       return Response.json({ ok: true });
+    }
+    if (action === "check") {
+      // Kesik .sql tespiti: pg_dump son satırı yoksa dosya yarım yazılmıştır.
+      // Yalnızca kuyruk okunduğu için yüzlerce MB'lık yedeklerde de ucuzdur.
+      const info = backupFolderInfo();
+      const truncated = info.files.filter((file) => !file.complete).map((file) => file.name);
+      const at = new Date().toISOString();
+      // checked/ok/failed korundu: bu uç yalnız .sql kısmını günceller.
+      await recordBackupCheck({ at, filesChecked: info.files.length, truncatedFiles: truncated });
+      await logActivity(
+        "BACKUP_CHECK",
+        truncated.length
+          ? `${info.files.length} SQL yedeği denetlendi, ${truncated.length} dosya eksik yazılmış: ${truncated.join(", ")}`
+          : `${info.files.length} SQL yedeği denetlendi, hepsi tam.`,
+      );
+      return Response.json({
+        at,
+        checked: info.files.length,
+        ok: info.files.length - truncated.length,
+        truncated,
+        files: info.files.map((file) => ({ name: file.name, size: file.size, complete: file.complete })),
+      }, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "create") {
       const result = await createFolderBackup();

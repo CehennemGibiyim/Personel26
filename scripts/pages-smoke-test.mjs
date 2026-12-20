@@ -348,6 +348,54 @@ if (backup.id) {
   check("PGlite transaction ile geri yükleme", restoreRes.ok);
 }
 
+// Yedek doğrulama köprüde de koşmalı: Pages sürümünde "yedeklerim sağlam mı"
+// sorusunun tek cevabı bu uç. (Dosya/.sql kısmı sunucuya özgü, köprüde 404.)
+{
+  const fresh = await json("/api/backup", p26Json({}));
+  check("PGlite doğrulama için yedek alındı", fresh.res.ok && Boolean(fresh.data.id), JSON.stringify(fresh.data).slice(0, 120));
+  const { res: verifyRes, data: verifyData } = await json("/api/backup/verify", p26Json({ id: fresh.data.id }));
+  // Dosyadan geri yükleme seçilirken aynı denetim satır içi gövdeyle koşar.
+  const downloaded = await json(`/api/backup/${fresh.data.id}`);
+  const inlineGood = await json("/api/backup/verify", p26Json({ data: downloaded.data, filename: "yerel.json" }));
+  check(
+    "PGlite yedek dosyası satır içi denetleniyor",
+    inlineGood.res.ok && inlineGood.data.inline === true && inlineGood.data.ok === true,
+    JSON.stringify(inlineGood.data.verdict?.errors ?? inlineGood.data).slice(0, 180),
+  );
+  const inlineBad = await json("/api/backup/verify", p26Json({ data: { personnel: "satirlar" }, filename: "bozuk.json" }));
+  check(
+    "PGlite bozuk dosya satır içi denetmede reddediliyor",
+    inlineBad.res.ok && inlineBad.data.ok === false && inlineBad.data.verdict?.errors?.length >= 1,
+    JSON.stringify(inlineBad.data.verdict?.summary ?? inlineBad.data).slice(0, 140),
+  );
+  check(
+    "PGlite tek yedek doğrulaması",
+    verifyRes.ok && verifyData.checked === 1 && verifyData.results?.[0]?.ok === true,
+    JSON.stringify(verifyData.results?.[0]?.errors ?? verifyData).slice(0, 200),
+  );
+  const sweep = await json("/api/backup/verify", p26Json({}));
+  check(
+    "PGlite toplu yedek doğrulaması",
+    sweep.res.ok && sweep.data.checked >= 1 && sweep.data.failed === 0,
+    JSON.stringify(sweep.data).slice(0, 160),
+  );
+  const listed = await json("/api/backup");
+  check(
+    "PGlite yedek listesi son doğrulamayı taşıyor",
+    listed.res.ok && listed.data.lastCheck?.checked >= 1 && typeof listed.data.lastCheck?.at === "string",
+    JSON.stringify(listed.data.lastCheck).slice(0, 160),
+  );
+  // Dosya (`.sql`) yedeği köprüde yok: `backup/folder` yönlendiriciye bağlı değil,
+  // istek `[id]` şablonuna düşer. Önemli olan **hata vermesi** (2xx olmaması);
+  // arayüz bu yanıtı yok sayıyor — Pages sürümünde yalnız JSON doğrulaması koşar.
+  const folderProbe = await json("/api/backup/folder", p26Json({ action: "check" }));
+  check(
+    "PGlite dosya yedeği ucu köprüde çalışmıyor",
+    !folderProbe.res.ok,
+    `durum ${folderProbe.res.status}`,
+  );
+}
+
 // Bilinmeyen uç → anlaşılır 404
 const { res: unknownRes, data: unknown } = await json("/api/boyle-bir-uc-yok");
 check("Bilinmeyen uç 404 döndü", unknownRes.status === 404 && Boolean(unknown.error), JSON.stringify(unknown).slice(0, 120));

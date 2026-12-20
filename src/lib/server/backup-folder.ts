@@ -15,7 +15,7 @@
  * tarayıcı köprüsü bu ucu tanımaz.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appRoot, dataDir } from "@/lib/server/update";
 
@@ -30,7 +30,39 @@ export type BackupFile = {
   name: string;
   size: number;
   modifiedAt: string;
+  /**
+   * Dosya **tamamlanmış** mı? `pg_dump` düz metin çıktısının sonuna
+   * `PostgreSQL database dump complete` satırını yazar. Disk dolu, süreç
+   * kesintiye uğramış veya antivirüs yazmayı bölmüşse satır yoktur ve dosya
+   * geri yüklemede yarıda patlar — yani "yedek var" ile "yedek işe yarar"
+   * arasındaki farkı dosyanın son 1 KB'ına bakarak anlıyoruz.
+   */
+  complete: boolean;
 };
+
+/** pg_dump düz metin yedeğinin son satırı (tamamlanma işareti). */
+export const DUMP_COMPLETION_MARKER = "PostgreSQL database dump complete";
+
+/**
+ * Yedeğin sonunu okur; tamamlanma işaretini arar.
+ * Yalnızca kuyruk okunur: büyük SQL dosyalarını belleğe almak gereksiz.
+ */
+export function dumpLooksComplete(file: string): boolean {
+  let handle: number | null = null;
+  try {
+    const size = statSync(file).size;
+    if (size <= 0) return false;
+    const length = Math.min(size, 1024);
+    const buffer = Buffer.alloc(length);
+    handle = openSync(file, "r");
+    readSync(handle, buffer, 0, length, size - length);
+    return buffer.toString("utf8").includes(DUMP_COMPLETION_MARKER);
+  } catch {
+    return false;
+  } finally {
+    if (handle !== null) closeSync(handle);
+  }
+}
 
 export type BackupFolderInfo = {
   supported: boolean;
@@ -219,7 +251,13 @@ export function listBackupFiles(folder: string): BackupFile[] {
       .map(name => {
         const full = path.join(folder, name);
         const stat = statSync(full);
-        return { name, size: stat.size, modifiedAt: stat.mtime.toISOString() };
+        return {
+          name,
+          size: stat.size,
+          modifiedAt: stat.mtime.toISOString(),
+          // Yalnızca kuyruk okunur; 40 dosyada bile maliyet ihmal edilebilir.
+          complete: dumpLooksComplete(full),
+        };
       })
       .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
       .slice(0, 40);

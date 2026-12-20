@@ -15,6 +15,26 @@ type BackupRow = {
   id: string; filename: string; kind: string; recordCounts: Record<string, number> | null; createdAt: string;
 };
 
+/** Sunucunun yedek başına verdiği doğrulama kararı. */
+type VerifyResult = {
+  id: string; filename: string; ok: boolean; rows: number; summary: string;
+  errors: Array<{ table: string; message: string }>;
+  warnings: Array<{ table: string; message: string }>;
+};
+
+/** POST /api/backup/verify (+ sunucuda .sql klasör denetimi) çıktısı. */
+type CheckReport = {
+  at: string; checked: number; ok: number; failed: number;
+  results: VerifyResult[];
+  files: { checked: number; ok: number; truncated: string[] } | null;
+};
+
+/** Ayarlarda duran son doğrulama özeti (sayfa yenilenince kaybolmasın). */
+type LastCheck = { at: string; checked: number; ok: number; failed: number; filesChecked: number; truncatedFiles: string[] };
+
+/** İndirilen/elle seçilen bir yedek dosyasının denetim sonucu. */
+type FileCheck = { ok: boolean; errors: Array<{ table: string; message: string }>; warnings: Array<{ table: string; message: string }>; rows: number; summary: string };
+
 /** Yedeğe giren veriler (tablo anahtarı → görünen ad). */
 const BACKUP_CONTENT: [string, string][] = [
   ["personnel", "Personel"], ["departments", "Servisler ve imza alanları"], ["personnel_departments", "Personel–servis atamaları"],
@@ -42,13 +62,57 @@ export default function BackupPage() {
   useAnnouncement(err);
   const [lastDl, setLastDl] = useState<Date | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
-  const [imported, setImported] = useState<{ name: string; data: unknown; counts: Record<string, number> } | null>(null);
+  const [imported, setImported] = useState<{ name: string; data: unknown; counts: Record<string, number>; check: FileCheck | null } | null>(null);
+  const [check, setCheck] = useState<CheckReport | null>(null);
+  const [lastCheck, setLastCheck] = useState<LastCheck | null>(null);
   const [confirm, setConfirm] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
-  async function fetchBackups(): Promise<BackupRow[]> {
+  async function fetchBackups(): Promise<{ rows: BackupRow[]; lastCheck: LastCheck | null }> {
     const res = await fetch("/api/backup");
     const data = await res.json();
-    return data.backups ?? [];
+    return { rows: data.backups ?? [], lastCheck: data.lastCheck ?? null };
+  }
+
+  /**
+   * Yedekleri gerçek yükleyici doğrulayıcısından geçirir.
+   *
+   * Neden buton: panel "30 yedeğin var" diyor ama hiçbiri test edilmiyordu —
+   * yarıda kesilmiş .sql veya elle kırpılmış JSON ancak geri yükleme
+   * gecesinde ortaya çıkar. Burada aynı kontrol önceden yapılır.
+   */
+  async function verifyNow() {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const res = await fetch("/api/backup/verify", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Yedekler doğrulanamadı");
+      let files: CheckReport["files"] = null;
+      try {
+        // .sql kopyası yalnızca sunucu kurulumlarında vardır; Pages köprüsünde
+        // uç 404 döner ve sessizce atlanır.
+        const folderRes = await fetch("/api/backup/folder", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "check" }),
+        });
+        if (folderRes.ok) {
+          const folder = await folderRes.json();
+          files = { checked: folder.checked ?? 0, ok: folder.ok ?? 0, truncated: folder.truncated ?? [] };
+        }
+      } catch { /* dosya yedeği yok */ }
+      const report: CheckReport = { at: data.at, checked: data.checked, ok: data.ok, failed: data.failed, results: data.results ?? [], files };
+      setCheck(report);
+      if (report.failed || (files?.truncated.length ?? 0)) {
+        setErr(`Doğrulama: ${report.failed} yedek bozuk${files?.truncated.length ? `, ${files.truncated.length} SQL dosyası eksik yazılmış` : ""}. Aşağıdaki ayrıntıya bakın.`);
+      } else {
+        setMsg(`Doğrulama: ${report.ok} yedek sorunsuz${files ? ` · ${files.checked} SQL dosyası tam` : ""}.`);
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Yedekler doğrulanamadı");
+    } finally {
+      setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -58,11 +122,12 @@ export default function BackupPage() {
     void (async () => {
       // Önce veri çekilir; setState yalnızca ilk await'ten sonra çağrılır.
       try {
-        const rows = await fetchBackups();
+        const { rows, lastCheck: stored } = await fetchBackups();
         if (!active) return;
         setLastDl(lastBackupDownload());
         setNowMs(Date.now());
         setItems(rows);
+        setLastCheck(stored);
       } finally {
         if (active) setLoading(false);
       }
@@ -72,7 +137,11 @@ export default function BackupPage() {
 
   async function load() {
     setLoading(true);
-    try { setItems(await fetchBackups()); } finally { setLoading(false); }
+    try {
+      const { rows, lastCheck: stored } = await fetchBackups();
+      setItems(rows);
+      setLastCheck(stored);
+    } finally { setLoading(false); }
   }
 
   async function createNow() {
@@ -129,8 +198,22 @@ export default function BackupPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Yedek dosyası doğrulanamadı.");
+      // Önizleme yalnız biçime bakar; FK yetimi / kırpılmış satır gibi
+      // "yüklemeye kalkınca patlayacak" halleri burada ayrıca denetlenir.
+      let check: FileCheck | null = null;
+      try {
+        const checkRes = await fetch("/api/backup/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data: input, filename: file.name }),
+        });
+        const checkData = await checkRes.json().catch(() => ({}));
+        if (checkRes.ok && checkData.verdict) {
+          const verdict = checkData.verdict as FileCheck & { counts: Record<string, number> };
+          check = { ok: verdict.ok, errors: verdict.errors, warnings: verdict.warnings, rows: verdict.rows, summary: verdict.summary };
+        }
+      } catch { /* denetim yapılamazsa geri yükleme akışı yine çalışır */ }
       setConfirm("");
-      setImported({ name: file.name, data: input, counts: data.counts ?? {} });
+      setImported({ name: file.name, data: input, counts: data.counts ?? {}, check });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Yedek dosyası okunamadı");
     } finally {
@@ -188,6 +271,9 @@ export default function BackupPage() {
         <span className="text-white/35 text-xs">Günlük otomatik yedek · son 30 yedek saklanır</span>
         <div className="flex-1" />
         <Btn small onClick={load}><RefreshCw className="w-3.5 h-3.5" /></Btn>
+        <Btn small onClick={verifyNow} disabled={busy} title="Yedeklerin gerçekten yüklenebilir olduğunu denetle">
+          {busy && !check ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />} Yedekleri Doğrula
+        </Btn>
         <Btn small variant="primary" onClick={createNow} disabled={busy}>
           <HardDriveDownload className="w-3.5 h-3.5" /> Şimdi Yedek Al
         </Btn>
@@ -235,6 +321,56 @@ export default function BackupPage() {
       {msg && <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/40 text-emerald-200 text-xs rounded-xl px-4 py-2.5 anim-slide"><CheckCircle2 className="w-4 h-4" />{msg}</div>}
       {err && <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-4 py-2.5 anim-slide"><AlertTriangle className="w-4 h-4" />{err}</div>}
 
+      {check && (
+        <div className={cx("rounded-xl border px-4 py-3 text-xs anim-slide", check.failed || (check.files?.truncated.length ?? 0) ? "bg-amber-500/10 border-amber-500/40 text-amber-100" : "bg-emerald-500/10 border-emerald-500/40 text-emerald-100")}>
+          <div className="flex items-center gap-2 font-bold">
+            {check.failed || (check.files?.truncated.length ?? 0)
+              ? <AlertTriangle className="w-4 h-4 shrink-0" />
+              : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            Yedek doğrulama sonucu · {new Date(check.at).toLocaleString("tr-TR")}
+          </div>
+          <div className="opacity-85 mt-1">
+            {check.checked} yedek denetlendi · {check.ok} sorunsuz · {check.failed} bozuk
+            {check.files ? ` · ${check.files.checked} SQL dosyası: ${check.files.truncated.length ? `${check.files.truncated.length} eksik yazılmış` : "hepsi tam"}` : ""}
+          </div>
+          {check.files?.truncated.length ? (
+            <p className="mt-1.5 text-amber-200/90">
+              Eksik yazılmış SQL dosyaları: {check.files.truncated.join(", ")}. Bunlar geri yüklemede yarıda
+              kalır — yenisini alın.
+            </p>
+          ) : null}
+          {check.results.some((row) => !row.ok || row.warnings.length) ? (
+            <ul className="mt-2 space-y-1.5">
+              {check.results.filter((row) => !row.ok || row.warnings.length).map((row) => (
+                <li key={row.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <b className="text-white/85 break-all">{row.filename}</b>
+                  {row.errors.map((issue) => (
+                    <span key={`e-${issue.message}`} className="text-rose-200">{issue.message}</span>
+                  ))}
+                  {row.warnings.map((issue) => (
+                    <span key={`w-${issue.message}`} className="opacity-70">{issue.message}</span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-2 opacity-70">
+            Denetim, geri yüklemede kullanılan doğrulayıcının kendisiyle yapılır: tablo listesi, kayıt sayıları,
+            foreign key bütünlüğü ve izin tarih aralığı. Bozuk çıkan yedeğe güvenmeyin — hemen yenisini alın.
+          </p>
+        </div>
+      )}
+
+      {!check && lastCheck && (lastCheck.checked > 0 || lastCheck.filesChecked > 0) ? (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/45">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          Son doğrulama {new Date(lastCheck.at).toLocaleString("tr-TR")} ·
+          {lastCheck.checked} yedek / {lastCheck.ok} sorunsuz / {lastCheck.failed} bozuk
+          {lastCheck.filesChecked ? ` · ${lastCheck.filesChecked} SQL dosyası` : ""}
+          {lastCheck.truncatedFiles.length ? ` · ${lastCheck.truncatedFiles.length} eksik yazılmış` : ""}
+        </div>
+      ) : null}
+
       {loading ? <Spinner /> : items.length === 0 ? (
         <EmptyState icon={<DatabaseBackup className="w-8 h-8" />} title="Henüz yedek yok" desc="Uygulama her gün otomatik yedek alır; ayrıca manuel yedek oluşturabilirsiniz." />
       ) : (
@@ -253,6 +389,17 @@ export default function BackupPage() {
                   </div>
                 </div>
                 <Badge className={kl.cls}>{kl.label}</Badge>
+                {(() => {
+                  const verdict = check?.results.find((row) => row.id === b.id);
+                  if (!verdict) return null;
+                  return (
+                    <Badge className={verdict.ok
+                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                      : "bg-rose-500/15 text-rose-200 border-rose-500/40"}>
+                      {verdict.ok ? "DOĞRULANDI" : "BOZUK"}
+                    </Badge>
+                  );
+                })()}
                 <div className="flex-1" />
                 <Btn small onClick={() => downloadBackup(b)}>
                   <Download className="w-3.5 h-3.5" /> İndir
@@ -282,6 +429,23 @@ export default function BackupPage() {
               <div className="mt-1 text-[10.5px] text-white/40">
                 {imported.counts.personnel ?? 0} personel · {imported.counts.departments ?? 0} servis · {imported.counts.shift_schedules ?? 0} nöbet · {imported.counts.timesheet_entries ?? 0} puantaj · {imported.counts.shift_templates ?? 0} şablon
               </div>
+              {imported.check && (
+                <div className={cx("mt-2 rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed",
+                  imported.check.ok ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-100/80" : "bg-rose-500/10 border-rose-500/40 text-rose-100")}>
+                  <div className="flex items-center gap-1.5 font-bold">
+                    {imported.check.ok ? <ShieldCheck className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+                    {imported.check.ok ? "Dosya denetimi: yüklenebilir" : "Dosya denetimi: bu yedek bozuk"}
+                  </div>
+                  {imported.check.errors.map((issue) => <div key={issue.message} className="mt-0.5">{issue.message}</div>)}
+                  {imported.check.warnings.map((issue) => <div key={issue.message} className="mt-0.5 opacity-70">{issue.message}</div>)}
+                  {!imported.check.ok && (
+                    <p className="mt-1 opacity-75">
+                      Geri yükleme tek işlem içinde yapılır: yedek patlarsa işlem geri alınır ve
+                      mevcut verileriniz korunur. Yine de doğru dosyayı seçtiğinizden emin olun.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <label className="block text-[12px] text-white/60">
               Onaylamak için <b className="text-white">GERİ YÜKLE</b> yazın
