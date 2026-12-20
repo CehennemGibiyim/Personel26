@@ -30,7 +30,11 @@ const ROOT = process.env.P26_A11Y_ROOT ? path.resolve(process.env.P26_A11Y_ROOT)
 const BASELINE_FILE = path.join(ROOT, "scripts", "a11y-contrast-baseline.json");
 const argv = process.argv.slice(2);
 const WRITE = argv.includes("--write");
-const TOP = Number(argv[argv.indexOf("--top") + 1] || 20);
+// --top ayrımı: indexOf -1 iken argv[0] (ör. "--write") Number()'a gidip NaN
+// üretiyordu; slice(0, NaN) boş dizi döndürdüğü için ihlal dökümü hiç
+// basılmıyordu. Yalnızca bayrak gerçekten verilmişse okunur.
+const topIndex = argv.indexOf("--top");
+const TOP = Math.max(0, Number(topIndex >= 0 ? argv[topIndex + 1] : NaN) || 20);
 
 /** Uygulamanın koyu zemini (globals.css `:root --bg`, `body color`). */
 const PAGE_BG = parseColor("#070b14");
@@ -281,6 +285,8 @@ for (const file of walkFiles(path.join(ROOT, "src"))) {
  * süslü parantezleri sayar.
  */
 /** `:is(a, b)` ve `svg:not(x)` içindeki virgülleri bölmeyen seçici ayırıcı. */
+const STRIP_COMMENTS = (css) => css.replace(/\/\*[\s\S]*?\*\//g, " ");
+
 function splitSelectors(head) {
   const out = [];
   let depth = 0, current = "";
@@ -321,9 +327,15 @@ function parseCss(css, media = "") {
       else if (inner === "}") { depth--; if (depth === 0) break; }
       j++;
     }
-    const body = css.slice(bodyStart, j);
+    /* Yorum metni bildirim değildir: `/* #075985 *​/` gibi bir hex açıklamanın
+       içinde kalıyordu ve eşleştirildiğinde SAHTE ihlal üretti (doğrulandı:
+       settings.css yorumundaki #075985 → 2,60:1 diye 2 sahte bulgu). */
+    const body = css.slice(bodyStart, j).replace(/\/\*[\s\S]*?\*\//g, " ");
     if (head.startsWith("@")) rules.push(...parseCss(body, head.slice(0, 40)));
-    else rules.push({ selectors: splitSelectors(head), body, media, index: bodyStart });
+    else rules.push({ selectors: splitSelectors(STRIP_COMMENTS(head)), body, media, index: bodyStart });
+    /* Yorum metni seçici sayılmaz: başlık yorumundaki "4,11:1" gibi onlu
+       ayraçlar bölünerek sahte seçici üretiyordu (doğrulandı: 2 sahte
+       ihlal, ikisi de yorum metninden). */
     i = j + 1;
     preludeStart = i;
   }

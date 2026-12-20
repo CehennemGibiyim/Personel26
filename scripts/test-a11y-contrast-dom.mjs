@@ -251,6 +251,29 @@ check("exclude deseni yazdırma yüzeyini ölçüm dışı bırakıyor", () => {
   assert.match(result.violations[0].selector, /^div\.panel$/);
 });
 
+check("pasif bileşen istisnası: disabled düğme ölçülmüyor", () => {
+  /* `disabled:opacity-40` taşıyan düğmeler 1,58:1 görünüyordu; WCAG 1.4.3
+     pasif arayüz bileşenlerini yükümlülük dışı tutar. */
+  const build = (disabled) => {
+    const label = mkEl({ tag: "span", style: { color: "rgba(255, 255, 255, 0.4)", fontSize: "12px" }, text: "Kaydet" });
+    const button = mkEl({ tag: "button", className: "bg-gradient-to-r", style: { backgroundColor: "rgba(14, 165, 233, 1)" }, children: [label] });
+    if (disabled) button.disabled = true;
+    return mkEl({ tag: "div", style: { backgroundColor: "rgba(7, 11, 20, 1)" }, children: [button] });
+  };
+  const passive = audit(mkWindow(build(true)), { base: "#070b14" });
+  assert.equal(passive.measured, 0, `pasif düğme ölçüldü: ${passive.measured}`);
+  assert.equal(passive.skipped, 1);
+  const active = audit(mkWindow(build(false)), { base: "#070b14" });
+  assert.equal(active.measured, 1, "etkin düğme ölçülmeli");
+  assert.equal(active.violations.length, 1);
+  /* aria-disabled aynı istisnadan yararlanır */
+  const ariaRoot = build(false);
+  ariaRoot._children[0].setAttribute = () => {};
+  ariaRoot._children[0].getAttribute = (name) => (name === "aria-disabled" ? "true" : null);
+  const aria = audit(mkWindow(ariaRoot), { base: "#070b14" });
+  assert.equal(aria.measured, 0, `aria-disabled ölçüldü: ${aria.measured}`);
+});
+
 /* yardımcı: ratioSafe — yürüyücünün iç oranı ile aynı yoldan çağırır */
 function ratioSafe(fg, bg) {
   const composited = dom.composite(fg, bg);

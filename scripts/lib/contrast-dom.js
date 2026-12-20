@@ -215,6 +215,22 @@
     return Number.isFinite(total) ? total : 1;
   }
 
+  /**
+   * WCAG 1.4.3 "pasif arayüz bileşeni" istisnası: devre dışı bırakılmış
+   * öğenin metni kontrast yükümlülüğü taşımaz. Doğrulandı: `disabled:opacity-40`
+   * taşıyan düğmeler beyaz/üstü-sky-500 ölçümünde 1,58:1 görünüp 52 sahte
+   * ihlal üretti (görevli olmayan durum).
+   */
+  function isInactive(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      if (node.disabled === true) return true;
+      if (node.getAttribute && node.getAttribute("aria-disabled") === "true") return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
   function isHiddenFromSight(win, el, cs) {
     if (cs.visibility === "hidden" || cs.display === "none") return true;
     if (el.getAttribute && el.getAttribute("aria-hidden") === "true") return true;
@@ -306,6 +322,7 @@
       if (!text) continue;
       var cs = styleOf(win, el);
       if (isHiddenFromSight(win, el, cs)) { skipped++; continue; }
+      if (isInactive(el)) { skipped++; continue; }
       var selector = el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.split(/\s+/).filter(Boolean).slice(0, 3).join(".") : "");
       if (excludeRe && excludeRe.test(selector)) { skipped++; continue; }
       if (includeRe && !includeRe.test(selector)) { skipped++; continue; }
@@ -358,6 +375,6 @@
   global.p26ContrastAudit = p26ContrastAudit;
   global.p26ContrastDom = {
     parseColor: parseColor, gradientStops: gradientStops, composite: composite,
-    luminance: luminance, ratio: ratio, thresholdFor: thresholdFor, ownText: ownText,
+    luminance: luminance, ratio: ratio, thresholdFor: thresholdFor, ownText: ownText, isInactive: isInactive,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

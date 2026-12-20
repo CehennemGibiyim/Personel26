@@ -4,6 +4,19 @@
   --bg: #070b14;
   --panel: #0e1626;
   --line: rgba(148, 163, 184, 0.14);
+  /* Puantaj/rojstem tonları. Eskiden doğruda hex olarak yazılıyordu
+     (#7dd3fc, #fcd34d, rgba(226,232,240,.5)); ayarlar sayfasındaki açık tema
+     override'ları yalnız Tailwind sınıflarını gördüğü için bu sabitler 6 açık
+     temada beyaz panel üstünde 1,06–1,45:1'e düşüyordu (gerçek DOM ölçümü).
+     Token'a bağlanınca koyu tema aynı kalır, açık tema karartır. */
+  --pui-text: #e2e8f0;
+  --pui-soft: rgba(226, 232, 240, 0.82);
+  --pui-sky: #7dd3fc;
+  --pui-amber: #fcd34d;
+  --pui-amber-strong: #fbbf24;
+  --pui-emerald: #6ee7b7;
+  --pui-rose: #fb7185;
+  --pui-option-bg: #0e1729;
   /* Yazı tipi aileleri (self-host, bkz. src/app/layout.tsx) */
   --font-inter: "Inter Variable", "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-grotesk: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
@@ -17,7 +30,7 @@ body {
     radial-gradient(900px 500px at -10% 30%, rgba(245, 158, 11, 0.05), transparent 55%),
     var(--bg);
   background-attachment: fixed;
-  color: #e2e8f0;
+  color: var(--pui-text);
   font-feature-settings: "tnum" 1, "cv05" 1;
 }
 
@@ -65,7 +78,7 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
 .pui table { border-collapse: separate; border-spacing: 0; width: 100%; }
 .pui .p-head {
   font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
-  color: rgba(226, 232, 240, 0.55); font-weight: 700;
+  color: var(--pui-soft); font-weight: 700;
   padding: 6px 4px; text-align: center; white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
@@ -89,20 +102,20 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
 .pui .day-inp:focus { border-color: rgba(56, 189, 248, 0.7); background: rgba(56, 189, 248, 0.12); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18); }
 .pui .day-inp:disabled { opacity: .85; cursor: default; }
 .pui .day-inp.holiday { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.35); color: #fda4af; }
-.pui .day-inp.weekend { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.3); color: #fcd34d; }
-.pui .day-inp.leave { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; font-weight: 800; }
+.pui .day-inp.weekend { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.3); color: var(--pui-amber); }
+.pui .day-inp.leave { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.4); color: var(--pui-emerald); font-weight: 800; }
 .pui .cell-holiday { background: rgba(244, 63, 94, 0.07); }
 .pui .cell-weekend { background: rgba(245, 158, 11, 0.055); }
 .pui .cell-leave { background: rgba(16, 185, 129, 0.07); }
 .pui .sum { font-size: 11px; font-weight: 700; padding: 3px 6px; border-left: 1px solid rgba(148, 163, 184, 0.12); white-space: nowrap; text-align: center; }
 .pui .sum.first { border-left: 2px solid rgba(148, 163, 184, 0.28); }
-.pui .c-req { color: #7dd3fc; }
+.pui .c-req { color: var(--pui-sky); }
 .pui .c-wrk { color: #34d399; }
 .pui .c-diff-pos { color: #34d399; }
-.pui .c-diff-neg { color: #fb7185; }
+.pui .c-diff-neg { color: var(--pui-rose); }
 .pui .c-extra { color: #f9a8d4; }
 .pui .c-night { color: #c4b5fd; }
-.pui .c-hol { color: #fcd34d; }
+.pui .c-hol { color: var(--pui-amber); }
 .pui .o-inp {
   width: 40px; height: 22px; background: transparent; border: none; border-bottom: 1px dashed rgba(148, 163, 184, 0.3);
   text-align: center; font-size: 11px; font-weight: 700; color: inherit; outline: none;
@@ -113,32 +126,32 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
   border: 1px solid; transition: opacity .12s;
 }
 .pui .type-chip:hover { opacity: .7; }
-.pui .type-isci { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
-.pui .type-memur { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
-.pui .type-hemsire { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
+.pui .type-isci { background: rgba(245, 158, 11, 0.18); color: var(--pui-amber); border-color: rgba(245, 158, 11, 0.35); }
+.pui .type-memur { background: rgba(56, 189, 248, 0.18); color: var(--pui-sky); border-color: rgba(56, 189, 248, 0.35); }
+.pui .type-hemsire { background: rgba(16, 185, 129, 0.18); color: var(--pui-emerald); border-color: rgba(16, 185, 129, 0.35); }
 .pui .day-head { font-size: 11px; font-weight: 800; line-height: 1.15; }
 .pui .day-head small { display: block; font-size: 8.5px; font-weight: 600; opacity: .65; }
-.pui .dh-holiday { color: #fb7185; }
-.pui .dh-weekend { color: #fbbf24; }
-.pui .dh-workday { color: rgba(226, 232, 240, 0.5); }
+.pui .dh-holiday { color: var(--pui-rose); }
+.pui .dh-weekend { color: var(--pui-amber-strong); }
+.pui .dh-workday { color: var(--pui-soft); }
 
 /* Hafta sekmeleri */
 .week-tab {
   display: flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 11px;
   border: 1px solid rgba(148, 163, 184, 0.14); background: rgba(148, 163, 184, 0.05);
-  color: rgba(226, 232, 240, 0.65); font-size: 12px; font-weight: 600; transition: all .15s;
+  color: var(--pui-soft); font-size: 12px; font-weight: 600; transition: all .15s;
   white-space: nowrap; cursor: pointer;
 }
-.week-tab:hover { border-color: rgba(56, 189, 248, 0.4); color: #fff; }
+.week-tab:hover { border-color: rgba(56, 189, 248, 0.4); color: var(--pui-text); }
 .week-tab.is-active {
   background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.55);
-  color: #7dd3fc; box-shadow: 0 0 18px -4px rgba(56, 189, 248, 0.35);
+  color: var(--pui-sky); box-shadow: 0 0 18px -4px rgba(56, 189, 248, 0.35);
 }
 .week-tab .week-tab-idx {
   display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; border-radius: 6px; background: rgba(255, 255, 255, 0.09); font-size: 10px; font-weight: 800;
 }
-.week-tab small { opacity: .55; font-weight: 500; }
+.week-tab small { opacity: .82; font-weight: 500; }
 
 /* ═════════════════════════════════════════════ */
 /* Panele atlandığında kısa vurgu */
@@ -170,7 +183,7 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
 .roster-row.is-saturday td { background: rgba(30, 129, 166, 0.16); }
 .roster-row.is-sunday td { background: rgba(166, 104, 18, 0.16); }
 .roster-row.is-holiday td { background: rgba(166, 52, 58, 0.15); }
-.roster-row.is-saturday .roster-date, .roster-row.is-saturday .roster-day { color: #7dd3fc !important; }
+.roster-row.is-saturday .roster-date, .roster-row.is-saturday .roster-day { color: var(--pui-sky) !important; }
 .roster-row.is-sunday .roster-date, .roster-row.is-sunday .roster-day { color: #ffd080 !important; }
 .roster-row.is-holiday .roster-date, .roster-row.is-holiday .roster-day { color: #ffaaaa !important; }
 .roster-select {
@@ -179,7 +192,7 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
   color: #fff; font-size: 11.5px; font-weight: 600; outline: none; cursor: pointer;
   transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
-.roster-select option { background: #0e1729; color: #e2e8f0; }
+.roster-select option { background: var(--pui-option-bg); color: var(--pui-text); }
 .roster-select option:disabled { color: rgba(148, 163, 184, 0.5); }
 .roster-select:hover { border-color: rgba(125, 211, 252, 0.45); }
 .roster-select:focus { border-color: rgba(56, 189, 248, 0.7); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18); }
@@ -252,7 +265,7 @@ body.print-measuring #print-area {
 .print-fit-outer { margin: 0 auto; overflow: hidden; }
 .print-fit-inner { box-sizing: border-box; }
 .print-fit-info { color: #cbd5e1; font-size: 12px; font-weight: 700; padding: 0 8px; white-space: nowrap; }
-.print-fit-info.is-dense { color: #fcd34d; }
+.print-fit-info.is-dense { color: var(--pui-amber); }
 .print-toolbar { display: none; }
 body.print-preview-open .print-toolbar {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
@@ -408,3 +421,18 @@ body.print-preview-open .print-toolbar {
 .auto-update-bar.auto-update-manual .auto-update-icon { color: #fbbf24; }
 .auto-update-link { margin-left: 6px; padding: 5px 10px; border-radius: 8px; background: #fbbf24; color: #0b1626; font-weight: 700; white-space: nowrap; text-decoration: none; }
 .auto-update-link:hover { background: #fcd34d; }
+
+/* ── Açık temalar: puantaj/rojstem tonları tema ile birlikte karartılır ──
+   Koyu temadaki #7dd3fc/#fcd34d/#6ee7b7/#fb7185 beyaz panel üstünde 1,2–1,5:1
+   veriyordu. Aşağıdaki değerler beyaz/tema paneli üstünde 6,2–8,2:1 ölçülür
+   (scripts/test-a11y-contrast-browser.mjs). */
+html[data-p26-light="true"] {
+  --pui-text: var(--theme-text, #1e293b);
+  --pui-soft: color-mix(in srgb, var(--theme-text, #1e293b) 82%, var(--theme-panel, #ffffff));
+  --pui-sky: #075985;
+  --pui-amber: #92400e;
+  --pui-amber-strong: #b45309;
+  --pui-emerald: #065f46;
+  --pui-rose: #9f1239;
+  --pui-option-bg: #ffffff;
+}

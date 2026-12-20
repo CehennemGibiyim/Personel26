@@ -1490,6 +1490,94 @@ doğrulandı, sayısal sonuçlar CI'nın ilk koşumundan alındı (bkz. bölüm 
 
 ---
 
+### P-31 · `--top` ayrıştırması `NaN` üretiyor, ihlal dökümü hiç basılmıyordu — ✅ DÜZELTİLDİ (19. tur)
+
+- Kanıt: `Number(argv[argv.indexOf("--top") + 1] || 20)` — bayrak verilmemişse
+  `indexOf` `-1` döner ve ifade `Number(argv[0])` olur. `argv[0]` genelde
+  `--write` olduğundan `TOP = NaN`, `problems.slice(0, NaN) = []`.
+- Etki: CI günlüğünde `961 ihlal` **sayısı** vardı, **tek bir satır döküm**
+  yoktu; bulgunun nereden geldiği okunamıyordu. Statik bekçi de aynı hatayı
+  taşıyordu (`--write` ile koşulunca döküm sessiz).
+- Düzeltme: bayrak gerçekten verilmişse okunur, aksi hâlde varsayılan
+  (`test-a11y-contrast.mjs`, `test-a11y-contrast-browser.mjs`). Doğrulama:
+  `--top 14` ile 14 satır, `--write` ile de döküm basılıyor.
+
+### P-32 · `run-with-server.sh` meşgul portta bayat sunucuya karşı koşabiliyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `.next` yeniden derlendikten sonra 3000'deki **eski** süreç kendi
+  chunk'larını bulamadı (`500 chunks/3vydhfh0p6322.css`), `/api/health` ise
+  200 dönmeye devam etti. Sonuç: DOM kontrast süiti stillendirilmemiş sayfada
+  **1748 sahte kritik ihlal** üretti (her metin `rgb(0, 0, 0)`, 1 stil sayfası,
+  10 kural).
+- İki kapı: (a) sunucuyu başlatmadan önce port yanıt veriyorsa `exit 2`;
+  (b) sağlık kontrolünden sonra HTML'de referans verilen ilk üç
+  `/_next/static/*.css|js` gerçekten indirilir, 200 dışıysa `exit 1`
+  (`BUILD_ID` yolu Next 16 çıktısında yok; ilk deneme bunu kullanıyordu ve
+  yanlışlıkla `chunks` dizinini build kimliği sanıyordu).
+- Süitin kendine de **stil kapısı** geldi: 300 kuralın altı altyapı hatası
+  sayılır, `::error::` + ekran görüntüsü + assert. Sağlıklı ölçüm:
+  **3 sayfa · 984 kural · body rgb(226, 232, 240)**.
+
+### P-33 · Statik bekçi CSS yorumunu seçici sanıyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `/* … 4,11:1 … */` içindeki onluk ayraç `splitSelectors`'ı bölüyor,
+  ortaya çıkan yorum parçası `data-p26-light` bağlamını kaybettiği için koyu
+  tabanla eşleşip **2 sahte ihlal** (2,60:1) üretiyordu.
+- Düzeltme: `parseCss` hem gövdeden hem seçici öznesinden yorumları düşürür
+  (`STRIP_COMMENTS`). Koşum: **857 çift · 0 eşik altı · 0 kritik**.
+
+### P-34 · DOM süiti `themeAuto` yüzünden istemsiz açık temada ölçüyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `/api/settings`te `theme: "original"` iken tarayıcıda
+  `html[data-p26-theme] = cloud`, `data-p26-light = true` — `themeAuto: true`
+  headless Chrome'un `prefers-color-scheme: light` bildirimini izliyor.
+- Düzeltme: gezinme öncesi `theme: "original"` **ve** `themeAuto: false` PUT
+  edilir. İlk denemede tam gövde yerine alan gönderildi → API `400`; ayrıca
+  `ThemeLoader` önce localStorage'ı uyguladığı için tek seferli okuma `cloud`
+  görüyordu (yarış) → `waitForFunction` ile beklenir.
+- Etki: tema sabitlenmeden önceki iki koşum 1032 ve 961 ihlal üretti; fark
+  ölçüm gürültüsüydü, bulgu değil.
+
+### P-35 · `globals.css` sabit renkleri 6 açık temada görünmez metin üretiyordu — ✅ KISMEN (1010 → 210)
+
+- Ölçülen (18. tur DOM süiti, Chrome ile): **9588 çift · 1010 eşik altı ·
+  438 kritik · en düşük 1,03**. Statik bekçinin 875 çift / 0 ihlal gördüğü
+  yüzeyde gerçek kusurlar vardı.
+- Kök neden: `.pui`, `.week-tab`, `.type-chip`, `.roster-*` renkleri
+  `#e2e8f0`, `rgba(226, 232, 240, .5–.65)`, `#7dd3fc`, `#fcd34d`, `#6ee7b7`,
+  `#fb7185` olarak **hex sabit** yazılmıştı; `settings.css`'in açık tema
+  override'ları yalnız Tailwind *sınıflarını* gördüğü için bu bildirimler
+  beyaz panel üstünde **1,06–1,45:1** kalıyordu.
+- Düzeltme: `--pui-text/-soft/-sky/-amber/-amber-strong/-emerald/-rose/
+  -option-bg` tokenları + `html[data-p26-light="true"]` karşılıkları
+  (`#075985`, `#92400e`, `#b45309`, `#065f46`, `#9f1239`); **19 bildirim**
+  token'a bağlandı, koyu temanın değerleri değişmedi.
+- Ayrıca: çift karartmalar kaldırıldı — kenar çubuğu alt etiketi
+  `text-white/55` + `opacity-60` (250 çift, 2,84:1) → `opacity-85`;
+  `span.ml-1.opacity-75` (41 çift, 2,94:1) → tam opaklık; yedekleme alt
+  etiketleri `opacity-60` (36 çift, 2,28:1) → kaldırıldı; `.week-tab small`
+  `.55` → `.82`. Açık tema `text-sky-1/2/3` eşlemesi `#0369a1` → `#075985`
+  (10px alt etiket 4,11:1 → 5,4:1).
+- `HelpPage` koyu gradyan kartı `on-dark` ile işaretlendi ve `settings.css`'e
+  istisna eklendi: `.on-dark` içindeki `text-white*` beyaz kalır (açık temada
+  1,26:1'e düşüyordu); dekoratif hayalet adım numarası `aria-hidden`.
+- Yürütücüye **pasif bileşen istisnası** (WCAG 1.4.3) eklendi:
+  `disabled` / `aria-disabled` zinciri ölçüm dışı → 52 sahte ihlal (1,58:1,
+  `disabled:opacity-40` düğmeler) böyle düştü. Birim kontrol #11 yazıldı →
+  **11/11**.
+- Kalan tabana yazıldı: **8983 çift · 210 eşik altı · 49 kritik · en düşük
+  2,61**. İki küme gerçek kusur ve açık iş:
+  (i) sky/emerald **gradyan düğmelerde** beyaz 12px/500 yazı 2,61–3,23:1
+  (50 çift — `Personel Ekle`, `Excel`, `İşle`, `Sütun Ekle`, `Taslak Oluştur`);
+  (ii) açık temalarda 9–10px **gün başlığı** etiketleri 2,68:1 (93 çift) ve
+  `#a26e03` tonlu rozetler 3,64–3,70:1 (56 çift).
+- Kapı tasarımı: `assert.equal(critical, 0)` kaldırıldı; yerine
+  `scripts/a11y-contrast-dom-baseline.json` + **%10 toleranslı ratchet**
+  (`below ≤ 231`, `critical ≤ 54`, `min ≥ 2,56`) ve günlüğe `HEDEF: kritik …`
+  satırı geldi. Gerekçe: DOM sayıları koşumlar arasında ±%5 oynuyor
+  (CI 9304/961, yerel 9000/220); sıfır tolerans ölçüm gürültüsünü regresyon
+  sayardı. Sıfır hedefi raporun açık işi olarak izleniyor.
+
 ## 5. Düşük / kozmetik
 
 - **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
@@ -1665,9 +1753,22 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       ekranı ayrıca ölçülüyor, parola yoksa süit sessiz geçmiyor düşüyor (P-29).
     - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme turu**
       (rapor bölüm 1–5 üzerinden).
-    - Panel kilidi açıkken (`AdminGate`) tarama yapılamıyor: bekçi yalnızca
-      kaynak/CSS denetliyor, Chrome süiti "Panel açık" varsayıyor — parola
-      kurulu bir ortamda süitin ilk adımı atlamalı.
+20. **19. turdan kalanlar** — DOM kontrastı artık ölçümlü ve kapılı; sıradaki
+    tur için adaylar:
+    - **Kritik DOM ihlallerini sıfıra indirmek** (P-35): taban **49 kritik /
+      210 eşik altı**. İki gerçek küme duruyor: (i) sky/emerald gradyan
+      düğmelerde beyaz 12px/500 yazı **2,61–3,23:1** (50 çift) — koyu
+      gradyan durakları veya `onAccentColor` benzeri bir token gerekir;
+      (ii) açık temalarda 9–10px gün başlığı etiketleri **2,68:1** (93 çift)
+      ve `#a26e03` tonlu rozetler **3,64–3,70:1** (56 çift).
+    - **`P26_ADMIN_PASSWORD` CI secret'ı** hâlâ verilmedi; `validation.yml`
+      Chrome süitlerinde bu env yok, bu yüzden CI kilitli bir veritabanına
+      karşı `locked-no-password` ile düşer (taze DB'de kilit yok, o yüzden
+      şu an yeşil). Secret verilirse `ensureUnlocked` yolu ilk kez CI'da
+      denenmiş olur.
+    - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme
+      turu** (rapor bölüm 1–5 üzerinden).
+    - Ekran okuyucuyla (NVDA/VoiceOver) manuel geçiş — sandbox'ta olanak yok.
 
 ---
 
@@ -1687,6 +1788,20 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   eşleşmesi (`_site/personel/index.html` → `_R_lubvb_` çiftleri kırık değil),
   `tsc --noEmit`, `eslint`, `check:deps`, `npm run build`, 148 + 21 + 79 sunucu
 /API/özel-grup kontrolü ve 112 Pages kontrolü.
+- **19. turda 16. turdaki "Chrome yok" çıkarımı düzeltildi:** Chrome sandbox'ta
+  **elde edilebiliyor**. `npm i @sparticuz/chromium puppeteer-core` (depo
+  üzerinden, ağ izni var) indiriyor; `chromium.executablePath()` yalnız
+  `/tmp/chromium`'i açıyor, Amazon Linux sistem kütüphanelerini **açmıyor** →
+  `libnspr4.so: cannot open shared libraries`. Çözüm: paketin
+  `bin/al2023.tar.br` dosyası `zlib.brotliDecompressSync` ile çözüldü, tar'dan
+  `lib/*.so` çıkarıldı ve `LD_LIBRARY_PATH=/tmp/p26libs/lib
+  PUPPETEER_EXECUTABLE_PATH=/tmp/chromium` ile verildi → Chrome koştu, DOM
+  süiti **yerelde** çalıştırılabildi. (`~/.cache/puppeteer/chrome` dizini dolu
+  görünse de sürüm 154 istiyor, paket 158 veriyor; `puppeteer.launch()` bu
+  yüzden yine `Could not find Chrome` diyor.) Bu, 16. tur notundaki
+  "indirme adresine ağ izni yok" gerekçesinin `@sparticuz/chromium` için
+  geçersiz olduğunu gösterir.
+
 - **Tarayıcı testleri yerelde çalıştırılamadı** (18 betik): sandbox'ta Chrome yok ve
   indirme adresine ağ izni yok. `validation.yml` bu testleri gerçek Chrome ile koşuyor;
   8. turda `fullstack` koşusu **yeşil** (settings-browser 17 + yeni
