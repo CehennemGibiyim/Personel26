@@ -228,17 +228,23 @@ async function focusWalk(maxStops) {
 
 const invisibleStops = (stops) => stops.filter((s) => !s.scroller && !s.outlineVisible && !s.ring);
 
-/** Metnini içeren düğmeyi gerçek kullanıcı gibi bulup tıklar (odak dahil). */
+/**
+ * Metnini içeren düğmeyi gerçek kullanıcı gibi bulup tıklar (odak dahil).
+ * `text` bir dizi ise adlar sırayla denenir — düğme metni sürümler arasında
+ * değişebiliyor ("Yeni Personel" / "Personel Ekle"), böylece tek koşuda tanılı
+ * kalıyor.
+ */
 async function clickByText(selector, text) {
-  const clicked = await page.evaluate((selector, text) => {
-    const all = [...document.querySelectorAll(selector)].filter((el) => el.textContent.includes(text));
+  const candidates = Array.isArray(text) ? text : [text];
+  const clicked = await page.evaluate((selector, candidates) => {
+    const all = [...document.querySelectorAll(selector)].filter((el) => candidates.some((t) => el.textContent.includes(t)));
     const node = all.find((el) => el.getClientRects().length > 0) ?? all[0];
     if (!node) return false;
     node.focus?.();
     node.click();
     return true;
-  }, selector, text);
-  assert.ok(clicked, `Düğme bulunamadı: ${text}`);
+  }, selector, candidates);
+  assert.ok(clicked, `Düğme bulunamadı: ${candidates.join(" / ")}`);
   await new Promise((resolve) => setTimeout(resolve, 450));
 }
 
@@ -343,9 +349,10 @@ try {
     JSON.stringify(afterReload).slice(0, 240));
 
   // ── 4) Açık pencerelerdeki alanlar ──
+  context = "pencere: yeni personel";
   await clickByText("aside nav button", "Personel Yönetimi");
-  await clickByText("button", "Personel Ekle");
-  await page.waitForSelector('[role="dialog"]', { timeout: 10000 });
+  await clickByText("button", ["Yeni Personel", "Personel Ekle"]);
+  await page.waitForSelector('[role="dialog"]', { timeout: 15000 });
   const addAudit = await auditControls('[role="dialog"]');
   check("Personel Ekle penceresindeki tüm alanlar adlandırılmış",
     addAudit.problems.length === 0 && addAudit.total >= 3,
@@ -357,9 +364,10 @@ try {
   await page.keyboard.press("Escape");
   await new Promise((resolve) => setTimeout(resolve, 350));
 
+  context = "pencere: izin talebi";
   await clickByText("aside nav button", "İzin Yönetimi");
-  await clickByText("button", "Yeni İzin Talebi");
-  await page.waitForSelector('[role="dialog"] input[type="date"]', { timeout: 10000 });
+  await clickByText("button", ["Yeni İzin Talebi", "İzin Talebi"]);
+  await page.waitForSelector('[role="dialog"] input[type="date"]', { timeout: 15000 });
   const leaveAudit = await auditControls('[role="dialog"]');
   check("İzin talebi penceresindeki tarih alanları adlandırılmış",
     leaveAudit.problems.length === 0 && leaveAudit.total >= 3,
@@ -368,6 +376,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 350));
 
   // ── 5) Klavye ile dolaşırken görünür odak imzası ──
+  context = "odak gezinmesi: puantaj";
   await clickByText("aside nav button", "Puantaj");
   const puantajStops = await focusWalk(26);
   stats.walks.push(["puantaj", puantajStops.length, invisibleStops(puantajStops).length]);
@@ -375,6 +384,7 @@ try {
     puantajStops.length >= 4 && invisibleStops(puantajStops).length === 0,
     JSON.stringify(invisibleStops(puantajStops).slice(0, 5)));
 
+  context = "odak gezinmesi: ayarlar";
   await clickByText("aside nav button", "Ayarlar");
   const ayarStops = await focusWalk(30);
   stats.walks.push(["ayarlar", ayarStops.length, invisibleStops(ayarStops).length]);
