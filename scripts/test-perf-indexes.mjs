@@ -136,6 +136,43 @@ check("Runtime DDL ifadeleri güvenli biçimde bölünüyor",
   statements.length === (runtimeDdl.match(/;/g) ?? []).length && statements.every((x) => !x.includes(";")),
   `${statements.length} ifade`);
 
+// ── A2) 15. tur: okuma yollarında tablo taraması / karesel erişim yok ──────
+// Bunlar ölçülmüş bulgulardı (P-8, P-9): filtresiz `SELECT` tüm tabloyu
+// indiriyordu, hücre başına `find/filter` ise kişi × gün × satır sayıyordu.
+// Kaynak düzeyindeki bekçi, geri dönüşü CI'da yakalar.
+{
+  const leavesRoute = readFileSync(path.join(root, "src", "app", "api", "leaves", "route.ts"), "utf8");
+  check("İzin ucu filtresiz tablo taraması yapmıyor",
+    !/await db\.select\(\)\.from\(leaveRequests\)(?!\s*\.where)/.test(leavesRoute)
+      && /if \(!targetIds\.length\) return/.test(leavesRoute),
+    "filtresiz select bulundu veya boş filtre erken dönmüyor");
+
+  const exportLib = readFileSync(path.join(root, "src", "lib", "server", "export.ts"), "utf8");
+  const cellScans = [
+    /entries\.find\(/, /schedules\.filter\(/, /leaves\.some\(/, /overrides\.find\(/,
+    /assignments\.filter\(/, /people\.find\(/,
+  ].filter((re) => re.test(exportLib));
+  check("Dışa aktarımda hücre başına tam liste taraması yok",
+    cellScans.length === 0, cellScans.map((re) => re.source).join(" · "));
+
+  // Yorum satırları "eski hâl şöyleydi" diye örnek veriyor; bekçi **kodu** denetler.
+  const codeOnly = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const coreLib = codeOnly(readFileSync(path.join(root, "src", "lib", "server", "core.ts"), "utf8"));
+  const peopleRoute = codeOnly(readFileSync(path.join(root, "src", "app", "api", "personnel", "route.ts"), "utf8"));
+  check("Sıcak okuma yolları köprü listesini Map ile grupluyor",
+    /groupAssignments\(/.test(coreLib) && /groupAssignments\(/.test(peopleRoute)
+      && !/assignments\.filter\(/.test(coreLib) && !/assignments\.filter\(/.test(peopleRoute),
+    "groupAssignments kullanılmıyor");
+
+  const rosterLib = codeOnly(readFileSync(path.join(root, "src", "lib", "server", "roster.ts"), "utf8"));
+  const batchSites = [/\.values\(pending\)/, /\.values\(copied\)/, /\.values\(planned\)/]
+    .filter((re) => re.test(rosterLib)).length;
+  // Tek sütun ekleme (insertColumn) satır bazlı kalabilir; dönem kurulumu
+  // (ensureColumns) ve şablon uygulama (replaceColumns) toplu yazmalı.
+  check("Nöbet sütunu kurulumu ve şablon uygulaması toplu INSERT yazıyor",
+    batchSites === 3, `${batchSites}/3 toplu yazım noktası`);
+}
+
 // ── B) Veritabanındaki durum + açılış güvencesi ────────────────────────────
 console.log("\n· İndeksler veritabanında duruyor ve açılışta yeniden kuruluyor");
 

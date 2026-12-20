@@ -1016,21 +1016,112 @@ Postgres sessizce yoksayıyor) kontrol ediyor. Kapanışta veritabanını eksik
 indeksle bırakmıyor. `package.json` → `test:perf-indexes`, `validation.yml` →
 "Süit: perf-indexes" adımı (sayfa derlemesinden **önce**, standalone varken).
 
-### P-7 · Açık kalan performans maddeleri (bu turun kapsamı dışında)
+### P-7 · 14. turun kalan maddeleri — ✅ 15. turda KAPATILDI (bkz. P-8…P-12)
 
 - `GET /api/leaves` **filtresiz** çağrıldığında tüm talep geçmini geri döndürüyor:
   **2.638 KB / 177 ms** (40 kişi filtreli: 264 KB / 61 ms). Uç, istemci
   personel listesiyle çağrıldığı için pratikte görünmüyor; ancak doğrudan
   çağrıya karşı sınırı yok (`personnel=` 40.000 id ile 431 üretiyor — istek
   başlığı sınırı, sunucu sağlam).
-- `GET /api/personnel?dept=` **filtreyi uygulamıyor**: servis filtreli istek de
-  tüm listeyi (201 KB) döndürüyor. Yanıt süresi sorun değil (70 ms), isabet
-  oranı sorun — istemci kendi süzüyor.
+- ~~`GET /api/personnel?dept=` **filtreyi uygulamıyor**~~ — **15. turda
+  geri alındı: ölçüm artefaktı.** Uç hiç `dept` parametresi söz vermemişti
+  (`export async function GET()` imzasında istek bile yoktu), sorguyu
+  bilinçli olarak yok sayıyordu. Yerine gerçek kusur bulundu: aynı ucun köprü
+  gruplaması kareseldi → **P-9**.
 - `recalcNobetHours()` ilk açılışta (boş bayrak) tüm `shift_schedules` +
   NOBET girişlerini okuyup satır satır `UPDATE` ediyor; tek seferlik ve bayraklı
   olduğu için sıcak yolda değil, ama 125k satırda gözle görülür yavaşlık üretiyor.
 - `ensureColumns()` 3. adımı grup düzenini kopyalarken satır başına `INSERT`
-  yapıyor (tohumlamada 12 kayıt; büyük şablonlarda ölçülmedi).
+  yapıyor (tohumlamada 12 kayıt; büyük şablonlarda ölçülmedi) → **P-11**.
+
+### P-8 · Filtresiz izin isteği tüm tabloyu indiriyordu ve boş servis yanlış küme gösteriyordu — ✅ DÜZELTİLDİ (15. tur)
+
+`GET /api/leaves` içindeki `ids.length ? where(inArray) : select()` dalı,
+filtre verilmeyen her çağrıda **tüm `leave_requests` tablosunu** taşıyordu.
+Ölçülen: **2.638 KB / 177 ms** (40 kişi filtreli: 264 KB). Görünen etkisi daha
+ağır: bir serviste personel yoksa (veya liste boş gelirse) İzinler ekranı
+**diğer servislerin izinlerini** gösteriyordu — yani bir veri izolasyonu
+kusuruydu, yalnızca performans değil.
+
+Yeni davranış (`src/app/api/leaves/route.ts`):
+- **`dept=<servis id>`** eklendi: servisin aktif personnelini sunucu çözüyor
+  (`departmentStaffIds` — birincil servis ∪ köprü ataması, istemcideki
+  `personnelInDepartment` kuralıyla birebir aynı küme).
+- **Filtre yoksa boş liste** dönüyor; `personnel=` boşsa da aynı.
+- `personnel=` en fazla **400 id** alabiliyor (400 üstü → 400 ve mesaj
+  `dept` kullanımına yönlendiriyor); UUID olmayan id → 400. 401 id'lik bir URL
+  zaten Node'un ~16 KB başlık tavanına takılıp **431** üretiyordu; artık
+  uygulama kendi sınırını Türkçe mesajla söylüyor.
+- İstemci (`LeavesPage.tsx`) artık id listesi taşımak yerine tek parametre
+  gönderiyor: `?dept=<id>`.
+
+Ölçülen sonra: filtresiz **13 B / 0 kayıt** · `dept` ile 600 kayıt **39 ms** ·
+401 id → **400** · 350 id → 200 · olmayan servis → `[]`.
+
+### P-9 · Dışa aktarımda hücre başına tam liste taraması (karesel erişim) — ✅ DÜZELTİLDİ (15. tur)
+
+Excel/CSV üretimi her hücre için kaynak listeyi baştan tarıyordu:
+`entries.find(...)`, `schedules.filter(...)`, `leaves.some(...)`,
+`overrides.find(...)`, `people.find(...)`. Karmaşıklık
+**kişi × gün × satır**. 260 kişilik ölçekte görünüyordu ama ucuz değildi:
+puantaj dışa aktarımı 0,54 s. `src/lib/group-index.ts` (yaprak modül)
+içindeki `groupBy` / `indexFirst` ile tek geçişte dizin kuruluyor;
+`indexFirst` **`find` ile aynı satırı** verdiği için çıktı değişmiyor.
+
+- Mikroölçüm (1.000 kişi × 30 gün, 5.000 puantaj + 5.000 nöbet satırı,
+  30.000 hücre): eski desen ≈ **2.976 ms**, yeni desen dizin kurulumu dâhil
+  **35 ms** (≈ **86×**), eşleşme sayıları birebir aynı (54 = 54).
+- Canlı doğrulama: aynı veritabanında (`400 personel / 78.250 nöbet`) dört
+  dışa aktarım ucu **bayt bayt aynı** çıktı —
+  `puantaj.csv`, `nobet.csv`, `izinler.csv`, `personel.csv` (md5 eşitliği).
+- `getBootstrap()` ve `GET /api/personnel` de aynı hastalıktan mustaripti:
+  `assignments.filter(a => a.personnelId === p.id)` kişi başına tüm köprüyü
+  tarıyordu (5.000 kişi × 6.000 atama ≈ 30 milyon karşılaştırma).
+  Artık `groupAssignments()` ile tek geçiş.
+
+### P-10 · Açılıştaki nöbet göçü satır satır UPDATE ediyordu — ✅ DÜZELTİLDİ (15. tur)
+
+`recalcNobetHours()` kurulum başına **bir kez** çalışıyor ama 78.250 NOBET
+satırının tamamı değişmesi gerekiyorsa satır başına tek SQL gönderiyordu.
+Ölçülen (TCP, gerçekçi veri): 600 tekil UPDATE **26,4 s** →
+125.000 satıra ölçeklenince **~1,5 saat**. Panel bu süre boyunca açılmıyor,
+istemci zaman aşımına düşüyor ve göç yarım kaldığı için bayrak düşmüyor:
+**her açılışta baştan** deneniyordu.
+
+Yeni yol: `(kişi, gün)` toplama JS'te kalıyor (kural tek kaynakta), yazma
+`updateTimesheetHoursBulk()` ile **500'lük kovalarda tek deyim**
+(`UPDATE ... FROM (VALUES ...)` + `IS DISTINCT FROM`). Ayrıca çizelge okuması
+yalnızca NOBET girişi olan çiftlerle sınırlanıyor ve aynı (başlangıç, bitiş)
+çifti için net saat bir kez hesaplanıyor.
+
+Ölçülen: işaret silinip panel gerçekten yeniden başlatıldı →
+**78.250 satırlık göç `GET /api/bootstrap` içinde 2,19 s**; ikinci açılış
+**0,079 s** (işaret var, DDL/göç tekrarlanmıyor).
+
+### P-11 · Dönem sütun kurulumu ve şablon uygulaması satır satır INSERT ediyordu — ✅ DÜZELTİLDİ (15. tur)
+
+`ensureColumns()` adım 2/3 ve `replaceColumns()` her sütun için ayrı
+`INSERT` gönderiyordu; 60 vardiya limitli bir şablon = 60 gidiş-dönüş
+(TCP'de tur başına ~40 ms ölçüldü) ve ay ekranını açan ilk istekte ~2,4 s.
+Üç nokta da tek `INSERT ... VALUES (...),(...)` oldu. `replaceColumns()`
+`RETURNING` sırası garanti edilmediği için satırları `key` ile eşleştirip
+çağıranın beklediği sırayı koruyor.
+
+### P-12 · Yalnızca köprü ataması gönderen `PATCH /api/personnel` 500 üretiyordu — ✅ DÜZELTİLDİ (15. tur)
+
+Ana departman seçim listesinde zaten varsa `patch` boş kalıyor ve
+drizzle `set({})` için **"No values to set"** fırlatıyordu → 500.
+Panelin kendi formu hep başka alan da gönderdiği için kullanıcıya
+yansımıyordu; API'yi kullanan herkes 500 alıyordu. Artık güncellenecek
+alan yoksa kayıt okunarak döndürülüyor. Smoke süitinde doğrudan kontrolü var.
+
+### P-13 · Kaynak düzeyi bekçiler — `test-perf-indexes.mjs` 58 → **62 kontrol**
+
+Yeni kontroller: izin ucu filtresiz `SELECT` yapmıyor ve boş filtreyi erken
+döndürüyor; `export.ts` içinde hücre başına `find/filter/some` deseni kalmadı;
+sıcak okuma yolları `groupAssignments()` kullanıyor; nöbet sütunu kurulumu ve
+şablon uygulaması üç toplu yazım noktasını da koruyor. Yorum satırları
+denetim dışı (`codeOnly`) — "eski hâl şöyleydi" notları bekçiyi düşürmesin.
 
 ---
 
@@ -1162,9 +1253,20 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     **P-6** ile kalıcılaştırıldı, **P-7** açık madde olarak yazıldı. Özet:
     `PATCH /api/roster/columns` **14,99 s → 0,28 s**, `DELETE /api/departments`
     **4,877 s → 0,50 s**, 20 yeni indeks, açılışta otomatik şema güvencesi,
-    Pages ilk yükü **1,9 MB → 1,38 MB**. Kalan: **P-7** maddeleri (`/api/leaves`
-    filtresiz yanıt, `/api/personnel?dept=` filtresi, `recalcNobetHours` ve
-    `ensureColumns` toplulaştırması) — hiçbiri kullanıcı yolunda bekleme üretmiyor.
+    Pages ilk yükü **1,9 MB → 1,38 MB**. Kalan: **P-7** maddeleri — 15. turda
+    kapatıldı, bkz. madde 16.
+16. ~~**Kalan: P-7 maddeleri**~~ **KAPATILDI (15. tur)** — 14. tur kapanışında
+    "kullanıcı yolunda bekleme üretmiyor" denilen maddelerden biri aslında
+    **yanlış küme gösteren bir ekran**tı: filtresiz `GET /api/leaves` tüm tabloyu
+    indiriyor, boş bir servisin İzinler ekranı diğer servislerin izinlerini
+    gösteriyordu (**P-8**). Ayrıca dışa aktarımın karesel hücre erişimi
+    (**P-9**, mikroölçümde ~86×), açılıştaki nöbet göçünün satır satır UPDATE'i
+    (**P-10**, 78.250 satırda ~1,5 saat → **2,19 s**), dönem kurulumunun satır
+    bazlı INSERT'leri (**P-11**) ve yalnızca köprü ataması gönderen `PATCH`'in
+    ürettiği 500 (**P-12**) kapandı. Bekçiler **P-13** ile kaynağa kondu;
+    `?dept=` iddiası bir ölçüm artefaktı olduğu için **geri alındı**.
+    **Kod tarafında açık madde yok**; kalan iki adım kullanıcıda (Dependabot
+    ayarı, `cross-spawn` `override`'ı).
 
 ---
 
@@ -1204,6 +1306,18 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **15. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 148 sunucu + 112 köprü +
+  **62 performans** + 52 yedek bütünlüğü + 21 settings-api + 29 backup-roundtrip +
+  42 dönem kilidi + 52 yönetici parolası + 79 özel grup + 8 açılış =
+  **605 kontrol, 0 başarısız**; `tsc --noEmit`, `eslint src scripts`, `next build`,
+  `pages:build` + `pages:test` ve `drizzle-kit generate` ("No schema changes") temiz.
+  **Çıktı eşitliği kanıtı:** dışa aktarım refactorü dört uçta da (puantaj, nöbet,
+  izinler, personel) **bayt bayt aynı** CSV üretti — hız için davranış değişmedi.
+  Göç iyileştirmesi gerçek bir yeniden başlatmayla ölçüldü: işaret silinip
+  `standalone` süreç doğuruldu, **78.250 NOBET satırı `GET /api/bootstrap` içinde
+  2,19 s**'de yeniden hesaplandı; ikinci açılış 0,079 s (göç tekrarlanmıyor).
+  Karesel erişim mikroölçümü `.artifacts/perf-export.mjs`, göç ölçümü
+  `.artifacts/perf-recalc.mjs` (ikisi de gitignore kapsamında, depoya girmez).
 - **14. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 130 sunucu + 109 köprü +
   **58 performans** + **52 yedek bütünlüğü** + 21 settings-api + 29 backup-roundtrip +
   42 dönem kilidi + 52 yönetici parolası + 79 özel grup + 8 açılış kontrolü =

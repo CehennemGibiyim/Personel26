@@ -30,6 +30,20 @@ Hedef PC’de **`Personel26.exe`** dosyasına çift tıklayın. Kısa bir “Per
 
 Verileriniz `data\` klasöründedir; SQL yedekleri varsayılan olarak kurulum klasöründeki `backups\` dizininde toplanır (son 7 gün saklanır). **Ayarlar → Yedekleme & Veritabanı → SQL yedek klasörü → Klasörü değiştir** ile farklı bir disk veya ağ klasörü seçebilirsiniz; seçim `data\backup-folder.json` dosyasında saklanır ve tüm yedekler (elle, otomatik, kapanış, güvenlik) oraya yazılır. **Varsayılana döndür** düğmesi kurulum klasöründeki `backups` dizinine geri alır. Durdurma sırasında son bir yedek otomatik alınır. Paneldeki **Yedekleme** sayfasında klasör yolu gösterilir; listedeki bir SQL dosyasını **Geri yükle** ile tek tıkla döndürebilirsiniz (önce güvenlik yedeği alınır). Tüm kurulumu taşımak için `data\` ve `backups\` klasörlerini birlikte kopyalayın.
 
+### Excel ve açılış hızı (15. tur)
+
+Panelin Excel/CSV üretimi ve ilk açılışı gerçekçi ölçekte yeniden yazıldı:
+dışa aktarma artık her hücre için tüm listeyi taramıyor, nöbet göçü satır satır
+değil toplu çalışıyor. Doğrudan fark edeceğiniz iki nokta:
+
+- **Büyük aylarda dışa aktarma hızlı.** Aynı dosyalar üretiliyor (çıktı
+  bayt bayt doğrulandı), yalnızca bekleme süresi kısaldı.
+- **Eski bir kurulumu yeni sürümle açtığınızda ilk açılış kısa sürer.**
+  Nöbet saatlerinin yeniden hesabı 78.000 satırda ~1,5 saat yerine ~2 saniye
+  içinde bitiyor; panel açılmadan bekleyen bir istek zaman aşımına düşerse
+  göç yarım kalır ve sonraki açılışta tekrar denenirdi — artık öyle bir
+  gereksinim yok.
+
 ### Sürüm yükseltme: şema kendiliğinden güncellenir
 
 Bu sürümle panonun sıcak sorguları **20 yeni performans indeksi** kullanıyor.

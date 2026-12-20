@@ -1,9 +1,9 @@
 import { db } from "@/db";
 import { leaveRequests, personnel } from "@/db/schema";
 import { and, eq, inArray, lte, gte } from "drizzle-orm";
-import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
+import { applyLeaveToTimesheet, departmentStaffIds, removeLeaveFromTimesheet } from "@/lib/server/core";
 import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
-import { checkTextFields, requireIsoDate, requireUuid, TEXT_LIMITS } from "@/lib/validate";
+import { badRequest, checkTextFields, requireIsoDate, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
 import { denyLockedRange } from "@/lib/server/period-lock";
@@ -23,13 +23,46 @@ const STATUS_LABEL: Record<string, string> = {
   CANCELLED: "İptal edildi",
 };
 
+/**
+ * `personnel=` filtresinde kabul edilen en çok id.
+ *
+ * Sınır 400: Node istek başlığı tavanı (~16 KB) nedeniyle bundan sonra istek
+ * uygulamaya hiç ulaşmıyor (431). Tüm servisi istemek için `dept` var.
+ */
+const LEAVE_IDS_MAX = 400;
+
+/**
+ * İzin taleplerini okur.
+ *
+ * İki filtre biçimi vardır ve **ikisi de verildiğinde `dept` önceliklidir**:
+ *   • `dept=<servis id>` — sunucu, servisin aktif personelini kendi çözer
+ *     (`departmentStaffIds`). Ekranın gönderdiği yüzlerce id'lik URL'e gerek kalmaz.
+ *   • `personnel=<id,id,…>` — en çok `LEAVE_IDS_MAX` id.
+ *
+ * Filtre yoksa **boş liste** döner. Eski davranış tüm tabloyu indiriyordu
+ * (ölçüldü: 4.800 kayıt / 2.638 KB / 177 ms) ve boş bir servisin ekranı
+ * diğer servislerin izinlerini gösteriyordu — yani hem gereksiz yük hem de
+ * yanlış küme.
+ */
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
+    const deptParam = (url.searchParams.get("dept") ?? "").trim();
     const ids = (url.searchParams.get("personnel") ?? "").split(",").filter(Boolean);
-    const rows = ids.length
-      ? await db.select().from(leaveRequests).where(inArray(leaveRequests.personnelId, ids))
-      : await db.select().from(leaveRequests);
+    if (deptParam) requireUuid(deptParam, "servis");
+    if (ids.length > LEAVE_IDS_MAX) {
+      badRequest(`personel filtresi en fazla ${LEAVE_IDS_MAX} id alabilir (şu an ${ids.length}). `
+        + "Tüm servis için dept=<servis id> kullanın.");
+    }
+    for (const id of ids) requireUuid(id, "personel");
+
+    let targetIds: string[];
+    if (deptParam) targetIds = await departmentStaffIds(deptParam);
+    else targetIds = ids;
+    if (!targetIds.length) return Response.json({ leaves: [] });
+
+    const rows = await db.select().from(leaveRequests)
+      .where(inArray(leaveRequests.personnelId, targetIds));
     rows.sort((a, b) => (b.createdAt?.toString() ?? "").localeCompare(a.createdAt?.toString() ?? ""));
     return Response.json({ leaves: rows });
   } catch (e) {

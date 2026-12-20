@@ -232,6 +232,10 @@ export async function ensureColumns(deptId: string, year: number, month: number,
       groups.get(gk)!.push(r);
     }
     let pos = 0;
+    const pending: {
+      departmentId: string; periodYear: number; periodMonth: number; staffGroup: StaffGroup;
+      key: string; service: string; shiftLabel: string; startTime: string; endTime: string; position: number;
+    }[] = [];
     for (const [gk, items] of groups) {
       const rep = items[0];
       const start = rep.startTime ?? "08:00";
@@ -257,11 +261,14 @@ export async function ensureColumns(deptId: string, year: number, month: number,
         await db.update(shiftSchedules).set({ columnKey: key }).where(inArray(shiftSchedules.id, items.map(x => x.id)));
       }
       taken.add(key);
-      await db.insert(dutyColumns).values({
+      pending.push({
         departmentId: deptId, periodYear: year, periodMonth: month, staffGroup: group,
         key, service: svc, shiftLabel: label, startTime: start, endTime: end, position: pos++,
-      }).onConflictDoNothing();
+      });
     }
+    // Tek INSERT: her grup için ayrı gidiş-dönüş, ay ekranını açan ilk
+    // istekte 6–10 tur demekti (TCP'de tur başına ~40 ms ölçüldü).
+    if (pending.length) await db.insert(dutyColumns).values(pending).onConflictDoNothing();
     return getColumns(deptId, year, month, group);
   }
 
@@ -273,15 +280,17 @@ export async function ensureColumns(deptId: string, year: number, month: number,
   if (latest.length) {
     const ly = latest[0].periodYear, lm = latest[0].periodMonth;
     const layout = latest.filter(c => c.periodYear === ly && c.periodMonth === lm);
-    for (const c of layout) {
+    const copied = layout.map((c) => {
       const key = uniqueKey(c.key, taken);
       taken.add(key);
-      await db.insert(dutyColumns).values({
+      return {
         departmentId: deptId, periodYear: year, periodMonth: month, staffGroup: group,
         key, service: c.service, shiftLabel: c.shiftLabel,
         startTime: c.startTime, endTime: c.endTime, position: c.position,
-      }).onConflictDoNothing();
-    }
+      };
+    });
+    // Kopyalama en fazla 30 satır, ama her biri ayrı tur: tek INSERT yeterli.
+    if (copied.length) await db.insert(dutyColumns).values(copied).onConflictDoNothing();
     return getColumns(deptId, year, month, group);
   }
 
@@ -338,7 +347,10 @@ export async function replaceColumns(
   if (!cols.length) return [];
   const others = await getColumns(deptId, scope.year, scope.month);
   const taken = new Set(others.map(c => c.key));
-  const created: DutyColumn[] = [];
+  const planned: {
+    departmentId: string; periodYear: number; periodMonth: number; staffGroup: StaffGroup;
+    key: string; service: string; shiftLabel: string; startTime: string; endTime: string; position: number;
+  }[] = [];
   let pos = 0;
   for (const c of cols) {
     const svc = c.service.trim() || "Genel Servis";
@@ -349,14 +361,18 @@ export async function replaceColumns(
     const label = c.shiftLabel.trim() || `${startTime}–${endTime}`;
     const key = uniqueKey(dutyColumnKey(svc, label), taken);
     taken.add(key);
-    const ins = await db.insert(dutyColumns).values({
+    planned.push({
       departmentId: deptId, periodYear: scope.year, periodMonth: scope.month, staffGroup: group,
       key, service: svc, shiftLabel: label,
       startTime, endTime, position: pos++,
-    }).returning();
-    created.push(ins[0]);
+    });
   }
-  return created;
+  // 60 sütunluk bir şablon eskiden 60 ayrı INSERT ediyordu (~2,4 s).
+  // RETURNING sırası garanti edilmediği için satırlar key ile eşleştirilir.
+  const inserted = await db.insert(dutyColumns).values(planned).returning();
+  type Row = (typeof inserted)[number];
+  const byKey = new Map<string, Row>(inserted.map((row) => [row.key, row]));
+  return planned.map((c) => byKey.get(c.key)).filter((row): row is Row => Boolean(row));
 }
 
 // ═════════════════════════════════════════════════════════════
@@ -470,7 +486,10 @@ export async function createDraft(deptId: string, year: number, month: number, o
     preByDay.get(s.scheduleDate)!.add(s.personnelId);
   });
 
-  const counts = new Map<string, number>(roster.map(p => [p.id, existing.filter(s => s.personnelId === p.id).length]));
+  // Kişi başına sayım: eski hâl roster × existing sayıyordu (400 × 78.000).
+  const existingCounts = new Map<string, number>();
+  for (const s of existing) existingCounts.set(s.personnelId, (existingCounts.get(s.personnelId) ?? 0) + 1);
+  const counts = new Map<string, number>(roster.map(p => [p.id, existingCounts.get(p.id) ?? 0]));
   const lastDay = new Map<string, number>();
   existing.forEach(s => {
     const d = Number(s.scheduleDate.slice(8, 10));

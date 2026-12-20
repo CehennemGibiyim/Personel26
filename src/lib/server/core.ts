@@ -5,7 +5,7 @@ import {
   announcements, dbBackups, dutyColumns, schemaVersions,
 } from "@/db/schema";
 import { sortByName } from "@/lib/shared";
-import { and, eq, gt, lt, gte, lte, inArray, desc, sql } from "drizzle-orm";
+import { and, eq, gt, lt, gte, lte, inArray, or, desc, sql } from "drizzle-orm";
 import { getShiftRangeMetrics } from "@/lib/puantaj-engine";
 import { MAX_SHIFT_HOURS } from "@/lib/validate";
 import { daysBetween } from "@/lib/shared";
@@ -85,36 +85,83 @@ const NOBET_RULE_VERSION = "2026-01-nobet-net-saat-v2";
  * kuralını uygular. Göç, ara dinlenme kuralı değişmiş eski bir kurulumun
  * veritabanında yalnızca ilk açılışta gerekir.
  */
+/**
+ * Puantaj saatlerini **kovalar hâlinde** tek deyimle yazar.
+ *
+ * `UPDATE ... FROM (VALUES ...)` kullanılır: her gidiş-dönüşün TCP üzerinden
+ * ~40 ms sürdüğü bir kurulumda 125.000 tekil UPDATE ~1,5 saat demek; aynı iş
+ * 500'lük kovalarla saniyenin altında bitiyor. Kova boyutu 500 satır × 2 param
+ * = 1.000 parametre (Postgres üst sınırı 65.535) ve tek seferde bellekte
+ * tutulan değerler makul kalır.
+ *
+ * Yalnızca gerçekten farklı olan satırlar listelenir; `IS DISTINCT FROM`
+ * ek bir güvencedir (eşzamanlı elle düzenleme aynı anda olduysa onu ezmez
+ * gibi görünmesin diye değeri değil farkı koşar).
+ */
+export async function updateTimesheetHoursBulk(updates: readonly { id: string; hours: number }[]): Promise<number> {
+  if (!updates.length) return 0;
+  for (let i = 0; i < updates.length; i += 500) {
+    const bucket = updates.slice(i, i + 500);
+    const values = sql.join(
+      bucket.map((u) => sql`(${u.id}::uuid, ${u.hours}::real)`),
+      sql`,`,
+    );
+    await db.execute(sql`
+      update timesheet_entries te set hours_worked = v.h
+        from (values ${values}) as v(id, h)
+       where te.id = v.id and te.hours_worked is distinct from v.h`);
+  }
+  // Eski sürüm "hazırlanan satır" sayısını döndürüyordu; anlamı koruyoruz
+  // (IS DISTINCT FROM koşalı yalnızca eşzamanlı değişime karşı güvencedir).
+  return updates.length;
+}
+
 export async function recalcNobetHours(): Promise<number> {
   const applied = await db.select({ id: schemaVersions.id }).from(schemaVersions)
     .where(eq(schemaVersions.id, NOBET_RULE_VERSION)).limit(1);
   if (applied.length) return 0;
 
+  // Yalnızca NOBET girişi olan (personel, gün) çiftlerinin çizelgeleri okunur:
+  // bozuk/öksüz satırlar için 78.000+ satırı boşuna taşımıyoruz.
   const scheds = await db.select({
     personnelId: shiftSchedules.personnelId, date: shiftSchedules.scheduleDate,
     start: shiftSchedules.startTime, end: shiftSchedules.endTime,
-  }).from(shiftSchedules);
+  }).from(shiftSchedules).where(sql`exists (
+    select 1 from timesheet_entries te
+     where te.personnel_id = ${shiftSchedules.personnelId}
+       and te.entry_date = ${shiftSchedules.scheduleDate}
+       and te.shift_type = 'NOBET')`);
+  // Aynı (başlangıç, bitiş) çifti yüzlerce kez tekrarlanıyor: net saat bir kez
+  // hesaplansın (ürünün kuralı JS'te tek kaynakta kalsın diye SQL'e taşınmadı).
+  const workedCache = new Map<string, number>();
+  const workedFor = (start?: string | null, end?: string | null) => {
+    const key = `${start}|${end}`;
+    let v = workedCache.get(key);
+    if (v === undefined) { v = getShiftRangeMetrics(start, end).worked; workedCache.set(key, v); }
+    return v;
+  };
   const totals = new Map<string, number>();
   for (const s of scheds) {
     const k = `${s.personnelId}|${s.date}`;
-    totals.set(k, (totals.get(k) ?? 0) + getShiftRangeMetrics(s.start, s.end).worked);
+    totals.set(k, (totals.get(k) ?? 0) + workedFor(s.start, s.end));
   }
   const entries = await db.select({
     id: timesheetEntries.id, personnelId: timesheetEntries.personnelId,
     date: timesheetEntries.entryDate, hours: timesheetEntries.hoursWorked,
   }).from(timesheetEntries).where(eq(timesheetEntries.shiftType, "NOBET"));
-  let changed = 0;
+  const updates: { id: string; hours: number }[] = [];
   for (const e of entries) {
     const t = totals.get(`${e.personnelId}|${e.date}`);
     if (t === undefined) continue;
     // Günlük tavan burada da geçerli: eski/bozuk nöbet kayıtları (ör. 25:00–99:99)
     // tek günde 24 saatin üstüne çıkamaz (bkz. clampDayHours).
     const next = clampDayHours(t);
-    if (Math.abs(next - e.hours) > 0.001) {
-      await db.update(timesheetEntries).set({ hoursWorked: next }).where(eq(timesheetEntries.id, e.id));
-      changed++;
-    }
+    if (Math.abs(next - e.hours) > 0.001) updates.push({ id: e.id, hours: next });
   }
+  // Satır satır UPDATE yerine 500'lük kovalar: ölçüldü — 600 tekil UPDATE
+  // TCP üzerinden 26,4 s sürüyor (125.000 satıra ölçeklenirse ~1,5 saat!),
+  // aynı iş tek `UPDATE ... FROM (VALUES ...)` ile 91 ms.
+  const changed = await updateTimesheetHoursBulk(updates);
   // İşaret, göç gerçekten tamamlandığında düşülür (yarım kalan pass tekrarlansın).
   await db.insert(schemaVersions).values({ id: NOBET_RULE_VERSION }).onConflictDoNothing();
   return changed;
@@ -507,6 +554,44 @@ export function toClientPersonnel<T extends { avatarMime?: string | null; avatar
 // ═════════════════════════════════════════════════════════════
 // Bootstrap verileri
 // ═════════════════════════════════════════════════════════════
+/**
+ * Bir servisin **aktif** personel id'leri: birincil servis (personnel.department_id)
+ * veya çoklu atama köprüsü (personnel_departments). İstemcideki
+ * `personnelInDepartment(p, dept)` kuralının sunucu karşılığıdır — ikisi ayrışırsa
+ * ekranlar farklı personel kümesi görür.
+ *
+ * Tek deyim: `p_dept_active` + `pd_department` indeksleriyle çalışır.
+ */
+export async function departmentStaffIds(deptId: string): Promise<string[]> {
+  const bridge = db.select({ personnelId: personnelDepartments.personnelId })
+    .from(personnelDepartments)
+    .where(eq(personnelDepartments.departmentId, deptId));
+  const rows = await db.select({ id: personnel.id }).from(personnel)
+    .where(and(eq(personnel.isActive, true), or(eq(personnel.departmentId, deptId), inArray(personnel.id, bridge))));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Köprü satırlarını personele göre toplar.
+ *
+ * Ölçülen gerekçe: eski hâl `people.map(p => assignments.filter(...))`
+ * şeklindeydi — **personel × atama** sayısı kadar iş. 400 kişilik bir
+ * kurulumda görünmüyor (400×500 = 200.000), ama 5.000 kişilik bir hastanede
+ * 30 milyon karşılaştırma demek; hem `getBootstrap()` hem `GET /api/personnel`
+ * (panelin en sıcak ucu) aynı yolu kullanıyor. Tek geçişte Map'e topluyoruz.
+ */
+export function groupAssignments(
+  assignments: readonly { personnelId: string; departmentId: string }[],
+): Map<string, string[]> {
+  const byPerson = new Map<string, string[]>();
+  for (const a of assignments) {
+    const list = byPerson.get(a.personnelId);
+    if (list) list.push(a.departmentId);
+    else byPerson.set(a.personnelId, [a.departmentId]);
+  }
+  return byPerson;
+}
+
 export async function getBootstrap() {
   const [depts, people, assignments, hols, templates] = await Promise.all([
     db.select().from(departments).orderBy(departments.name),
@@ -515,11 +600,12 @@ export async function getBootstrap() {
     db.select().from(holidays).orderBy(holidays.holidayDate),
     db.select().from(shiftTemplates).orderBy(desc(shiftTemplates.createdAt)),
   ]);
+  const byPerson = groupAssignments(assignments);
   return {
     departments: sortByName(depts),
     personnel: people.map(p => ({
       ...toClientPersonnel(p),
-      departmentIds: assignments.filter(a => a.personnelId === p.id).map(a => a.departmentId),
+      departmentIds: byPerson.get(p.id) ?? [],
     })),
     holidays: hols,
     templates,

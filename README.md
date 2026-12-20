@@ -355,6 +355,15 @@ puantaj hücresi) TCP üzerinden ölçüldü. Üç şey bulunup kapatıldı:
    Windows kurulumunda hiçbir şey yapmanıza gerek yok — eski `data\` klasörünü
    yeni sürümle açmak indeksleri kendiliğinden getirir.
 
+4. **Okuma yolları da toplulaştırıldı.** Excel/CSV üretimi her hücre için
+   kaynak listeyi baştan tarıyordu (`entries.find`, `schedules.filter`,
+   `leaves.some`) — kişi × gün × satır sayısı kadar iş. Artık tek geçişte
+   dizin kuruluyor (1.000 kişi / 30 gün ölçeğinde ~2,9 s → 35 ms) ve
+   **çıktı bayt bayt aynı** (dört uçta doğrulandı). `GET /api/leaves`
+   filtresiz çağrıldığında tüm tabloyu indiriyordu; artık `?dept=<servis id>`
+   ile servis kümesini sunucu çözüyor, filtre yoksa boş liste dönüyor
+   (eski hâl boş bir serviste diğer servislerin izinlerini gösteriyordu).
+
 İstemcide de aynı mantık: Excel motoru (`xlsx`, 423 KB / 142 KB gzip) artık
 yalnızca **aktarım ekranı açılınca** yükleniyor; GitHub Pages sürümünün ilk
 yükü **1,9 MB → 1,38 MB**. Bu bütçe `npm run pages:test` içinde denetlenir,
@@ -363,15 +372,15 @@ geriye dönüş (tekrar statik import) CI'da yakalanır.
 ## Testler
 
 ```bash
-npm run smoke                      # yalıtılmış boş veritabanı: 130 sunucu kontrolü
+npm run smoke                      # yalıtılmış boş veritabanı: 148 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
                                    # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
                                    # · period-lock 42
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 109 kontrol: tarayıcı içi PGlite köprüsü + ilk yük bütçesi (npm run pages:test)
+node scripts/pages-smoke-test.mjs  # 112 kontrol: tarayıcı içi PGlite köprüsü + ilk yük bütçesi (npm run pages:test)
 node scripts/test-backup-integrity.mjs  # 52 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
-npm run test:perf-indexes          # 58 kontrol: indeks mutabakatı + açılış güvencesi + sorgu planı
+npm run test:perf-indexes          # 62 kontrol: indeks mutabakatı + açılış güvencesi + sorgu planı + okuma yolu bekçileri
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?

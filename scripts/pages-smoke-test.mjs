@@ -234,6 +234,15 @@ const { res: leavesRes, data: leaves } = await json(`/api/leaves?personnel=${per
 check("GET /api/leaves 200", leavesRes.status === 200, `durum ${leavesRes.status}`);
 check("İzin kayıtları listelendi", Array.isArray(leaves.leaves));
 
+// P-8: filtresiz istek eskiden **tüm** leave_requests tablosunu indiriyordu
+// (4.800 kayıt / 2,6 MB) — tarayıcıdaki köprüde de aynı route koşuyor.
+const { res: bareRes, data: bareLeaves } = await json("/api/leaves");
+check("GET /api/leaves filtresiz tablo dökümü yapmıyor",
+  bareRes.status === 200 && (bareLeaves.leaves ?? []).length === 0,
+  `${bareLeaves.leaves?.length ?? "?"} kayıt · durum ${bareRes.status}`);
+const { res: badDeptRes } = await json("/api/leaves?dept=abc");
+check("GET /api/leaves?dept= bozuk id 400 dönüyor", badDeptRes.status === 400, `durum ${badDeptRes.status}`);
+
 const { res: leaveCreate, data: leaveCreated } = await json(
   "/api/leaves",
   post({ personnelId: personId, leaveType: "YILLIK", startDate: startD, endDate: `${year}-${pad(month + 1)}-02`, reason: "Duman testi" }),
@@ -248,6 +257,14 @@ if (leaveCreated.leave?.id) {
     void data;
     void stage;
   }
+  // Servis filtresi sunucu tarafında: personelin servisi ile istenince aynı
+  // kayıt görünmeli (istemcideki id listesi artık URL'e yazılmıyor).
+  const personDept = boot.personnel?.[0]?.departmentId
+    ?? (boot.personnel?.[0]?.departmentIds ?? [])[0] ?? deptId;
+  const { res: deptLeaveRes, data: deptLeaves } = await json(`/api/leaves?dept=${personDept}`);
+  check("GET /api/leaves?dept= kaydı servis üzerinden buluyor",
+    deptLeaveRes.status === 200 && (deptLeaves.leaves ?? []).some((l) => l.id === leaveCreated.leave.id),
+    `durum ${deptLeaveRes.status} · ${(deptLeaves.leaves ?? []).length} kayıt`);
   const { data: afterApprove } = await json(`/api/leaves?personnel=${personId}`);
   const approved = afterApprove.leaves?.find((l) => l.id === leaveCreated.leave.id);
   check("PATCH /api/leaves (3 aşamalı onay)", stageOk && approved?.status === "APPROVED", `durum: ${approved?.status}`);
