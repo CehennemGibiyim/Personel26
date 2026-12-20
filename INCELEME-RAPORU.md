@@ -710,7 +710,7 @@ yedek yine de aynı diskte durur.
 | --- | --- |
 | `POST /api/personnel` · `name` = 400.000 karakter | **200, kaydedildi.** Sonrasında `GET /api/personnel` → **1,62 MB**, tek bir `POST /api/backup` yedeği → **2,34 MB** |
 | `POST /api/announcements` · `body` = 200.000 karakter | **200, kaydedildi** — her duyuru listesinde baştan dönüyor |
-| `POST /api/personel-lookup` · 25 MB gövde | gövde **okunup çözümlendi**, yanıt 0,07 s sonra mantık hatasıyla 400 |
+| `POST /api/personel-lookup` · 25 MB gövde | gövde **okunup çözümlendi**, yanıt 0,07 s sonra mantık hatasıyla 400 (Next'in `middlewareClientMaxBodySize` üst sınırı **10 MB** olduğu için sunucu günlüğünde "Only the first 10MB will be available" satırı göründü — yani platform kendi başına **10 MB'a kadar** olan her şeyi okuyor) |
 | `PUT /api/settings` · 400.000 karakter kurum adı | **400** — ayar tarafında zaten sınır vardı (`validateSettings`, 180/1000) |
 
 Yani tek bir şişik kayıt tabloyu açmayı, yedek almayı ve yazdırma görünümünü
@@ -738,6 +738,14 @@ yazım veriye dokunmadı" + tam 150 karakterin kabulü + kalıcı silme + 413) v
 `pages-smoke-test.mjs` 102 → **106** (köprüde alan redleri, normal girdinin
 çalıştığı). `check:deps`, `tsc`, `eslint src scripts`, `next build`, `pages:build`
 temiz; 11. tur toplamı **472 kontrol, 0 başarısız**.
+
+**Platform notu (dürüstlük için):** Next 16 proxy katmanı gövdeyi zaten
+`middlewareClientMaxBodySize` (varsayılan **10 MB**) ile kırpıyor — yani 10 MB'ın
+üstü sessizce kesiliyor, ama 10 MB'ın altındaki her şey (ör. 9 MB'lık bir
+`personnel` yazımı) paneli rahatça şişirebiliyordu. `body-limit.ts` bu yüzden
+**uç bazında ve çok daha dar** (varsayılan 2 MB; yedeme/geri yükleme 64 MB) ve
+istem **kırpılmıyor, 413 ile reddediliyor** — kesik bir gövde sessiz bir veri
+bozulmasıydı, 413 ise kullanıcıya söylenen bir şey.
 
 **Bilinçli sınır:** `Content-Length` gönderilmeyen (parçalı/seçkisiz aktarım)
 isteklerde boyut denetimi atlanır — o yolda alan uzunluk sınırları devreye
