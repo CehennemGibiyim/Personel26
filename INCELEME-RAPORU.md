@@ -995,6 +995,10 @@ kullanılıyor. İstek üzerine `import("xlsx")` (tek `loadXLSX()`, önbellekli)
 `suggestMapping`/`columnLabel` ile saf fonksiyonlara ayrıldı.
 
 - Sunucudan bağımsız ölçüm (`_site/index.html` giriş parçaları): **1,9 MB → 1.378 KB**
+  .html listesi hangi derlemeden gelirse gelsin denetleniyor: Pages çıktı yoksa
+  sunucu derlemesinin giriş parçaları kullanılıyor (CI bu adımı `pages:build`
+  **olmadan** koşuyor — ilk denemede bütçe bloğu bu yüzden düştü, her iki
+  koşul da yerelde doğrulandı).
   ilk yük JS; xlsx çekirdeği (423 KB / **142 KB gzip**) artık giriş listesinde değil.
 - `encode_col` yardımı elle yazıldı (0→A, 26→AA) ki başlık eşleştirme listesini
   çizmek için motorun tamamı yüklenmesin.

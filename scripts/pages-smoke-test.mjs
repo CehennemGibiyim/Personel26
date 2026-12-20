@@ -527,13 +527,25 @@ try {
 // Bütçe, geriye dönüşü (tekrar statik import) yakalar.
 console.log("\n3b) İlk yükleme ağırlığı denetleniyor…");
 {
-  const chunkDir = path.join(root, "_site", "_next", "static", "chunks");
-  const indexPath = path.join(root, "_site", "index.html");
-  if (!existsSync(indexPath) || !existsSync(chunkDir)) {
-    check("İlk yükleme bütçesi denetlenebildi", false, "_site yok — önce `npm run pages:build`");
+  // CI'da bu adım `pages:build` olmadan koşar; o durumda aynı denetim sunucu
+  // derlemesi üzerinden yapılır (giriş parça listesi orada da duruyor).
+  const entryRe = /src="\/_next\/static\/chunks\/([^"]+\.js)"/g;
+  const candidates = [
+    { index: path.join(root, "_site", "index.html"), chunks: path.join(root, "_site", "_next", "static", "chunks") },
+    { index: path.join(root, "_site", "personel.html"), chunks: path.join(root, "_site", "_next", "static", "chunks") },
+    { index: path.join(root, ".next", "server", "app", "index.html"), chunks: path.join(root, ".next", "static", "chunks") },
+    { index: path.join(root, ".next", "server", "app", "personel.html"), chunks: path.join(root, ".next", "static", "chunks") },
+  ].filter((c) => existsSync(c.index) && existsSync(c.chunks)
+    && [...readFileSync(c.index, "utf8").matchAll(entryRe)].length > 0);
+  const build = candidates[0];
+  if (!build) {
+    check("İlk yükleme bütçesi denetlenebildi", false,
+      "_site ve .next ikisi de yok — önce `npm run build` veya `npm run pages:build`");
   } else {
+    const chunkDir = build.chunks;
+    const indexPath = build.index;
     const html = readFileSync(indexPath, "utf8");
-    const entry = [...new Set([...html.matchAll(/src="\/_next\/static\/chunks\/([^"]+\.js)"/g)].map((m) => m[1]))];
+    const entry = [...new Set([...html.matchAll(entryRe)].map((m) => m[1]))];
     const XLSX_MARK = "cptable"; // xlsx çekirdeğinin ayırt edici iç alanı
     const all = readdirSync(chunkDir).filter((name) => name.endsWith(".js"));
     const isCore = (name) => {
@@ -550,7 +562,7 @@ console.log("\n3b) İlk yükleme ağırlığı denetleniyor…");
     check("Excel motoru ayrı (tembel) parça olarak duruyor", coreLazy.length > 0, "chunk bulunamadı");
     check("İlk giriş JS toplamı 1,6 MB altında", totalBytes < 1_600_000,
       `${Math.round(totalBytes / 1024)} KB · ${entry.length} parça`);
-    console.log(`   · ilk yük: ${Math.round(totalBytes / 1024)} KB (${entry.length} parça) · tembel xlsx: ${coreLazy.join(", ") || "—"}`);
+    console.log(`   · ilk yük: ${Math.round(totalBytes / 1024)} KB (${entry.length} parça) · tembel xlsx: ${coreLazy.join(", ") || "—"} · kaynak: ${path.relative(root, path.dirname(indexPath))}`);
   }
 }
 
