@@ -93,7 +93,7 @@ textarea.settings-input { height:auto; min-height:57px; resize:vertical; }
 select.settings-input { appearance:auto; background:#101b2c; cursor:pointer; }
 select.settings-input option { background:#101b2c; }
 .input-with-icon { position:relative; }
-.input-with-icon > span { position:absolute; left:11px; top:10px; color:#657d9a; font-size:10px; pointer-events:none; }
+.input-with-icon > span { position:absolute; left:11px; top:10px; color:#94a3b8; font-size:10px; pointer-events:none; }
 .input-with-icon > input { padding-left:38px; }
 .institution-bottom { display:flex; align-items:center; gap:8px; background:#14203370; border-top:1px solid #233148; padding:13px 22px; color:var(--s-muted); font-size:9px; }
 .institution-bottom b { margin-left:auto; font-size:9px; color:#a9bcd6; font-weight:400; }
@@ -804,16 +804,30 @@ html[data-p26-light="true"] .pui .c-extra { color: #be185d; }
 html[data-p26-light="true"] .pui .c-night { color: #6d28d9; }
 html[data-p26-light="true"] .pui .c-hol { color: #92400e; }
 html[data-p26-light="true"] .week-tab {
-  color: var(--theme-muted);
+  color: #475569;
   border-color: var(--s-line);
   background: color-mix(in srgb, var(--theme-text) 5%, transparent);
 }
 html[data-p26-light="true"] .week-tab:hover { color: var(--theme-text); }
 html[data-p26-light="true"] .week-tab.is-active {
-  color: color-mix(in srgb, var(--theme-accent) 80%, #000);
+  color: var(--theme-text);
   border-color: color-mix(in srgb, var(--theme-accent) 55%, transparent);
   background: color-mix(in srgb, var(--theme-accent) 12%, transparent);
   box-shadow: none;
+}
+/* 19. tur DOM ölçümü: açık temada küçük gün etiketleri 2,68:1'di.
+   Temanın koyu metin rengini kullan, opaklığı düşürerek kontrastı bozma. */
+html[data-p26-theme] .pui .day-head small {
+  color: var(--theme-text) !important;
+  opacity: 1 !important;
+}
+html[data-p26-light="true"] small {
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+html[data-p26-light="true"] .week-tab .week-tab-idx {
+  color: #334155;
+  background: rgba(15, 23, 42, 0.08);
 }
 
 /* Seçili olmayan grup sekmeleri: tema metnine bağlı, okunaklı bir ton */

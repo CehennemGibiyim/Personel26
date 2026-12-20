@@ -99,7 +99,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
                 )}
               >
                 <div className="text-xs font-bold mb-0.5">{staffGroupMeta(g).short}</div>
-                <div className="text-[10px] opacity-70">{staffGroupMeta(g).desc}</div>
+                <div className="text-[10px]">{staffGroupMeta(g).desc}</div>
               </button>
             ))}
           </div>
@@ -117,7 +117,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
                 )}
               >
                 <div className="text-sm font-bold mb-0.5">{t === "MEMUR" ? "Memur" : "İşçi"}</div>
-                <div className="text-[10px] opacity-70">{t === "MEMUR" ? "40 saat / hafta" : "45 saat / hafta"}</div>
+                <div className="text-[10px]">{t === "MEMUR" ? "40 saat / hafta" : "45 saat / hafta"}</div>
               </button>
             ))}
           </div>

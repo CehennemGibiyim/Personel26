@@ -125,9 +125,9 @@ export function Btn({ children, onClick, variant = "ghost", disabled, title, sma
 }) {
   const styles = {
     ghost: "bg-white/5 hover:bg-white/12 border-white/10 text-white/80 hover:text-white",
-    primary: "bg-sky-500/90 hover:bg-sky-400 border-sky-300/30 text-white shadow-lg shadow-sky-950/40",
-    danger: "bg-rose-500/85 hover:bg-rose-400 border-rose-300/30 text-white",
-    success: "bg-emerald-500/85 hover:bg-emerald-400 border-emerald-300/30 text-white",
+    primary: "bg-sky-700/95 hover:bg-sky-600 border-sky-300/30 text-white on-dark shadow-lg shadow-sky-950/40",
+    danger: "bg-rose-700/95 hover:bg-rose-600 border-rose-300/30 text-white on-dark",
+    success: "bg-emerald-700/95 hover:bg-emerald-600 border-emerald-300/30 text-white on-dark",
     amber: "bg-amber-500/85 hover:bg-amber-400 border-amber-300/30 text-amber-950",
   }[variant];
   return (

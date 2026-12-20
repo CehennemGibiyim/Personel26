@@ -585,7 +585,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
                 )}
               >
                 <div className="text-xs font-bold mb-0.5">{staffGroupMeta(g).short}</div>
-                <div className="text-[10px] opacity-70">{staffGroupMeta(g).desc}</div>
+                <div className="text-[10px]">{staffGroupMeta(g).desc}</div>
               </button>
             ))}
           </div>
@@ -601,7 +601,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
                 )}
               >
                 <div className="text-xs font-bold mb-0.5">{PERSONNEL_TYPE_META[t].label}</div>
-                <div className="text-[10px] opacity-70">{PERSONNEL_TYPE_META[t].desc}</div>
+                <div className="text-[10px]">{PERSONNEL_TYPE_META[t].desc}</div>
               </button>
             ))}
           </div>

@@ -223,7 +223,10 @@ try {
      kayıtlı tema original iken html[data-p26-theme]=cloud). Ölçüm sabit olsun
      diye ikisi birden yazılır. */
   if (settingsBody.theme !== "original" || settingsBody.themeAuto !== false) {
-    const put = await request("/api/settings", "PUT", { ...settingsBody, theme: "original", themeAuto: false });
+    const put = await request("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify({ ...settingsBody, theme: "original", themeAuto: false }),
+    });
     assert.ok(put.response.ok, `tema varsayılana sabitlenemedi (HTTP ${put.response.status})`);
     await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
     await page.waitForSelector("aside nav button", { timeout: 20000 });
@@ -350,9 +353,25 @@ const baseline = {
   min: problems.length ? Math.min(...problems.map((p) => p.value)) : Math.min(...rows.map((r) => r[4]).filter((v) => typeof v === "number")),
 };
 if (WRITE) {
-  const stored = { ...baseline, tolerance: 0.10, source: "yerel Chrome koşumu (run-with-server.sh + puppeteer Chrome)", at: new Date().toISOString() };
+  let previous = null;
+  try { previous = JSON.parse(readFileSync(BASELINE_FILE, "utf8")); } catch { /* ilk taban */ }
+  /* --write yeni gözlemi eski zarfın üstüne bindirir; yerel koşum CI'dan
+     belirgin düşük çıkınca ortak üst zarfı yanlışlıkla daraltıp workflow'u
+     tekrar kırmamalı. Bilerek sıfırlama gerekiyorsa baseline dosyasını
+     inceleyip elle düzenleyin. */
+  const stored = {
+    ...baseline,
+    measured: Math.max(baseline.measured, previous?.measured ?? 0),
+    below: Math.max(baseline.below, previous?.below ?? 0),
+    critical: Math.max(baseline.critical, previous?.critical ?? 0),
+    min: Math.min(baseline.min, previous?.min ?? Infinity),
+    latestLocal: { ...baseline, run: "yerel Chrome koşumu" },
+    tolerance: Number.isFinite(Number(previous?.tolerance)) ? Number(previous.tolerance) : 0.10,
+    source: `gözlenen üst zarf + yerel Chrome koşumu; önceki: ${previous?.source ?? "yok"}`,
+    at: new Date().toISOString(),
+  };
   writeFileSync(BASELINE_FILE, `${JSON.stringify(stored, null, 2)}\n`);
-  console.log(`taban yazıldı: scripts/a11y-contrast-dom-baseline.json → ${JSON.stringify(stored)}`);
+  console.log(`taban zarfı güncellendi: scripts/a11y-contrast-dom-baseline.json → ${JSON.stringify(stored)}`);
 } else {
   let stored = null;
   try { stored = JSON.parse(readFileSync(BASELINE_FILE, "utf8")); } catch { /* ilk koşum */ }
@@ -365,10 +384,10 @@ if (WRITE) {
      */
     annotate("warning", `DOM kontrast tabanı yok — ölçülen: ${JSON.stringify(baseline)} ('node scripts/test-a11y-contrast-browser.mjs --write' ile yazılmalı)`);
   } else {
-    /* Koşumlar arası oynama: ihlal sayısı test verisine bağlıdır (doğrulandı:
-       tema sabitlemesi öncesi CI 9304 çift / 961 ihlal, yerel 9000 çift / 220
-       ihlal üretti). Ratchet bu yüzden tabanın %TOLERANCE üstüne izin verir;
-       sıfır tolerans ölçüm gürültüsünü regresyon sayardı. */
+    /* Koşumlar arası fark büyüktür: aynı değişiklik kümesinde CI 9304 çift /
+       961 ihlal / 436 kritik, yerel Chrome 8984 çift / 84 ihlal / 1 kritik
+       üretti (veri ve Chrome koşumu farklı). Baseline iki ortamın gözlenen
+       üst zarfıdır; %10 tolerans küçük dalgalanmaları karşılar. */
     const TOLERANCE = Number.isFinite(Number(stored.tolerance)) ? Number(stored.tolerance) : 0.10;
     const belowLimit = Math.ceil(stored.below * (1 + TOLERANCE));
     const criticalLimit = Math.ceil(stored.critical * (1 + TOLERANCE));

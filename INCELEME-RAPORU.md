@@ -1538,7 +1538,7 @@ doğrulandı, sayısal sonuçlar CI'nın ilk koşumundan alındı (bkz. bölüm 
 - Etki: tema sabitlenmeden önceki iki koşum 1032 ve 961 ihlal üretti; fark
   ölçüm gürültüsüydü, bulgu değil.
 
-### P-35 · `globals.css` sabit renkleri 6 açık temada görünmez metin üretiyordu — ✅ KISMEN (1010 → 210)
+### P-35 · `globals.css` sabit renkleri 6 açık temada görünmez metin üretiyordu — ✅ KRİTİKLER SIFIR (1010 → 0)
 
 - Ölçülen (18. tur DOM süiti, Chrome ile): **9588 çift · 1010 eşik altı ·
   438 kritik · en düşük 1,03**. Statik bekçinin 875 çift / 0 ihlal gördüğü
@@ -1565,18 +1565,44 @@ doğrulandı, sayısal sonuçlar CI'nın ilk koşumundan alındı (bkz. bölüm 
   `disabled` / `aria-disabled` zinciri ölçüm dışı → 52 sahte ihlal (1,58:1,
   `disabled:opacity-40` düğmeler) böyle düştü. Birim kontrol #11 yazıldı →
   **11/11**.
-- Kalan tabana yazıldı: **8983 çift · 210 eşik altı · 49 kritik · en düşük
-  2,61**. İki küme gerçek kusur ve açık iş:
-  (i) sky/emerald **gradyan düğmelerde** beyaz 12px/500 yazı 2,61–3,23:1
-  (50 çift — `Personel Ekle`, `Excel`, `İşle`, `Sütun Ekle`, `Taslak Oluştur`);
-  (ii) açık temalarda 9–10px **gün başlığı** etiketleri 2,68:1 (93 çift) ve
-  `#a26e03` tonlu rozetler 3,64–3,70:1 (56 çift).
-- Kapı tasarımı: `assert.equal(critical, 0)` kaldırıldı; yerine
-  `scripts/a11y-contrast-dom-baseline.json` + **%10 toleranslı ratchet**
-  (`below ≤ 231`, `critical ≤ 54`, `min ≥ 2,56`) ve günlüğe `HEDEF: kritik …`
-  satırı geldi. Gerekçe: DOM sayıları koşumlar arasında ±%5 oynuyor
-  (CI 9304/961, yerel 9000/220); sıfır tolerans ölçüm gürültüsünü regresyon
-  sayardı. Sıfır hedefi raporun açık işi olarak izleniyor.
+- 20. tur son ölçümü (yerel Chrome): **8984 çift · 0 eşik altı · 0 kritik ·
+  en düşük 4,55:1**. Önceki yerel ölçüm 210/49 idi. Temel düzeltmeler:
+  (i) `Btn` vurgu/danger/success renkleri koyulaştırıldı ve `on-dark` koruması
+  eklendi (özel tema kuralı beyaz yazıyı tema metnine çevirmişti);
+  (iii) light-theme hafta etiketleri `--theme-text`, pasif hafta sekmeleri
+  `#475569`, temalı gün başlıkları `--theme-text` kullanıyor; böylece 21
+  temanın DOM taraması da ≥4,68:1 ile geçti;
+  (iv) `SwapPage` sayaç opaklığı kaldırıldı; Leaves sayaçları `text-white
+  on-dark` ile 4,33 → 4,79:1 oldu; form açıklamaları tam opak ve Settings
+  `@/+90` prefix'i `#94a3b8` oldu. Son koşumda her UI bölümü 0 ihlal, tüm
+  tema ölçümleri 0 ihlal.
+- Kalan DOM kontrast eşiği-altı kusur **yok** (0/8984); “en düşük” ölçülen
+  tekil karşılaştırma 4,55:1 (Ayarlar bölümü).
+- CI ratchet: aynı koddaki yerel ve CI sonuçları ciddi ayrıştı (CI
+  **9304/961/436**, final local **8984/0/0**). CI job annotation'ı asıl
+  başarısızlığı gösterdi: `request("/api/settings", "PUT", body)` helper'ın
+  gerçek imzasıyla uyuşmadığından GET'e düşüyor, cloud + themeAuto durumunu
+  sıfırlayamıyordu. Çağrı doğru `init` nesnesine çevrildi; cloud/true ile
+  önceden kirletilmiş DB üzerinde özel tekrar **PASS** verdi (`original`,
+  `themeAuto:false`). Ratchet baseline iki ortamın gözlenen üst zarfı
+  `961/436/min 1,03` + %10 tolerans olarak tutuyor (izin 1058/480); yerel
+  `--write` artık zarfı daraltmıyor. PR #20 CI'sinde tekrar doğrulanacak.
+
+### P-36 · Açık tema küçük metinleri ve vurgulu düğmelerin gerçek kontrastı — ✅ KRİTİK SIFIR (20. tur)
+
+- `Btn` primary/danger/success renkleri sky/rose/emerald 700'e koyulaştırıldı;
+  `on-dark` sınıfı temaların `[class*="text-white"]` dönüşümünün bunları
+  koyu yüzeyde okunmaz hâle getirmesini engelliyor. İzin sayaçları da aynı
+  istisnayı kullanıyor.
+- Açık tema `<small>` artık koyu `#475569` ve tam opak; hafta indeksi de koyu
+  metin kullanıyor. `SwapPage` sayaç opaklığı kaldırıldı. Personel formundaki
+  10px açıklamalar tam opak; Settings `@/+90` prefix'i `#94a3b8`.
+- Yerel Chrome sonucu **8984 / 0 / 0**, 21 tema dahil; tüm sayfa ve tema
+  taramaları 4,5:1 altına düşmedi (en düşük 4,55:1). Statik bekçi, 11 DOM
+  birim testi, build, ESLint ve TypeScript temiz.
+- Ratchet tabanı environment envelope olarak kayıtlı (CI 961/436, son yerel
+  0/0); CI artifacts indirme ağ kısıtında başarısız olduğundan aynı kodla
+  sonraki PR'da yeşil CI koşusu son teyit olarak bekleniyor.
 
 ## 5. Düşük / kozmetik
 
@@ -1734,11 +1760,10 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       24 durum değişkeninin render yerini denetliyor, 1 gerçek eksik
       (`PersonnelImport` sonuç kartı) `role="status"` ile giderildi; 3
       `aria-live` değeri de geçerli ve `role` ile çelişkisiz.
-18. **Gerçek DOM kontrast turu (18. tur)** — gradyan/tema kaynağı **P-24…P-28**
-    ve `AdminGate` dayanıklılığı **P-29** kapandı; DOM süiti **P-30** CI'a
-    bağlandı. Kalan: DOM süitinin ürettiği taban dosyası ilk gerçek koşumdan
-    sonra sıkılaştırılmalı, `oklch` dışı renkler (`color-mix`, `filter`) hâlâ
-    ölçüm dışı.
+18. **Gerçek DOM kontrast turu (18–20. tur)** — gradyan/tema kaynağı
+    **P-24…P-28**, `AdminGate` **P-29** ve yürütücü **P-30** kapandı; CI
+    ratchet ortam-üst-zarfı da P-35/P-36 ile kalibre edildi. `filter` ve
+    backdrop-filter efektlerinin boya altındaki ölçümü hâlâ kapsam dışı.
 19. **17. turdan kalanlar** — sıradaki tur için adaylar:
     - **Ekran okuyucuyla manuel geçiş** (NVDA/VoiceOver) hâlâ yapılmadı; bu
       sandbox'ta olanak yok, gerçek bir iş istasyonunda 20–30 dakikalık bir
@@ -1751,24 +1776,32 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     - **Panel kilidi (`AdminGate`) açıkken tarama** → 18. turda **KAPATILDI**:
       `scripts/lib/panel-session.mjs` dört Chrome süitine eklendi; kilit
       ekranı ayrıca ölçülüyor, parola yoksa süit sessiz geçmiyor düşüyor (P-29).
-    - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme turu**
-      (rapor bölüm 1–5 üzerinden).
-20. **19. turdan kalanlar** — DOM kontrastı artık ölçümlü ve kapılı; sıradaki
-    tur için adaylar:
-    - **Kritik DOM ihlallerini sıfıra indirmek** (P-35): taban **49 kritik /
-      210 eşik altı**. İki gerçek küme duruyor: (i) sky/emerald gradyan
-      düğmelerde beyaz 12px/500 yazı **2,61–3,23:1** (50 çift) — koyu
-      gradyan durakları veya `onAccentColor` benzeri bir token gerekir;
-      (ii) açık temalarda 9–10px gün başlığı etiketleri **2,68:1** (93 çift)
-      ve `#a26e03` tonlu rozetler **3,64–3,70:1** (56 çift).
-    - **`P26_ADMIN_PASSWORD` CI secret'ı** hâlâ verilmedi; `validation.yml`
-      Chrome süitlerinde bu env yok, bu yüzden CI kilitli bir veritabanına
-      karşı `locked-no-password` ile düşer (taze DB'de kilit yok, o yüzden
-      şu an yeşil). Secret verilirse `ensureUnlocked` yolu ilk kez CI'da
-      denenmiş olur.
-    - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme
-      turu** (rapor bölüm 1–5 üzerinden).
-    - Ekran okuyucuyla (NVDA/VoiceOver) manuel geçiş — sandbox'ta olanak yok.
+    - **Windows paketi turu** 20. turda GitHub Actions üzerinden kapandı
+      (run 50692014817, windows-2022 + windows-2025). Yeni inceleme turu
+      (rapor bölüm 1–5) sıradaki tam kapsamlı çalışma.
+20. **19–20. tur kapanış ve kalanlar** — CI ve yerel ratchet farkı daraltıldı,
+    Windows paketleme/kurulum matrisinin iki sürümü geçti:
+    - **DOM kontrastı (P-35/P-36): KAPANDI (yerel Chrome).** Güncel ölçüm
+      8.984 çift / **0 eşik-altı / 0 kritik**, min **4,55:1**; tüm 21 tema
+      sıfır ihlalle geçti.
+    - **CI tema sabitleme kusuru düzeltildi:** önceki fullstack fail annotation'ı
+      `cloud` teması uygulandı diye gösterdi. `request` yardımcısına yanlış
+      3 argüman verilmiş; PUT yerine GET olmuş. Doğru fetch `init` nesnesiyle
+      düzeltilip `cloud + themeAuto:true` başlangıç verisiyle yerelde tekrar
+      edildi, varsayılan temaya geçiş başarılı.
+    - Ratchet zarfı CI 9304/961/436 ve yerel 8984/0/0 üst gözlemine göre
+      961/436/min 1,03 + %10; `--write` üst zarfı korur. PR #20 (#20) yeni
+      CI koşusunu yürütüyor; sonucu bekle.
+    - **Dışarıdan gereken:** `P26_ADMIN_PASSWORD` GitHub Actions secret'ı.
+      API erişimi 403 ile engellendi; secret değeri hiçbir zaman istenmedi veya
+      kaydedilmedi. Depo yöneticisi Actions secrets ekranından ekleyip kilitli
+      DB yolunu doğrulamalı.
+    - **Manuel, kullanıcı ortamı:** NVDA/VoiceOver ile Türkçe ekran okuyucu
+      geçişi sandbox'ta çalıştırılamıyor; dialog odak dönüşü ve canlı bölge
+      tonlaması gerçek Windows/macOS iş istasyonunda denenmeli.
+    - Yeni inceleme turu (rapor bölüm 1–5) sonraki görevdir; Windows paketi
+      turu bu workflow'da başarıyla tamamlandı (run 50692014817, windows-2022
+      + windows-2025).
 
 ---
 

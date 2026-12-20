@@ -128,7 +128,7 @@ export default function SwapPage({
               "px-3 py-1.5 rounded-lg border text-xs font-semibold transition",
               filter === k ? "bg-sky-500/15 border-sky-400/60 text-sky-300" : "bg-white/[.04] border-white/10 text-white/50 hover:text-white"
             )}
-          >{label} <span className="opacity-60">({counts[k] ?? 0})</span></button>
+          >{label} <span>({counts[k] ?? 0})</span></button>
         ))}
       </div>
 
