@@ -1,0 +1,20 @@
+CREATE INDEX "log_created" ON "activity_logs" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "ann_dept" ON "announcements" USING btree ("department_id");--> statement-breakpoint
+CREATE INDEX "ann_created" ON "announcements" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "backup_created" ON "db_backups" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "dc_dept_period_group" ON "duty_columns" USING btree ("department_id","period_year","period_month","staff_group");--> statement-breakpoint
+CREATE INDEX "lr_personnel_status" ON "leave_requests" USING btree ("personnel_id","status");--> statement-breakpoint
+CREATE INDEX "lr_dates" ON "leave_requests" USING btree ("start_date","end_date");--> statement-breakpoint
+CREATE INDEX "p_dept_active" ON "personnel" USING btree ("department_id","is_active");--> statement-breakpoint
+CREATE INDEX "p_group_active" ON "personnel" USING btree ("staff_group","is_active");--> statement-breakpoint
+CREATE INDEX "p_tc_no" ON "personnel" USING btree ("tc_no");--> statement-breakpoint
+CREATE INDEX "pd_department" ON "personnel_departments" USING btree ("department_id");--> statement-breakpoint
+CREATE INDEX "ss_dept_date" ON "shift_schedules" USING btree ("department_id","schedule_date");--> statement-breakpoint
+CREATE INDEX "ss_personnel_date" ON "shift_schedules" USING btree ("personnel_id","schedule_date");--> statement-breakpoint
+CREATE INDEX "swap_requester" ON "shift_swap_requests" USING btree ("requester_id");--> statement-breakpoint
+CREATE INDEX "swap_target" ON "shift_swap_requests" USING btree ("target_personnel_id");--> statement-breakpoint
+CREATE INDEX "swap_requester_shift" ON "shift_swap_requests" USING btree ("requester_shift_id");--> statement-breakpoint
+CREATE INDEX "swap_target_shift" ON "shift_swap_requests" USING btree ("target_shift_id");--> statement-breakpoint
+CREATE INDEX "tpl_dept" ON "shift_templates" USING btree ("department_id");--> statement-breakpoint
+CREATE INDEX "te_date" ON "timesheet_entries" USING btree ("entry_date");--> statement-breakpoint
+CREATE INDEX "wo_dept_period" ON "weekly_overrides" USING btree ("department_id","period_year","period_month");

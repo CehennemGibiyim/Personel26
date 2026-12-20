@@ -9,6 +9,7 @@ import { and, eq, gt, lt, gte, lte, inArray, desc, sql } from "drizzle-orm";
 import { getShiftRangeMetrics } from "@/lib/puantaj-engine";
 import { MAX_SHIFT_HOURS } from "@/lib/validate";
 import { daysBetween } from "@/lib/shared";
+import { PERF_INDEX_SQL, PERF_INDEX_VERSION } from "@/lib/schema-updates";
 
 // ═════════════════════════════════════════════════════════════
 // Bootstrap: uygulamanın ihtiyaç duyduğu temel veriler + lazy seed
@@ -17,11 +18,33 @@ import { daysBetween } from "@/lib/shared";
 
 let seeded = false;
 
+/**
+ * Performans indeksleri — mevcut kurulumlar için açılış güvencesi.
+ *
+ * Yeni kurulumlar indeksleri `drizzle/0001_perf_indexes.sql` ile alır; ama
+ * Windows paketindeki mevcut veritabanları şema güncellemesini elle başlatıyor
+ * (Ayarlar → Veritabanı). İndeks DDL'i **veri değiştirmeyen ve idempotent** bir
+ * eklenti olduğu için açılışta bir kez düşülen sürüm işaretiyle uygulanır:
+ * ölçülen 4,9 saniyelik servis silme ve tam taramalı ay okuması ancak böyle
+ * kapanır. Yalnızca okuma yetkisi olan bağlantılarda sessizce geçer.
+ */
+export async function ensurePerformanceIndexes(): Promise<boolean> {
+  const applied = await db.select({ id: schemaVersions.id }).from(schemaVersions)
+    .where(eq(schemaVersions.id, PERF_INDEX_VERSION)).limit(1);
+  if (applied.length) return false;
+  for (const statement of PERF_INDEX_SQL) await db.execute(sql.raw(statement));
+  await db.insert(schemaVersions).values({ id: PERF_INDEX_VERSION }).onConflictDoNothing();
+  return true;
+}
+
 export async function ensureSeeded(): Promise<void> {
   if (seeded) return;
   const existing = await db.select({ id: departments.id }).from(departments).limit(1);
   if (existing.length > 0) {
     seeded = true;
+    // İndeks güvencesi en önce: aşağıdaki onarım ve göç kendi taramalarını
+    // indekssiz yapmak zorunda kalmasın.
+    await ensurePerformanceIndexes().catch(() => {});
     // (1) Fiziksel olarak olanaksız puantaj saatlerini onar: her açılışta, tek deyim.
     // (2) Nöbet net saat kuralı göçü: YALNIZCA ilk açılışta (bkz. recalcNobetHours).
     // Sıralı çalışırlar: onarımın yazdığı değeri göç hesabı bayat okumasın.
@@ -337,18 +360,107 @@ export async function syncTimesheetFromSchedules(personnelId: string, date: stri
 // ═════════════════════════════════════════════════════════════
 export async function applyLeaveToTimesheet(leave: { personnelId: string; startDate: string; endDate: string; leaveType: string }) {
   const days = daysBetween(leave.startDate, leave.endDate);
-  for (let i = 0; i < days; i++) {
+  const dates: string[] = [];
+  for (let i = 0; i < days; i += 1) {
     const d = new Date(leave.startDate + "T00:00:00Z");
     d.setUTCDate(d.getUTCDate() + i);
-    const date = d.toISOString().slice(0, 10);
-    const existing = await db.select().from(timesheetEntries)
-      .where(and(eq(timesheetEntries.personnelId, leave.personnelId), eq(timesheetEntries.entryDate, date)));
-    if (existing[0]) {
-      await db.update(timesheetEntries).set({ shiftType: leave.leaveType, hoursWorked: 0 }).where(eq(timesheetEntries.id, existing[0].id));
-    } else {
-      await db.insert(timesheetEntries).values({ personnelId: leave.personnelId, entryDate: date, shiftType: leave.leaveType, hoursWorked: 0 });
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  if (!dates.length) return;
+  // Gün gün sorgu yerine aralık tek okunur: 30 günlük bir izin 90 tur
+  // (select+update/insert) yerine 2–3 ifadeye iner. Uzun izinlerde panel
+  // kilitlenmesin diye toplu yazım da gruplanır.
+  const existing = await db.select().from(timesheetEntries).where(and(
+    eq(timesheetEntries.personnelId, leave.personnelId),
+    gte(timesheetEntries.entryDate, dates[0]), lte(timesheetEntries.entryDate, dates[dates.length - 1]),
+  ));
+  const byDate = new Map(existing.map((row) => [String(row.entryDate), row]));
+  const toFlip = existing.filter((row) => dates.includes(String(row.entryDate))).map((row) => row.id);
+  const toCreate = dates.filter((date) => !byDate.has(date))
+    .map((date) => ({ personnelId: leave.personnelId, entryDate: date, shiftType: leave.leaveType, hoursWorked: 0 }));
+  if (toFlip.length) {
+    await db.update(timesheetEntries).set({ shiftType: leave.leaveType, hoursWorked: 0 })
+      .where(inArray(timesheetEntries.id, toFlip));
+  }
+  if (toCreate.length) {
+    await db.insert(timesheetEntries).values(toCreate).onConflictDoNothing();
+  }
+}
+
+/**
+ * Çok hücreli puantaj senkronu: `syncTimesheetFromSchedules` tek (personel,
+ * gün) için 2 okuma + 1 yazım yapıyor. Bir sütunun yeniden adlandırılması ya
+ * da silinmesi yüzlerce hücreyi etkilediği için burada tüm hücreler **iki
+ * okuma + birkaç toplu yazım** ile işlenir.
+ *
+ * Ölçülen (112 hücre, TCP): tek tek ~9,8 s → toplu ~0,2 s.
+ */
+export async function syncTimesheetBulk(pairs: Iterable<{ personnelId: string; scheduleDate: string }>) {
+  const wanted = new Set<string>();
+  const people = new Set<string>();
+  let startD = "", endD = "";
+  for (const pair of pairs) {
+    if (!pair?.personnelId || !pair?.scheduleDate) continue;
+    wanted.add(`${pair.personnelId}|${pair.scheduleDate}`);
+    people.add(pair.personnelId);
+    if (!startD || pair.scheduleDate < startD) startD = pair.scheduleDate;
+    if (!endD || pair.scheduleDate > endD) endD = pair.scheduleDate;
+  }
+  if (!wanted.size) return;
+  const persons = [...people];
+
+  const [scheds, entries] = await Promise.all([
+    db.select().from(shiftSchedules).where(and(
+      inArray(shiftSchedules.personnelId, persons),
+      gte(shiftSchedules.scheduleDate, startD), lte(shiftSchedules.scheduleDate, endD),
+    )),
+    db.select().from(timesheetEntries).where(and(
+      inArray(timesheetEntries.personnelId, persons),
+      gte(timesheetEntries.entryDate, startD), lte(timesheetEntries.entryDate, endD),
+    )),
+  ]);
+
+  const totals = new Map<string, number>();
+  for (const s of scheds) {
+    const key = `${s.personnelId}|${s.scheduleDate}`;
+    if (!wanted.has(key)) continue;
+    totals.set(key, (totals.get(key) ?? 0) + getShiftRangeMetrics(s.startTime, s.endTime).worked);
+  }
+  const byPair = new Map<string, typeof entries[number]>();
+  for (const e of entries) {
+    const key = `${e.personnelId}|${e.entryDate}`;
+    if (wanted.has(key) && !byPair.has(key)) byPair.set(key, e);
+  }
+
+  // Aynı saat değerini alan satırlar tek UPDATE'te toplanır (nöbet saatleri
+  // sınırlı küme: 8, 12, 16…).
+  const updateGroups = new Map<number, string[]>();
+  const deleteIds: string[] = [];
+  const insertRows: { personnelId: string; entryDate: string; shiftType: string; hoursWorked: number }[] = [];
+  for (const key of wanted) {
+    const [personnelId, date] = key.split("|");
+    const total = clampDayHours(totals.get(key) ?? 0);
+    const row = byPair.get(key);
+    if (row) {
+      // Elle girilen/izin kodlu kayıtlara dokunulmaz (elle veri önceliklidir).
+      if (row.shiftType !== "NOBET") continue;
+      if (total > 0) {
+        if (Math.abs(total - row.hoursWorked) > 0.001) {
+          const bucket = updateGroups.get(total) ?? [];
+          bucket.push(row.id);
+          updateGroups.set(total, bucket);
+        }
+      } else deleteIds.push(row.id);
+    } else if (total > 0) {
+      insertRows.push({ personnelId, entryDate: date, shiftType: "NOBET", hoursWorked: total });
     }
   }
+
+  for (const [hours, ids] of updateGroups) {
+    await db.update(timesheetEntries).set({ hoursWorked: hours }).where(inArray(timesheetEntries.id, ids));
+  }
+  if (deleteIds.length) await db.delete(timesheetEntries).where(inArray(timesheetEntries.id, deleteIds));
+  if (insertRows.length) await db.insert(timesheetEntries).values(insertRows).onConflictDoNothing();
 }
 
 export async function removeLeaveFromTimesheet(leave: { personnelId: string; startDate: string; endDate: string; leaveType: string }) {

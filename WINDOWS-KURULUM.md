@@ -30,6 +30,20 @@ Hedef PC’de **`Personel26.exe`** dosyasına çift tıklayın. Kısa bir “Per
 
 Verileriniz `data\` klasöründedir; SQL yedekleri varsayılan olarak kurulum klasöründeki `backups\` dizininde toplanır (son 7 gün saklanır). **Ayarlar → Yedekleme & Veritabanı → SQL yedek klasörü → Klasörü değiştir** ile farklı bir disk veya ağ klasörü seçebilirsiniz; seçim `data\backup-folder.json` dosyasında saklanır ve tüm yedekler (elle, otomatik, kapanış, güvenlik) oraya yazılır. **Varsayılana döndür** düğmesi kurulum klasöründeki `backups` dizinine geri alır. Durdurma sırasında son bir yedek otomatik alınır. Paneldeki **Yedekleme** sayfasında klasör yolu gösterilir; listedeki bir SQL dosyasını **Geri yükle** ile tek tıkla döndürebilirsiniz (önce güvenlik yedeği alınır). Tüm kurulumu taşımak için `data\` ve `backups\` klasörlerini birlikte kopyalayın.
 
+### Sürüm yükseltme: şema kendiliğinden güncellenir
+
+Bu sürümle panonun sıcak sorguları **20 yeni performans indeksi** kullanıyor.
+Bunları uygulamak için bir şey yapmanıza gerek yok: `Personel26.exe` paneli
+**açarken** eksik indeksleri kendiliğinden kurar (`schema_versions` tablosuna bir
+işaret düşer, sonraki açılışlarda DDL tekrarlanmaz). Eski `data\` klasörünü
+olduğu gibi yeni sürümle açmanız yeterlidir — **veri silinmez**, yalnızca
+`CREATE INDEX IF NOT EXISTS` çalışır. İndeks kurulurken ilk açılış bir iki saniye
+uzun sürebilir; sonraki açılışlar normaldir.
+
+Ayarlar → **Yedekleme & Veritabanı → Şemayı güncelle** aynı işi elle yapar ve
+öncesinde güvenlik yedeği alır; güvence başarısız olursa (ör. disk dolu) panel
+yine açılır ve ekranda hiçbir hata çıkmaz.
+
 ## Antivirüs ve güvenlik yazılımları
 
 1.6.1 sürümünden itibaren SQL yedekleri `Personel26-Yonet.ps1` betiğiyle değil, paketteki `pg_dump.exe` doğrudan çalıştırılarak alınır. Böylece antivirüs programlarının sık engellediği `powershell.exe -ExecutionPolicy Bypass` zinciri yedekleme yolundan çıkarılmıştır. Yedek, panelden seçilen klasöre (varsayılan: kurulum klasöründeki `backups`) yazılır.

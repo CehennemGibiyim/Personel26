@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { departments, personnel, personnelDepartments, shiftSchedules, dutyColumns } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { sortByName } from "@/lib/shared";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
@@ -140,13 +140,31 @@ export async function DELETE(req: Request) {
 
     // Bu servisi ana servis olarak kullanan personel: başka bir servisi varsa oraya aktar
     const affected = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.departmentId, id));
+    // Kişi başına iki sorgu yerine iki toplu sorgu: 400 kişilik bir kurumda
+    // servis silmek 800 gidiş-dönüş yerine 2 okuma + birkaç yazma ile biter.
     let moved = 0;
-    for (const p of affected) {
-      const others = await db.select({ dep: personnelDepartments.departmentId })
-        .from(personnelDepartments).where(eq(personnelDepartments.personnelId, p.id));
-      const next = others.map(o => o.dep).find(d => d !== id) ?? null;
-      await db.update(personnel).set({ departmentId: next }).where(eq(personnel.id, p.id));
-      if (next) moved++;
+    if (affected.length) {
+      const links = await db.select({
+        personnelId: personnelDepartments.personnelId,
+        departmentId: personnelDepartments.departmentId,
+      }).from(personnelDepartments).where(inArray(personnelDepartments.personnelId, affected.map((row) => row.id)));
+      const byPerson = new Map<string, string[]>();
+      for (const link of links) {
+        const list = byPerson.get(link.personnelId) ?? [];
+        list.push(link.departmentId);
+        byPerson.set(link.personnelId, list);
+      }
+      const buckets = new Map<string | null, string[]>();
+      for (const row of affected) {
+        const next = (byPerson.get(row.id) ?? []).find((dep) => dep !== id) ?? null;
+        if (next) moved += 1;
+        const bucket = buckets.get(next) ?? [];
+        bucket.push(row.id);
+        buckets.set(next, bucket);
+      }
+      for (const [next, idsToMove] of buckets) {
+        await db.update(personnel).set({ departmentId: next }).where(inArray(personnel.id, idsToMove));
+      }
     }
     await db.delete(departments).where(eq(departments.id, id));
     return Response.json({ ok: true, name: dept.name, personnelKept: affected.length, movedToOther: moved });

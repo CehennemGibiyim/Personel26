@@ -933,6 +933,94 @@ try {
     `${hugeResponse.status} ${hugeBody?.error ?? ""}`.trim(),
   );
 
+  // 16) Toplu yazım yolları (P-2): hücre hücre döngü → tek ifade
+  // 13. turda ölçüldü: bir nöbet sütununu yeniden adlandırmak 125.000 satırlık
+  // veritabanında **15 saniye** sürüyordu (112 tekil UPDATE + hücre başına 3
+  // sorguluk puantaj senkronu) ve bir servisi silmek 4,9 saniye. Döngüler tek
+  // ifadeye çevrilirken davranışın **birebir** aynı kaldığı burada denetlenir:
+  // toplu senkronun yazdığı saat, tek hücrelik yolun yazdığı saatle eşitolmalı.
+  {
+    const DAY_A = `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-09`;
+    const DAY_B = `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-10`;
+    const newColumn = await request("/api/roster/columns", {
+      method: "POST",
+      body: JSON.stringify({
+        departmentId: dept.id, year: YEAR, month: MONTH, staffGroup: column.staffGroup,
+        service: "Toplu test", shiftLabel: "Vardiya T", startTime: "08:00", endTime: "16:00",
+      }),
+    });
+    const colId = newColumn.column?.id;
+    check("Toplu test sütunu oluşturuldu", Boolean(colId), JSON.stringify(newColumn).slice(0, 120));
+
+    // (a) Tek hücrelik yoldan iki atama — puantaj saatini çekirdek fonksiyon yazar.
+    await putCell(dept.id, DAY_A, newColumn.column.key, member.id);
+    const beforeHours = (await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${member.id}`))
+      .entries.find((row) => row.entryDate === DAY_A);
+    check("Hücre ataması puantaja tekil yoldan yazıldı",
+      beforeHours?.shiftType === "NOBET" && Number(beforeHours.hoursWorked) > 0,
+      JSON.stringify(beforeHours ?? null).slice(0, 120));
+
+    // (b) Sütun saatlerini **toplu** yoldan değiştir (tek UPDATE + toplu senkron).
+    const renamed = await request("/api/roster/columns", {
+      method: "PATCH", body: JSON.stringify({ id: colId, startTime: "07:00", endTime: "17:00" }),
+    });
+    check("Sütun saatleri toplu yolla güncellendi", renamed.column?.startTime === "07:00",
+      JSON.stringify(renamed).slice(0, 120));
+
+    const schedulesAfter = (await request(`/api/roster?dept=${dept.id}&year=${YEAR}&month=${MONTH}&group=${column.staffGroup}`))
+      .schedules.filter((row) => row.columnKey === newColumn.column.key);
+    check("Bağlı tüm nöbetler yeni saatleri aldı (tek ifade, atlanan satır yok)",
+      schedulesAfter.length >= 1 && schedulesAfter.every((row) => row.startTime === "07:00" && row.endTime === "17:00"),
+      schedulesAfter.map((row) => `${row.scheduleDate} ${row.startTime}-${row.endTime}`).join(", "));
+
+    // (c) Eşdeğerlik: aynı sütuna **yeni** atanan gün (tekil yol) ile toplu
+    // senkronun güncellediği gün aynı saati taşımalı.
+    await putCell(dept.id, DAY_B, newColumn.column.key, member.id);
+    const entriesAfter = (await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${member.id}`)).entries;
+    const hoursA = Number(entriesAfter.find((row) => row.entryDate === DAY_A)?.hoursWorked ?? -1);
+    const hoursB = Number(entriesAfter.find((row) => row.entryDate === DAY_B)?.hoursWorked ?? -1);
+    check("Toplu senkron, tekil senkronla aynı saati yazıyor",
+      hoursA > 0 && hoursA === hoursB, `gün A=${hoursA} gün B=${hoursB}`);
+    check("Saat değişimi puantaja yansıdı (8s → 9s+ farkı)",
+      hoursA !== Number(beforeHours.hoursWorked), `önce ${beforeHours.hoursWorked} sonra ${hoursA}`);
+
+    // (d) Sütunu sil: bağlı nöbetler ve NOBET puantajları toplu düşmeli.
+    const removedColumn = await request("/api/roster/columns", {
+      method: "DELETE", body: JSON.stringify({ id: colId }),
+    });
+    check("Sütun ve bağlı atamaları silindi",
+      removedColumn.removedAssignments >= 1, JSON.stringify(removedColumn).slice(0, 120));
+    const entriesFinal = (await request(`/api/timesheet?year=${YEAR}&month=${MONTH}&personnel=${member.id}`)).entries;
+    check("Silinen sütunun puantaj kayıtları da kalktı (bozuk saat bırakmadı)",
+      ![DAY_A, DAY_B].some((date) => entriesFinal.some((row) =>
+        row.entryDate === date && row.shiftType === "NOBET")),
+      entriesFinal.filter((row) => [DAY_A, DAY_B].includes(row.entryDate)).map((r) => `${r.entryDate}:${r.shiftType}`).join(", "));
+
+    // (e) Servis silmenin toplu personel aktarımı: kişi ana servisini
+    // kaybedince köprüdeki diğer servisine taşınmalı (döngüde değil, tek ifade).
+    const secondDept = await request("/api/departments", { method: "POST", body: JSON.stringify({ name: "Duman İkinci Servis" }) });
+    const secondDeptId = secondDept.department?.id ?? secondDept.id;
+    check("İkinci servis açıldı", Boolean(secondDeptId), JSON.stringify(secondDept).slice(0, 120));
+    const reassignPerson = await request("/api/personnel", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Duman Aktarim", departmentIds: [dept.id, secondDeptId],
+        personnelType: "MEMUR", staffGroup: "DESTEK",
+      }),
+    });
+    const movedPersonId = reassignPerson.personnel?.id;
+    // Ana servis ikinci servis olacak şekilde düzeltiliyor (silinecek olan o).
+    await request("/api/personnel", { method: "PATCH", body: JSON.stringify({ id: movedPersonId, departmentId: secondDeptId }) });
+    const beforeDelete = (await request("/api/personnel")).personnel.find((row) => row.id === movedPersonId);
+    await request("/api/departments", { method: "DELETE", body: JSON.stringify({ id: secondDeptId }) });
+    const afterDelete = (await request("/api/personnel")).personnel.find((row) => row.id === movedPersonId);
+    check("Silinen servisin personeli köprüdeki diğer servise aktarıldı",
+      beforeDelete?.departmentId === secondDeptId && afterDelete?.departmentId === dept.id,
+      `${beforeDelete?.departmentId} → ${afterDelete?.departmentId}`);
+    check("Aktarılan personel kaydı silinmedi (yetim üretmedi)", Boolean(afterDelete));
+    await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id: movedPersonId, hard: true }) });
+  }
+
   // 15) Harici kopya (O-12): hedef doğrulama, kopyalama ve SHA-256 kanıtı ───
   // Yedekler veritabanıyla aynı makinede duruyordu; disk arızası ikisini
   // birlikte götürür. Bu bölüm üç şeyi kanıtlar: göreli hedef **reddedilir**

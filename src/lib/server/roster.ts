@@ -6,7 +6,7 @@ import {
 import { and, eq, gte, lte, inArray, asc, desc } from "drizzle-orm";
 import { dutyColumnKey, normalizeTemplateColumns, type DutyColumn, type StaffGroup } from "@/lib/shared";
 import { rangesOverlap, staffGroupMeta } from "@/lib/shared";
-import { syncTimesheetFromSchedules } from "@/lib/server/core";
+import { syncTimesheetBulk, syncTimesheetFromSchedules } from "@/lib/server/core";
 import { requireClock } from "@/lib/validate";
 import { assertDatesOpen, assertPeriodOpenFor, isLockedKey } from "@/lib/server/period-lock";
 import { periodKeyFromPeriod } from "@/lib/periods";
@@ -106,18 +106,23 @@ export async function updateColumn(id: string, input: {
 
   const { startD, endD } = monthRange({ year: col.periodYear, month: col.periodMonth });
   const label = col.shiftLabel || `${col.startTime}–${col.endTime}`;
-  const linked = await db.select().from(shiftSchedules).where(and(
+  const whereLinked = and(
     eq(shiftSchedules.departmentId, col.departmentId),
     eq(shiftSchedules.columnKey, col.key),
     gte(shiftSchedules.scheduleDate, startD), lte(shiftSchedules.scheduleDate, endD),
-  ));
-  for (const s of linked) {
-    await db.update(shiftSchedules).set({
-      startTime: col.startTime, endTime: col.endTime,
-      shiftLabel: `${col.service} (${label})`,
-      updatedAt: new Date(),
-    }).where(eq(shiftSchedules.id, s.id));
-  }
+  );
+  // Puantaj senkronu için hangi (personel, gün) hücrelerinin değiştiği gerekir.
+  const linked = await db.select({
+    personnelId: shiftSchedules.personnelId, scheduleDate: shiftSchedules.scheduleDate,
+  }).from(shiftSchedules).where(whereLinked);
+  // Bağlı atamalar AYNI değeri alır: 100+ kişilik bir servitte satır satır
+  // UPDATE yerine tek ifade kullanılır (ölçüldü: 112 satırda TCP üzerinden
+  // ~4,9 s → ~40 ms; Windows paketinde de aynı yerel TCP gidiş-dönüşü var).
+  await db.update(shiftSchedules).set({
+    startTime: col.startTime, endTime: col.endTime,
+    shiftLabel: `${col.service} (${label})`,
+    updatedAt: new Date(),
+  }).where(whereLinked);
   await syncTouched(linked);
   return col;
 }
@@ -148,7 +153,12 @@ export async function removeColumn(id: string) {
     eq(shiftSchedules.columnKey, current.key),
     gte(shiftSchedules.scheduleDate, startD), lte(shiftSchedules.scheduleDate, endD),
   ));
-  for (const s of linked) await db.delete(shiftSchedules).where(eq(shiftSchedules.id, s.id));
+  // Tek DELETE: koşullar yukarıdaki select ile aynı (bağlı atamalar).
+  await db.delete(shiftSchedules).where(and(
+    eq(shiftSchedules.departmentId, current.departmentId),
+    eq(shiftSchedules.columnKey, current.key),
+    gte(shiftSchedules.scheduleDate, startD), lte(shiftSchedules.scheduleDate, endD),
+  ));
   await db.delete(dutyColumns).where(eq(dutyColumns.id, id));
   await syncTouched(linked);
   return { removedAssignments: linked.length };
@@ -160,7 +170,11 @@ async function syncTouched(rows: { personnelId: string; scheduleDate: string }[]
     if (!touched.has(s.personnelId)) touched.set(s.personnelId, new Set());
     touched.get(s.personnelId)!.add(s.scheduleDate);
   });
-  for (const [pid, dates] of touched) for (const dt of dates) await syncTimesheetFromSchedules(pid, dt);
+  const pairs: { personnelId: string; scheduleDate: string }[] = [];
+  for (const [pid, dates] of touched) for (const dt of dates) pairs.push({ personnelId: pid, scheduleDate: dt });
+  // Hücre hücre değil toplu: tek bir sütunu silmek bile yüzlerce puantaj
+  // satırını etkiliyor (bkz. syncTimesheetBulk — 112 hücrede ~9,8 s → ~0,2 s).
+  await syncTimesheetBulk(pairs);
 }
 
 /** Grubun varsayılan sütun düzeni (hiç düzen yoksa). */
@@ -372,7 +386,9 @@ export async function setRosterCell(deptId: string, date: string, columnKey: str
     eq(shiftSchedules.scheduleDate, date),
     eq(shiftSchedules.columnKey, columnKey),
   ));
-  for (const s of old) await db.delete(shiftSchedules).where(eq(shiftSchedules.id, s.id));
+  // Hücredeki eski kayıtlar tek DELETE ile düşürülür (normalde 0–1 satır,
+  // ama bozuk veride aynı hücrede birden çok kayıt olabilir).
+  if (old.length) await db.delete(shiftSchedules).where(inArray(shiftSchedules.id, old.map((s) => s.id)));
 
   let created = null;
   if (personnelId) {

@@ -88,6 +88,12 @@ jobs:
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-boot-recalc.mjs"
       - name: "Süit: admin-auth (52 kontrol, yönetici parolası/oturum)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-auth.mjs"
+      # P-1…P-5 bekçisi: üç şema kaynağı (drizzle şeması, 0001_perf_indexes.sql,
+      # SCHEMA_UPDATE_SQL) aynı indeksleri söylüyor mu, indeksler açılıştaki
+      # otomatik güvenceyle geri geliyor mu, sıcak sorgular tam tarama yapıyor mu.
+      # .next/standalone/server.js doğurduğu için sayfa derlemesinden ÖNCE koşmalı.
+      - name: "Süit: perf-indexes (58 kontrol, performans şeması)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-perf-indexes.mjs"
       # Kapanan ayların verisi sunucu tarafında 423 ile korunur; Pages köprüsü
       # aynı route dosyalarını kullandığı için iki sürümde de geçerlidir.
       - name: "Süit: period-lock (42 kontrol, dönem kilidi)"

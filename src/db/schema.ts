@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, boolean, real, integer, date, timestamp, jsonb, uniqueIndex,
+  pgTable, uuid, text, boolean, real, integer, date, timestamp, jsonb, index, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // ─────────────────────────────────────────────────────────────
@@ -44,13 +44,25 @@ export const personnel = pgTable("personnel", {
   avatarMime: text("avatar_mime"),
   avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [
+  // Sıcak okuma yolları: servis listesi, grup filtresi, TC ile sorgu.
+  // NOT: tc_no üzerindeki indeks **benzersiz değildir** — mükerrer TC kuralı
+  // bilinçli olarak uygulama düzeyinde (409) tutulmaya devam ediyor.
+  index("p_dept_active").on(t.departmentId, t.isActive),
+  index("p_group_active").on(t.staffGroup, t.isActive),
+  index("p_tc_no").on(t.tcNo),
+]);
 
 export const personnelDepartments = pgTable("personnel_departments", {
   id: uuid("id").defaultRandom().primaryKey(),
   personnelId: uuid("personnel_id").notNull().references(() => personnel.id, { onDelete: "cascade" }),
   departmentId: uuid("department_id").notNull().references(() => departments.id, { onDelete: "cascade" }),
-}, (t) => [uniqueIndex("pd_personnel_dept_uniq").on(t.personnelId, t.departmentId)]);
+}, (t) => [
+  uniqueIndex("pd_personnel_dept_uniq").on(t.personnelId, t.departmentId),
+  // Köprü tablosu servis tarafından da taranıyor (benzersiz indeks personnel_id
+  // ile başladığı için bu yönde işe yaramıyor).
+  index("pd_department").on(t.departmentId),
+]);
 
 export const holidays = pgTable("holidays", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -66,7 +78,11 @@ export const timesheetEntries = pgTable("timesheet_entries", {
   hoursWorked: real("hours_worked").notNull().default(0),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-}, (t) => [uniqueIndex("ts_personnel_date_uniq").on(t.personnelId, t.entryDate)]);
+}, (t) => [
+  uniqueIndex("ts_personnel_date_uniq").on(t.personnelId, t.entryDate),
+  // Ay ekranı tüm personelin aynı günlerini tarıyor: personelsiz tarih erişimi.
+  index("te_date").on(t.entryDate),
+]);
 
 export const shiftSchedules = pgTable("shift_schedules", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -82,7 +98,14 @@ export const shiftSchedules = pgTable("shift_schedules", {
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [
+  // Nöbet ızgarası panelin en sıcak tablosu: ay açılışı (servis+tarih aralığı),
+  // hücre yazımı (servis+tarih+sütun) ve personel bazlı puantaj senkronu.
+  // İndeks yokken 125 bin satırda ay açılışı tam tarama ile ~58 ms,
+  // servis silme ise FK nedeniyle ~570 ms sürüyordu (ölçüm: PGlite 17, WK).
+  index("ss_dept_date").on(t.departmentId, t.scheduleDate),
+  index("ss_personnel_date").on(t.personnelId, t.scheduleDate),
+]);
 
 // Nöbet sütunları: servisin çizelge ızgarasındaki "Hizmet (Saat)" sütunları.
 // key, yeniden adlandırma sonrası bile kayıtlarla bağı koruyan kararlı kimliktir.
@@ -101,7 +124,12 @@ export const dutyColumns = pgTable("duty_columns", {
   endTime: text("end_time").notNull(),
   position: integer("position").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-}, (t) => [uniqueIndex("dc_dept_period_key_uniq").on(t.departmentId, t.periodYear, t.periodMonth, t.key)]);
+}, (t) => [
+  uniqueIndex("dc_dept_period_key_uniq").on(t.departmentId, t.periodYear, t.periodMonth, t.key),
+  // Çizelge açılışında grup bazlı okuma (benzersiz indeks key içerdiği için
+  // grup filtresini öncüllüyemiyor).
+  index("dc_dept_period_group").on(t.departmentId, t.periodYear, t.periodMonth, t.staffGroup),
+]);
 
 export const leaveRequests = pgTable("leave_requests", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -127,7 +155,11 @@ export const leaveRequests = pgTable("leave_requests", {
   stageBashekimAt: timestamp("stage_bashekim_at", { withTimezone: true }),
   stageBashekimNote: text("stage_bashekim_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [
+  // Bakiye ve çakışma denetimleri kişi + durum + tarih aralığı ile okuyor.
+  index("lr_personnel_status").on(t.personnelId, t.status),
+  index("lr_dates").on(t.startDate, t.endDate),
+]);
 
 export const shiftSwapRequests = pgTable("shift_swap_requests", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -141,7 +173,14 @@ export const shiftSwapRequests = pgTable("shift_swap_requests", {
   decidedBy: text("decided_by"),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [
+  // Dört foreign key de indekssizdi: personel/servis silmede FK kontrolü her
+  // çocuk tabloda tam tarama yapıyordu.
+  index("swap_requester").on(t.requesterId),
+  index("swap_target").on(t.targetPersonnelId),
+  index("swap_requester_shift").on(t.requesterShiftId),
+  index("swap_target_shift").on(t.targetShiftId),
+]);
 
 export const shiftTemplates = pgTable("shift_templates", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -151,7 +190,7 @@ export const shiftTemplates = pgTable("shift_templates", {
   // Vardiya şablonu = kaydedilmiş sütun düzeni: [{service, shiftLabel, startTime, endTime}]
   slots: jsonb("slots").notNull().$type<{ service: string; shiftLabel: string; startTime: string; endTime: string }[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [index("tpl_dept").on(t.departmentId)]);
 
 export const weeklyOverrides = pgTable("weekly_overrides", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -164,7 +203,10 @@ export const weeklyOverrides = pgTable("weekly_overrides", {
   night: real("night"),
   extra: real("extra"),
   holiday: real("holiday"),
-}, (t) => [uniqueIndex("wo_uniq").on(t.personnelId, t.periodYear, t.periodMonth, t.weekIndex)]);
+}, (t) => [
+  uniqueIndex("wo_uniq").on(t.personnelId, t.periodYear, t.periodMonth, t.weekIndex),
+  index("wo_dept_period").on(t.departmentId, t.periodYear, t.periodMonth),
+]);
 
 export const announcements = pgTable("announcements", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -174,7 +216,10 @@ export const announcements = pgTable("announcements", {
   kind: text("kind").notNull().default("INFO"), // INFO | WARNING | URGENT
   createdBy: text("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [
+  index("ann_dept").on(t.departmentId),
+  index("ann_created").on(t.createdAt),
+]);
 
 export const appSettings = pgTable("app_settings", {
   id: text("id").primaryKey().default("global"),
@@ -192,7 +237,7 @@ export const activityLogs = pgTable("activity_logs", {
   action: text("action").notNull(),
   description: text("description").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("log_created").on(t.createdAt)]);
 
 export const dbBackups = pgTable("db_backups", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -201,4 +246,4 @@ export const dbBackups = pgTable("db_backups", {
   recordCounts: jsonb("record_counts").$type<Record<string, number>>(),
   data: jsonb("data").$type<Record<string, unknown[]>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => [index("backup_created").on(t.createdAt)]);
