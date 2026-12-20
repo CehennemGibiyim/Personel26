@@ -58,12 +58,12 @@ export default function WarningsPage({
         <h2 className="text-sm font-bold text-white flex items-center gap-2" style={{ fontFamily: "var(--font-grotesk)" }}>
           <AlertTriangle className="w-4 h-4 text-orange-400" /> Mevzuat Uyarıları
         </h2>
-        <span className="text-white/35 text-xs">{deptName} · {MONTHS[month]} {year}</span>
+        <span className="text-white/50 text-xs">{deptName} · {MONTHS[month]} {year}</span>
         <div className="flex-1" />
         <Btn small onClick={load}><RefreshCw className="w-3.5 h-3.5" /></Btn>
       </div>
 
-      <p className="text-white/40 text-xs">
+      <p className="text-white/50 text-xs">
         İş Kanunu kontrolleri: en az 11 saat dinlenme, ardışık nöbet sınırı, haftalık 45/40 saat limiti ve gece çalışma süreleri.
       </p>
 
@@ -71,7 +71,7 @@ export default function WarningsPage({
         <div className="panel p-8 text-center anim-slide">
           <ShieldCheck className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
           <div className="text-emerald-300 font-bold">Her şey mevzuata uygun</div>
-          <div className="text-white/40 text-xs mt-1">Bu ay için dinlenme süresi, ardışık nöbet veya limit ihlali bulunamadı.</div>
+          <div className="text-white/50 text-xs mt-1">Bu ay için dinlenme süresi, ardışık nöbet veya limit ihlali bulunamadı.</div>
         </div>
       ) : (
         <>
@@ -97,9 +97,9 @@ export default function WarningsPage({
                 className="w-full px-4 py-2.5 border-b border-white/10 flex items-center gap-2 hover:bg-white/[.03] transition"
               >
                 <Badge className={KIND_META[k].cls}>{KIND_META[k].label}</Badge>
-                <span className="text-white/40 text-xs">{grouped[k].length} bulgu</span>
+                <span className="text-white/50 text-xs">{grouped[k].length} bulgu</span>
                 <div className="flex-1" />
-                {openKinds[k] ? <ChevronUp className="w-4 h-4 text-white/40" /> : <ChevronDown className="w-4 h-4 text-white/40" />}
+                {openKinds[k] ? <ChevronUp className="w-4 h-4 text-white/50" /> : <ChevronDown className="w-4 h-4 text-white/50" />}
               </button>
               {openKinds[k] && (
                 <div className="divide-y divide-white/5">

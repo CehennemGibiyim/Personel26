@@ -123,14 +123,14 @@ export default function AnalysisPage({
         <h2 className="text-sm font-bold text-white flex items-center gap-2" style={{ fontFamily: "var(--font-grotesk)" }}>
           <Scale className="w-4 h-4 text-amber-400" /> Adalet Analizi
         </h2>
-        <span className="text-white/35 text-xs">{deptName} · son 6 ay ({months[0].label} – {months[5].label})</span>
+        <span className="text-white/50 text-xs">{deptName} · son 6 ay ({months[0].label} – {months[5].label})</span>
         <div className="flex-1" />
         <div className="flex gap-1 bg-white/[.05] border border-white/10 rounded-lg p-0.5">
           {(["hours", "count", "night"] as const).map(m => (
             <button
               key={m} onClick={() => setMetric(m)}
               className={cx("px-2.5 py-1.5 rounded-md text-[11px] font-bold transition",
-                metric === m ? "bg-sky-500/25 text-sky-300" : "text-white/45 hover:text-white")}
+                metric === m ? "bg-sky-500/25 text-sky-300" : "text-white/50 hover:text-white")}
             >{{ hours: "Saat", count: "Adet", night: "Gece" }[m]}</button>
           ))}
         </div>
@@ -140,26 +140,26 @@ export default function AnalysisPage({
       {/* Özet kartları */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="panel p-4 anim-slide">
-          <div className="text-white/40 text-[10px] uppercase tracking-widest font-bold flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Adalet Skoru</div>
+          <div className="text-white/50 text-[10px] uppercase tracking-widest font-bold flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Adalet Skoru</div>
           <div className={cx("text-xl font-black mt-1", fairnessScore >= 80 ? "text-emerald-300" : fairnessScore >= 60 ? "text-amber-300" : "text-rose-300")} style={{ fontFamily: "var(--font-grotesk)" }}>
             %{fairnessScore}
           </div>
-          <div className="text-white/35 text-[10px]">Gini: {g.toFixed(3)} · {fairnessScore >= 80 ? "dağılım adil" : fairnessScore >= 60 ? "kabul edilebilir" : "dengesiz"}</div>
+          <div className="text-white/50 text-[10px]">Gini: {g.toFixed(3)} · {fairnessScore >= 80 ? "dağılım adil" : fairnessScore >= 60 ? "kabul edilebilir" : "dengesiz"}</div>
         </div>
         <div className="panel p-4 anim-slide anim-slide-1">
-          <div className="text-white/40 text-[10px] uppercase tracking-widest font-bold">Ortalama Yük</div>
-          <div className="text-xl font-black text-sky-300 mt-1" style={{ fontFamily: "var(--font-grotesk)" }}>{avg}<span className="text-xs font-semibold text-white/40 ml-1">s/kişi</span></div>
-          <div className="text-white/35 text-[10px]">{rows.length} personel nöbet aldı</div>
+          <div className="text-white/50 text-[10px] uppercase tracking-widest font-bold">Ortalama Yük</div>
+          <div className="text-xl font-black text-sky-300 mt-1" style={{ fontFamily: "var(--font-grotesk)" }}>{avg}<span className="text-xs font-semibold text-white/50 ml-1">s/kişi</span></div>
+          <div className="text-white/50 text-[10px]">{rows.length} personel nöbet aldı</div>
         </div>
         <div className="panel p-4 anim-slide anim-slide-2">
-          <div className="text-white/40 text-[10px] uppercase tracking-widest font-bold">En Yüksek</div>
+          <div className="text-white/50 text-[10px] uppercase tracking-widest font-bold">En Yüksek</div>
           <div className="text-sm font-black text-white mt-1.5 truncate">{rows[0]?.name ?? "—"}</div>
-          <div className="text-white/35 text-[10px]">{rows[0] ? `${rows[0].hours}s · ${rows[0].count} nöbet` : ""}</div>
+          <div className="text-white/50 text-[10px]">{rows[0] ? `${rows[0].hours}s · ${rows[0].count} nöbet` : ""}</div>
         </div>
         <div className="panel p-4 anim-slide anim-slide-3">
-          <div className="text-white/40 text-[10px] uppercase tracking-widest font-bold">En Düşük</div>
+          <div className="text-white/50 text-[10px] uppercase tracking-widest font-bold">En Düşük</div>
           <div className="text-sm font-black text-white mt-1.5 truncate">{rows[rows.length - 1]?.name ?? "—"}</div>
-          <div className="text-white/35 text-[10px]">{rows[rows.length - 1] ? `${rows[rows.length - 1].hours}s · ${rows[rows.length - 1].count} nöbet` : ""}</div>
+          <div className="text-white/50 text-[10px]">{rows[rows.length - 1] ? `${rows[rows.length - 1].hours}s · ${rows[rows.length - 1].count} nöbet` : ""}</div>
         </div>
       </div>
 
@@ -192,7 +192,7 @@ export default function AnalysisPage({
         <div className="overflow-x-auto">
           <table aria-label="Adalet analizi tablosu" className="w-full text-xs">
             <thead>
-              <tr className="border-b border-white/10 text-white/45 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-white/10 text-white/50 text-[11px] uppercase tracking-wider">
                 <th scope="col" className="text-left px-4 py-2">Personel</th>
                 <th scope="col" className="text-center px-2 py-2 text-sky-300">Toplam Saat</th>
                 <th scope="col" className="text-center px-2 py-2">Nöbet</th>
@@ -220,7 +220,7 @@ export default function AnalysisPage({
                 );
               })}
               {rows.length === 0 && (
-                <tr><td colSpan={7} className="text-center py-8 text-white/30 text-xs">Bu dönemde nöbet kaydı yok.</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-white/50 text-xs">Bu dönemde nöbet kaydı yok.</td></tr>
               )}
             </tbody>
           </table>

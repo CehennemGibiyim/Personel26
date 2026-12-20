@@ -109,7 +109,7 @@ export function Modal({ title, description, icon, onClose, children, wide }: {
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 sticky top-0 bg-[#101827]/95 backdrop-blur z-10 rounded-t-2xl">
           <h2 id={titleId} className="text-white font-semibold text-xs flex items-center gap-2">{icon}{title}</h2>
-          <button type="button" aria-label="Pencereyi kapat" data-modal-close="" onClick={onClose} className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"><X className="w-4 h-4" /></button>
+          <button type="button" aria-label="Pencereyi kapat" data-modal-close="" onClick={onClose} className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         {description && <p id={descriptionId} className="px-5 pt-3 text-white/50 text-xs leading-relaxed">{description}</p>}
         <div className="p-5" data-modal-body="">{children}</div>
@@ -184,7 +184,7 @@ export function Field({ label, children, hint, as }: {
       <div role="group" aria-label={label}>
         <span aria-hidden="true" className="text-white/50 text-[11px] font-medium uppercase tracking-wider block mb-1.5">{label}</span>
         {children}
-        {hint && <p className="text-white/30 text-[10px] mt-1">{hint}</p>}
+        {hint && <p className="text-white/50 text-[10px] mt-1">{hint}</p>}
       </div>
     );
   }
@@ -195,7 +195,7 @@ export function Field({ label, children, hint, as }: {
       {single
         ? cloneElement(children as ReactElement<{ id?: string }>, { id: controlId })
         : children}
-      {hint && <p className="text-white/30 text-[10px] mt-1">{hint}</p>}
+      {hint && <p className="text-white/50 text-[10px] mt-1">{hint}</p>}
     </div>
   );
 }
@@ -205,7 +205,7 @@ export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={cx(
-        "w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25",
+        "w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/50",
         props.className
       )}
     />
@@ -229,7 +229,7 @@ export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     <textarea
       {...props}
       className={cx(
-        "w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25 min-h-[90px]",
+        "w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/50 min-h-[90px]",
         props.className
       )}
     />
@@ -273,7 +273,7 @@ export function Badge({ children, className }: { children: ReactNode; className?
 
 export function Spinner({ label = "Yükleniyor…" }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-12 text-white/40 text-xs">
+    <div className="flex items-center justify-center gap-2 py-12 text-white/50 text-xs">
       <Loader2 className="w-4 h-4 animate-spin" /> {label}
     </div>
   );
@@ -282,9 +282,9 @@ export function Spinner({ label = "Yükleniyor…" }: { label?: string }) {
 export function EmptyState({ icon, title, desc }: { icon?: ReactNode; title: string; desc?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-14 text-center gap-2">
-      <div className="text-white/20">{icon}</div>
+      <div className="text-white/50">{icon}</div>
       <div className="text-white/60 font-medium text-xs">{title}</div>
-      {desc && <div className="text-white/30 text-xs max-w-xs">{desc}</div>}
+      {desc && <div className="text-white/50 text-xs max-w-xs">{desc}</div>}
     </div>
   );
 }

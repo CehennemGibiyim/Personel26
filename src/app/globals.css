@@ -65,7 +65,7 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible,
 .pui table { border-collapse: separate; border-spacing: 0; width: 100%; }
 .pui .p-head {
   font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
-  color: rgba(226, 232, 240, 0.45); font-weight: 700;
+  color: rgba(226, 232, 240, 0.55); font-weight: 700;
   padding: 6px 4px; text-align: center; white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
@@ -359,7 +359,7 @@ body.print-preview-open .print-toolbar {
   transform: translateY(-200%);
   padding: 8px 12px;
   border-radius: 8px;
-  background: #0284c7;
+  background: #0369a1;
   color: #fff;
   font-size: 12px;
   font-weight: 700;

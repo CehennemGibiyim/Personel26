@@ -14,7 +14,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         <div className="flex justify-center gap-2">
           <button
             onClick={() => reset()}
-            className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition"
+            className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition"
           >Tekrar Dene</button>
           <button
             onClick={() => window.location.reload()}

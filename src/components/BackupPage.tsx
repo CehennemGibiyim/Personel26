@@ -249,7 +249,7 @@ export default function BackupPage() {
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/25"><Upload className="w-5 h-5" /></span>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-white">Başka bilgisayardan yedek taşıma</div>
-          <div className="mt-0.5 text-[10.5px] leading-relaxed text-white/40">
+          <div className="mt-0.5 text-[10.5px] leading-relaxed text-white/50">
             Eski bilgisayarda Yedekleme → bir yedeğin <b className="text-white/65">İndir</b> düğmesine basın. Bu bilgisayarda aşağıdan JSON dosyasını seçin; önce önizleme, sonra açık onayla geri yükleme yapılır.
           </div>
         </div>
@@ -269,7 +269,7 @@ export default function BackupPage() {
         <h2 className="text-sm font-bold text-white flex items-center gap-2" style={{ fontFamily: "var(--font-grotesk)" }}>
           <DatabaseBackup className="w-4 h-4 text-emerald-400" /> Yedekleme
         </h2>
-        <span className="text-white/35 text-xs">Günlük otomatik yedek · son 30 yedek saklanır</span>
+        <span className="text-white/50 text-xs">Günlük otomatik yedek · son 30 yedek saklanır</span>
         <div className="flex-1" />
         <Btn small onClick={load}><RefreshCw className="w-3.5 h-3.5" /></Btn>
         <Btn small onClick={verifyNow} disabled={busy} title="Yedeklerin gerçekten yüklenebilir olduğunu denetle">
@@ -309,12 +309,12 @@ export default function BackupPage() {
               <div key={key} className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>{label}</span>
-                {n !== undefined && <span className="text-white/35 ml-auto">{n.toLocaleString("tr-TR")} kayıt</span>}
+                {n !== undefined && <span className="text-white/50 ml-auto">{n.toLocaleString("tr-TR")} kayıt</span>}
               </div>
             );
           })}
         </div>
-        <p className="mt-2.5 text-white/40 leading-relaxed">
+        <p className="mt-2.5 text-white/50 leading-relaxed">
           Kayıt sayıları en son yedeğe aittir. Yedeğe girmeyenler: bu tarayıcıya özel görünüm tercihleri (tema, yazdırma dipnotları) ve yedeklerin kendisi.
         </p>
       </details>
@@ -363,7 +363,7 @@ export default function BackupPage() {
       )}
 
       {!check && lastCheck && (lastCheck.checked > 0 || lastCheck.filesChecked > 0) ? (
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/45">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/50">
           <ShieldCheck className="w-3.5 h-3.5" />
           Son doğrulama {new Date(lastCheck.at).toLocaleString("tr-TR")} ·
           {lastCheck.checked} yedek / {lastCheck.ok} sorunsuz / {lastCheck.failed} bozuk
@@ -381,10 +381,10 @@ export default function BackupPage() {
             const total = Object.values(b.recordCounts ?? {}).reduce((s, n) => s + (n || 0), 0);
             return (
               <div key={b.id} className="panel px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2 anim-slide" style={{ animationDelay: `${Math.min(i, 12) * 20}ms` }}>
-                <FileJson className="w-4 h-4 text-white/30 shrink-0" />
+                <FileJson className="w-4 h-4 text-white/50 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-white font-bold text-xs truncate">{b.filename}</div>
-                  <div className="text-white/35 text-[11px]">
+                  <div className="text-white/50 text-[11px]">
                     {new Date(b.createdAt).toLocaleString("tr-TR")} · {total.toLocaleString("tr-TR")} kayıt
                     {b.recordCounts ? ` · ${b.recordCounts.personnel ?? 0} personel, ${b.recordCounts.shift_schedules ?? 0} vardiya, ${b.recordCounts.timesheet_entries ?? 0} puantaj` : ""}
                   </div>
@@ -427,7 +427,7 @@ export default function BackupPage() {
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
               <div className="flex items-center gap-2 text-xs font-bold text-white"><FileJson className="h-4 w-4 text-violet-300" /> {imported.name}</div>
-              <div className="mt-1 text-[10.5px] text-white/40">
+              <div className="mt-1 text-[10.5px] text-white/50">
                 {imported.counts.personnel ?? 0} personel · {imported.counts.departments ?? 0} servis · {imported.counts.shift_schedules ?? 0} nöbet · {imported.counts.timesheet_entries ?? 0} puantaj · {imported.counts.shift_templates ?? 0} şablon
               </div>
               {imported.check && (

@@ -115,7 +115,7 @@ export default function SwapPage({
         <h2 className="text-sm font-bold text-white flex items-center gap-2" style={{ fontFamily: "var(--font-grotesk)" }}>
           <Repeat className="w-4 h-4 text-pink-400" /> Vardiya Değişim Talepleri
         </h2>
-        <span className="text-white/35 text-xs">{deptName}</span>
+        <span className="text-white/50 text-xs">{deptName}</span>
         <div className="flex-1" />
         <Btn small variant="primary" onClick={() => setShowModal(true)}><Plus className="w-3.5 h-3.5" /> Yeni Talep</Btn>
       </div>
@@ -152,7 +152,7 @@ export default function SwapPage({
                   <Badge className={sm.cls}>{sm.label}</Badge>
                 </div>
                 {(shiftLabel(r.requesterShiftId) || shiftLabel(r.targetShiftId) || r.reason) && (
-                  <div className="mt-1.5 text-white/40 text-xs flex flex-wrap gap-x-4 gap-y-0.5">
+                  <div className="mt-1.5 text-white/50 text-xs flex flex-wrap gap-x-4 gap-y-0.5">
                     {shiftLabel(r.requesterShiftId) && <span>Talep edenin vardiyası: <b className="text-white/65">{shiftLabel(r.requesterShiftId)}</b></span>}
                     {shiftLabel(r.targetShiftId) && <span>Karşılık vardiya: <b className="text-white/65">{shiftLabel(r.targetShiftId)}</b></span>}
                     {r.reason && <span className="italic">“{r.reason}”</span>}

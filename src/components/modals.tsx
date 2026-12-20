@@ -69,7 +69,7 @@ export function AddPersonnelModal({ departments, defaultDeptId, defaultGroup = "
             onChange={e => { setTitle(e.target.value); const g = suggestedGroupForTitle(e.target.value); if (g && !groupTouched) setGroup(g); }}
             list="add-title-suggest"
             placeholder="Hemşire, Temizlik Personeli, Aşçı, Şoför…"
-            className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 placeholder:text-white/25"
+            className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 placeholder:text-white/50"
           />
           <datalist id="add-title-suggest">
             {TITLE_SUGGESTIONS.map(t => <option key={t} value={t} />)}
@@ -192,7 +192,7 @@ export function PersonnelManageModal({ department, personnel, onChanged, onClose
   return (
     <Modal wide title={<><Users className="w-4 h-4 text-sky-400" /> Personel Yönetimi — {department.name}</>} onClose={onClose}>
       <div className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-1">
-        {list.length === 0 && <p className="text-white/40 text-xs py-6 text-center">Bu departmanda personel yok.</p>}
+        {list.length === 0 && <p className="text-white/50 text-xs py-6 text-center">Bu departmanda personel yok.</p>}
         {list.map(p => (
           <div key={p.id} className={cx("flex items-center gap-2 rounded-xl border px-3 py-2 transition", p.isActive ? "bg-white/[.04] border-white/10" : "bg-white/[.02] border-white/5 opacity-50")}>
             {editingId === p.id ? (
@@ -204,7 +204,7 @@ export function PersonnelManageModal({ department, personnel, onChanged, onClose
             ) : (
               <div className="flex-1 min-w-0">
                 <div className="text-white text-xs font-medium truncate">{p.name}</div>
-                <div className="text-white/35 text-[11px] truncate">
+                <div className="text-white/50 text-[11px] truncate">
                   {p.title || "Ünvan yok"}{p.tcNo ? ` · TC: ${p.tcNo}` : ""}
                 </div>
               </div>
@@ -376,7 +376,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
           />
         </Field>
         <div>
-          <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-1.5">Hızlı seçim</div>
+          <div className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-1.5">Hızlı seçim</div>
           <div className="flex flex-wrap gap-1.5">
             {GROUP_SUGGESTIONS.map(t => (
               <button key={t} type="button" onClick={() => { setName(t); setErr(""); }}
@@ -389,7 +389,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
         {dup && <p className="text-amber-300/90 text-[11px]">Bu adla bir grup zaten var; ekleyince o gruba geçilir.</p>}
         {editing && (onTransfer || onMerge) && (
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3 space-y-2">
-            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider">Toplu taşıma</div>
+            <div className="text-white/50 text-[10px] font-bold uppercase tracking-wider">Toplu taşıma</div>
             <div className="flex flex-wrap items-center gap-2">
               <SelectInput
                 aria-label="Hedef grup"
@@ -412,7 +412,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
                 </Btn>
               )}
             </div>
-            <p className="text-white/35 text-[11px] leading-relaxed">
+            <p className="text-white/50 text-[11px] leading-relaxed">
               Taşıma, bu gruptaki tüm personeli tek işlemde hedefe geçirir; kaynak grup boş kalır ve silinebilir.
               {!builtin && onMerge ? " Birleştirme personelle birlikte nöbet sütunlarını da taşır ve bu grubu siler." : ""}
             </p>
@@ -421,7 +421,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
         {err && <p className="text-rose-300 text-[11px]" role="alert">{err}</p>}
         {!editing && deleted.length > 0 && (
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
-            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-2">Son silinen gruplar</div>
+            <div className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-2">Son silinen gruplar</div>
             <div className="flex flex-wrap gap-1.5">
               {deleted.map(row => {
                 const minutes = Math.max(1, Math.ceil(row.remainingMs / 60000));
@@ -439,14 +439,14 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
                 );
               })}
             </div>
-            <p className="text-white/35 text-[10px] mt-2 leading-relaxed">
+            <p className="text-white/50 text-[10px] mt-2 leading-relaxed">
               Silinen gruplar ve nöbet sütunları 5 dakika boyunca burada durur; süre dolunca listeden kendiliğinden kalkar.
             </p>
           </div>
         )}
         {!editing && hidden.length > 0 && onRestore && (
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3">
-            <div className="text-white/40 text-[10px] font-bold uppercase tracking-wider mb-2">Gizlenen gruplar</div>
+            <div className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-2">Gizlenen gruplar</div>
             <div className="flex flex-wrap gap-1.5">
               {hidden.map(g => (
                 <button key={g} type="button" onClick={() => { onRestore(g); onClose(); }}
@@ -457,7 +457,7 @@ export function CustomGroupModal({ existing, editing = null, hidden = [], delete
             </div>
           </div>
         )}
-        <p className="text-white/35 text-[11px] leading-relaxed">
+        <p className="text-white/50 text-[11px] leading-relaxed">
           {editing
             ? builtin
               ? "Yerleşik grubun görünen adı değişir; personel, nöbet sütunları ve puantaj aynı grupta kalır."

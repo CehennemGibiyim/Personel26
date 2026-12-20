@@ -160,7 +160,7 @@ export default function TemplatesPage({
       {msg && <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/40 text-emerald-200 text-xs rounded-xl px-4 py-2.5 anim-slide"><CheckCircle2 className="w-4 h-4" />{msg}</div>}
       {err && <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-4 py-2.5 anim-slide"><AlertCircle className="w-4 h-4" />{err}</div>}
 
-      <p className="text-white/40 text-xs">
+      <p className="text-white/50 text-xs">
         Şablonlar, nöbet çizelgesindeki <b className="text-white/65">“Hizmet (Saat)” sütun düzenlerini</b> kaydeder.
         Hedef: <b className="text-white/70">{deptName} · {MONTHS[month]} {year}</b> ({deptPersonnel.length} aktif personel) ·
         <b className="text-white/65"> Uygula</b> yalnızca sütunları kurar, <b className="text-white/65">İşle</b> sütunları kurup ayı taslakla doldurur.
@@ -174,7 +174,7 @@ export default function TemplatesPage({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-white font-bold text-xs">{t.name}</div>
-                  <div className="text-white/35 text-[11px]">{cols.length} sütun · {t.departmentId ? deptName : "Tüm servisler"}</div>
+                  <div className="text-white/50 text-[11px]">{cols.length} sütun · {t.departmentId ? deptName : "Tüm servisler"}</div>
                 </div>
                 <div className="flex gap-1.5">
                   <Btn small onClick={() => startEdit(t)}>Düzenle</Btn>
@@ -185,7 +185,7 @@ export default function TemplatesPage({
                 {cols.map((c, i) => (
                   <span key={i} className="text-[11px] bg-white/[.06] border border-white/12 rounded-md px-2 py-1 text-white/75">
                     <b className="text-white">{formatDutyColumn(c)}</b>
-                    <span className="text-white/40 ml-1">{c.startTime}–{c.endTime}</span>
+                    <span className="text-white/50 ml-1">{c.startTime}–{c.endTime}</span>
                   </span>
                 ))}
               </div>
@@ -201,7 +201,7 @@ export default function TemplatesPage({
           );
         })}
         {visible.length === 0 && (
-          <div className="panel p-8 text-center text-white/40 text-xs md:col-span-2">
+          <div className="panel p-8 text-center text-white/50 text-xs md:col-span-2">
             Henüz şablon yok. Sağ üstten 2&apos;li veya 3&apos;lü düzen ekleyin.
           </div>
         )}
@@ -242,7 +242,7 @@ export default function TemplatesPage({
                   </Field>
                   <button
                     onClick={() => setEditing(p => p ? { ...p, columns: p.columns.filter((_, j) => j !== i) } : p)}
-                    className={cx("p-2 rounded-lg text-white/40 hover:text-rose-300 hover:bg-rose-500/10 transition", editing.columns.length <= 1 && "opacity-30 pointer-events-none")}
+                    className={cx("p-2 rounded-lg text-white/50 hover:text-rose-300 hover:bg-rose-500/10 transition", editing.columns.length <= 1 && "opacity-30 pointer-events-none")}
                     title="Sütunu sil"
                   ><X className="w-4 h-4" /></button>
                 </div>

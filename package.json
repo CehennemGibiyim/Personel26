@@ -19,6 +19,8 @@
     "smoke": "node scripts/smoke.mjs",
     "test:boot": "node scripts/test-boot-recalc.mjs",
     "test:a11y-labels": "node scripts/test-a11y-labels.mjs",
+    "test:a11y-contrast": "node scripts/test-a11y-contrast.mjs",
+    "test:a11y-live": "node scripts/test-a11y-live.mjs",
     "test:e2e": "node scripts/e2e-local.mjs",
     "pages:build": "node scripts/pages-build.mjs",
     "pages:serve": "node scripts/pages-serve.mjs",
