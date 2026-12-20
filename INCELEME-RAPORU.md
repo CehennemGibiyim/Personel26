@@ -572,7 +572,7 @@ biçim arasındaki kopukluktu ve ancak gerçek tarayıcıda görünür.
 önbelleğe yalnızca bilinen alanların girmesini sağlıyor; (3) yükleme sürerken
 "Dönem listesi alınamadı" yerine "Dönemler yükleniyor…" çiziliyor; (4) test 24 satır
 gelmeden hüküm vermiyor ve başarısızlıkta satır sayısı + ekranda yazan metin
-anotasyona taşınıyor. **8. turdaki iki bulguyla birlikte Chrome süitlerinin yakaladığı
+anotasyona taşınıyor. 8. turdaki iki bulgunun yanına üçüncüsü eklendi:
 **Chrome süitlerinin yakaladığı arayüz hatası sayısı üçe çıktı** (SSR gerilemesi,
 kontrollü girdi temizliği ve bu biçim kopukluğu) — Chrome süitleri "CI'da
 takılan ek testler" değil, yerel zincirin tamamlayıcısıdır.
