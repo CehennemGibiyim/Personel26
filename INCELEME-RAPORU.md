@@ -63,8 +63,18 @@
 > mevcut kurulumların davranışı değişmedi. Bu turda ayrıca **O-7** (ci-suite
 > tanısının kendisi bozuktu) ve **O-8** (üç yazma ucunda yıl/ay denetimi yoktu)
 > bulundu ve kapatıldı.
+> 10. tur: raporun kalan tek kod önerisi **yedeklerin güvenilirliği**ydı; çalışılırken
+> ortaya çıkan gerçek bulgu **O-9** — panel hiçbir yedeğin **yüklenebilir** olduğunu
+> denetlemiyordu. `POST /api/backup/verify` + `.sql` kuyruk denetimi eklendi, arayüzde
+> **Yedekleri Doğrula** düğmesi ve satır rozetleri var. Bu turda ayrıca raporun
+> **`## 4. Orta` başlığının hiç olmadığı** (O-… maddeleri `## 3. Yüksek` altında
+> görünüyordu) ve köprü yönlendiricisinin statik rotayı dinamik şablonun arkasında
+> bıraktığı (PR #10 öncesi yerel koşuda bulundu) iki kusur kapatıldı.
 > **Kalan:** tek madde — Dependabot depo ayarının elle açılması (sandbox
-> token'ı 403 verdi). **PR #8 birleştirildi:** merge commit `0d65e25`
+> token'ı 403 verdi; 10. turda tekrar denendi, aynı yanıt). Yerelde 10. tur sonunda
+> **457 kontrol, 0 başarısız** (96 smoke · 21 settings-api · 29 backup-roundtrip ·
+> 8 boot-recalc · 79 custom-groups · 52 admin-auth · 42 period-lock · 102 pages
+> · **28 yedek bütünlüğü**). **PR #8 birleştirildi:** merge commit `0d65e25`
 > (19.12.2026 17:54 UTC); `main`'de fullstack, Windows paketleme ve Pages
 > yayını işlerinin üçü de yeşil.
 
@@ -431,6 +441,12 @@ Veritabanına doğrudan erişimi olan (veya `psql` kullanan) biri `UPDATE
 timesheet_entries …` yazabilir; 8. turdaki yönetici parolası gibi bu da
 "yanlışlıkla değişme"ye karşı bir kontroldür, yetki ayrımı değildir.
 
+## 4. Orta — operasyon, doğrulama ve kod kalitesi
+
+> **Not:** bu başlık 10. tura kadar raporda **yoktu**; `O-…` maddeleri `## 3. Yüksek`
+> bölümünün içinde görünüyorlardı. Kodların anlamı: **K** kritik · **Y** yüksek ·
+> **O** orta/operasyonel · **D** düşük.
+
 ### O-6 · CI tek adımda altı süit koşuyor, düşüşün nedeni dışarıdan okunamıyor — ✅ DÜZELTİLDİ (8. tur)
 
 **Kanıt:** PR #8'in `fullstack` işinde "API, transaction, aktarim ve arayuz
@@ -607,6 +623,72 @@ temizlendikten sonra servise geçiriliyor. Regresyonlar `test-server-smoke.mjs`
 içinde (79 → **83**): ay 12, yıl "abc", ay 99 ve ay 13 reddi + reddedilen
 şablon işleminin sütunları bozmadığı.
 
+### O-9 · Yedeklerin yüklenebilirliği hiçbir yerde denetlenmiyordu — ✅ KAPATILDI (10. tur)
+
+**Kanıt:** `Yedekler` sayfası 30 yedeği listeliyor, `Geri Yükle` düğmesi sunuyor ve
+`DatabaseSettings.tsx` yalnız **satır sayıları** gösteren bir önizleme yapıyordu
+(`src/app/api/database/route.ts` · `preview`). Depoda `verify|doğrula` sözcükleri
+aramandı: yedeğin **içeriğini** denetleyen tek yer `validateBackup()` idi ve o da
+yalnızca geri yükleme **anında** çağrılıyordu. Yani panel "30 yedeğin var" diyordu,
+"30 yedeğin de işe yarar" demiyordu.
+
+Bozulmanın gerçekçi yolları (hepsi sessiz):
+- Windows kurulumunda `pg_dump` yarıda kesilirse (disk dolu, güç kesilir, antivirüs
+  yazmayı böler) `.sql` dosyasının son yarısı yoktur — ama dosya listeye "yedek"
+  olarak girer.
+- JSON yedek elle kırpılır/silinirse `record_counts` ile dosyadaki satır sayısı
+  uyuşmaz.
+- Yedekte personel kaydı olmayan bir `timesheet_entries` satırı kalırsa geri
+  yükleme transaction'ı **ortada patlar** ve veritabanı yarı yüklü bırakır.
+
+**Yapılan:**
+- `src/lib/server/verify-backup.ts` (yeni): `verifyBackupPayload()` — önce
+  **geri yüklemede kullanılan `validateBackup()`** (yani "doğrulandı" = "yükleme
+  denetimi bu dosyayı kabul ediyor"), ardından tablo varlığı, `record_counts`
+  mutabakatı, FK yetimleri (8 tablo × ilgili alanlar), ters izin aralığı ve
+  `duty_columns` uyarıları. `verifyBackupRows()` toplu denetim için.
+- `src/lib/server/backup-folder.ts`: `BackupFile.complete` + `dumpLooksComplete()`
+  — `pg_dump`'ın son satırını (`PostgreSQL database dump complete`) arar; yalnızca
+  dosyanın **son 1 KB**'ı okunduğu için yüzlerce MB'lık yedeklerde de ucuz.
+- `POST /api/backup/verify` (JSON yedekler; `src/lib/browser-db/routes.ts` ile
+  köprüde de koşar) ve `POST /api/backup/folder {action:"check"}` (`.sql` dosyaları,
+  sunucuya özgü). Özet `app_settings` içindeki `lastBackupCheck` alanına yazılır —
+  ayrı tablo yok, özet yedekle birlikte taşınır (`cleanBackupCheck()` bozuk kaydı
+  varsayılanı ezmeden ayıklar).
+- Arayüz: **Yedekleri Doğrula** düğmesi, yedek satırlarında `DOĞRULANDI` / `BOZUK`
+  rozeti, sorun dökümü paneli ve "son doğrulama" satırı; `GET /api/backup` artık
+  `lastCheck` döndürüyor.
+- **Dosyadan geri yükleme** de denetleniyor: `Yedekler → Dosyadan geri yükle`
+  seçeneğinde dosya okunur okunmaz aynı denetim **satır içi gövdeyle**
+  (`POST /api/backup/verify {data, filename}`) koşuyor ve "bu yedek bozuk" uyarısı
+  onay istemeden **önce** görünüyor. Geri yükleme tek transaction olduğu için
+  bozuk yedek mevcut veriyi bozmaz (işlem geri alınır); uyarının amacı yanlış
+  dosyayı baştan fark ettirmek. Satır içi denetim özet defterine (`lastBackupCheck`)
+  yazmaz — tek seferlik bir sorudur.
+
+**Bu turda bulunan iki altyapı kusuru (yazılırken):**
+1. **Köprü yönlendiricisi sıraya güveniyordu:** `dispatchApi()` `API_ROUTES`
+   listesinde ilk eşleşeni seçtiği için `POST /api/backup/verify` yolu
+   `/api/backup/[id]` şablonuna düşüyor ve *"Geri yükleme açık onay gerektirir."*
+   yanıtıyla 400 alıyordu. Artık **parametresiz (statik) eşleşmeler tercih ediliyor**
+   — yeni rota eklerken liste sırasını hatırlamak gerekmiyor. `pages-smoke-test`
+   102 kontrolle bunu kilitliyor.
+2. **Raporun `## 4. Orta` başlığı hiç yoktu** (bkz. yukarıdaki not).
+
+**Testler:** `scripts/test-backup-integrity.mjs` (yeni, **28 kontrol** — sunucu ve
+veritabanı gerektirmez; kesik/tam `.sql`, sayım uyuşmazlığı, FK yetimi, ters izin
+aralığı, `Date` nesnesine dönmüş tarih, bilinmeyen kolon, eksik tablo, geçersiz
+girdiler) · `test-server-smoke.mjs` 83 → **96** · `pages-smoke-test.mjs` 95 → **102**.
+CI'da `validation.yml`'de ayrı adım olarak koşuyor (`node
+scripts/test-backup-integrity.mjs`).
+
+**Bilinçli sınır:** denetim verinin **anlamsal** doğruluğunu (ör. "bu nöbet gerçekten
+08:00'de mi başladı") kanıtlayamaz; amacı yedeğin **yüklenebilir** ve **eksiksiz**
+olduğunu geri yükleme geceden önce göstermek. `.sql` dosyalarının içeriği
+denetlenmez (bunu ancak `psql` ile geri yükleyerek anlamak mümkün); yalnızca
+tamamlanma işareti aranır. **Harici yedek kopyası** önerisi duruyor: doğrulanan
+yedek yine de aynı diskte durur.
+
 ---
 
 ## 5. Düşük / kozmetik
@@ -698,6 +780,13 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     **harici yedekleme** (yedeklerin başka bir diske/güvenli depoya
     kopyalanması) — ikincisi altyapı/işletim işi, kod değişikliği gerektirmiyor
     (panelden indirilen JSON/SQL yedeği başka medyada saklanabilir).
+11. ~~**Kalan öneri: yedeklerin güvenilirliği**~~ **YAPILDI (10. tur)** — harici
+    kopyalama önerisiyle ilgilenirken asıl eksikliğin "yedek var mı" değil **"yedek
+    işe yarar mı"** olduğu görüldü: **O-9**. Panel artık JSON yedeklerini geri
+    yüklemede kullanılan doğrulayıcıdan + FK/sayım/tarih denetimlerinden geçiriyor,
+    `.sql` kopyalarının kesik olup olmadığını son 1 KB'ına bakarak anlıyor ve sonucu
+    ayarlarda saklıyor. Harici kopyalama maddesi **duruyor** (doğrulanan yedek yine
+    aynı diskte); kod tarafında açık madde kalmadı — tek dış adım Dependabot ayarı.
 
 ---
 
@@ -737,5 +826,12 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **10. tur doğrulaması yerelde yapıldı ve Chrome'a ihtiyaç duymadı:** 96 sunucu +
+  102 köprü + 28 bütünlük + 21 settings-api + 29 backup-roundtrip + 42 dönem kilidi +
+  52 yönetici parolası + 79 özel grup + 8 açılış kontrolü, `tsc`, `eslint src scripts`,
+  `check:deps`, `next build` ve `pages:build` hepsi temiz. Chrome süitleri
+  (settings-browser, admin-ui-browser) bu ortamda yine koşamıyor; `validation.yml`
+  koşacak. Bu turda köprüdeki rota sırası hatası **yerel** `pages:test` koşusunda
+  bulundu (CI'yı beklemeden) — hata CI anotasyonlarına taşınmadan kapandı.
 - Yoklama betikleri `.artifacts/` altında (gitignore kapsamında, depoya girmez):
   `pglite-tcp.mjs`, `probe.mjs`, `probe2.mjs`, `probe3.mjs`.
