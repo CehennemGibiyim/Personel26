@@ -6,6 +6,7 @@ import {
   restoreFolderBackup,
   setBackupFolder,
 } from "@/lib/server/backup-folder";
+import { mirrorStatus, runBackupMirror, setMirrorFolder } from "@/lib/server/backup-mirror";
 import { recordBackupCheck } from "@/lib/server/backups";
 import { logActivity } from "@/lib/server/settings";
 import { denyCrossOrigin } from "@/lib/server/guard";
@@ -14,10 +15,18 @@ import { apiError } from "@/lib/server/api-error";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Kurulum klasöründeki yedekler, klasör yolu ve destek durumu. */
+/** Kurulum klasöründeki yedekler, klasör yolu, destek ve harici kopya durumu. */
 export async function GET() {
   try {
-    return Response.json(backupFolderInfo());
+    // Harici kopya durumu ayarlardan okunur (veritabanı yoksa bile çökmesin).
+    let mirror: Awaited<ReturnType<typeof mirrorStatus>> =
+      { configured: false, folder: null, exists: false, last: null };
+    try {
+      mirror = await mirrorStatus();
+    } catch {
+      // Ayar satırı okunamazsa kart yine açılsın: hedef "bilinmiyor" kalır.
+    }
+    return Response.json({ ...backupFolderInfo(), mirror });
   } catch (e) {
     return apiError(e, "Yedek klasörü bilgisi alınamadı. Lütfen tekrar deneyin.");
   }
@@ -62,6 +71,19 @@ export async function POST(request: Request) {
         files: info.files.map((file) => ({ name: file.name, size: file.size, complete: file.complete })),
       }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (action === "set-mirror") {
+      // Hedef klasör: mutlak yol. Boş/null hedefi kaldırır (kopyalar silinmez).
+      const folder = typeof body?.folder === "string" && body.folder.trim() ? body.folder : null;
+      const result = await setMirrorFolder(folder);
+      return Response.json({ ok: true, ...result, mirror: await mirrorStatus() }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (action === "mirror") {
+      const limit = Number(body?.limit);
+      const { summary, outcomes } = await runBackupMirror({
+        limit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : undefined,
+      });
+      return Response.json({ ok: true, summary, outcomes }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (action === "create") {
       const result = await createFolderBackup();
       return Response.json({ ok: true, ...result, ...backupFolderInfo() });
@@ -89,7 +111,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Yedek işlemi başarısız.";
     if (/izni yok|izin yok/i.test(message)) return Response.json({ error: message }, { status: 403 });
-    if (/Geçersiz|seçilmedi|boş|Tam klasör|yazılamadı|olamaz|çok uzun/i.test(message)) return Response.json({ error: message }, { status: 400 });
+    if (/Geçersiz|seçilmedi|seçili değil|boş|Tam klasör|yazılamadı|olamaz|çok uzun|mutlak/i.test(message)) return Response.json({ error: message }, { status: 400 });
     const unsupported = /yalnızca Windows|bulunamadı|belirlenemedi|desteklenmiyor/i.test(message);
     return Response.json({ error: message }, { status: unsupported ? 409 : 500 });
   }

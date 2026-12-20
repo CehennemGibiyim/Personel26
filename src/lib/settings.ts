@@ -6,6 +6,23 @@ export type DeletedDutyColumn = {
   departmentId: string; periodYear: number; periodMonth: number; key: string;
   service: string; shiftLabel: string; startTime: string; endTime: string; position: number;
 };
+/** Harici kopya (yedek aynası) çalıştırmasının özeti. */
+export type BackupMirrorSummary = {
+  /** ISO zaman damgası. */
+  at: string;
+  /** Kopyalanan klasör (aynalanan hedef). */
+  target: string;
+  /** Panelden yazılan JSON yedeği sayısı. */
+  jsonCopied: number;
+  /** Kopyalanan `.sql` yedeği sayısı (yalnızca Windows kurulumunda üretilir). */
+  sqlCopied: number;
+  /** SHA-256 sağlaması **doğrulanmış** dosya sayısı. */
+  verified: number;
+  /** Doğrulanamayan/hatalı dosya adları. */
+  failed: string[];
+  /** Taşınan toplam bayt. */
+  bytes: number;
+};
 /** Son yedek doğrulama özeti (`POST /api/backup/verify` yazar). */
 export type BackupCheckSummary = {
   /** ISO zaman damgası. */
@@ -42,6 +59,10 @@ export type AppSettings = {
   autoLockPreviousPeriods: boolean;
   /** Son yedek doğrulamasının özeti; hiç koşmadıysa null. */
   lastBackupCheck: BackupCheckSummary | null;
+  /** Harici kopya hedefi (mutlak yol); seçilmediyse null. */
+  backupMirrorFolder: string | null;
+  /** Son harici kopya çalıştırmasının özeti; hiç koşmadıysa null. */
+  lastBackupMirror: BackupMirrorSummary | null;
 };
 export const DEFAULT_SETTINGS: AppSettings = {
   institution: "Personel26 Sağlık Kurumu", shortName: "Personel26", email: "", phone: "", address: "", logo: null,
@@ -55,6 +76,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lockedPeriods: [],
   autoLockPreviousPeriods: false,
   lastBackupCheck: null,
+  backupMirrorFolder: null,
+  lastBackupMirror: null,
 };
 export function validateSettings(input: unknown): AppSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Geçersiz ayar verisi.");
@@ -94,6 +117,8 @@ export function validateSettings(input: unknown): AppSettings {
     ? value.autoLockPreviousPeriods
     : false;
   result.lastBackupCheck = cleanBackupCheck(value.lastBackupCheck);
+  result.backupMirrorFolder = cleanMirrorFolder(value.backupMirrorFolder);
+  result.lastBackupMirror = cleanBackupMirror(value.lastBackupMirror);
   return result;
 }
 /** Geçersiz/yinelenen kayıtları ayıklar; en çok 50 özel grup. */
@@ -193,6 +218,46 @@ export function cleanBackupCheck(input: unknown): BackupCheckSummary | null {
     filesChecked: num(value.filesChecked),
     truncatedFiles: Array.isArray(value.truncatedFiles)
       ? value.truncatedFiles.filter((name): name is string => typeof name === "string").slice(0, 40)
+      : [],
+  };
+}
+
+/**
+ * Harici kopya hedefi. Yalnızca **mutlak** yol kabul edilir: göreli yol,
+ * sunucunun çalışma klasörüne göre anlam değiştirir ve yanlış diske yazmak
+ * "yedek aldım" sanısı üretirdi.
+ */
+export function cleanMirrorFolder(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const value = input.trim();
+  if (!value || value.length > 500) return null;
+  const absolute = value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
+  return absolute ? value : null;
+}
+
+/**
+ * `lastBackupMirror` kaydını ayıklar. Bozuk/eksik alan varsayılanı ezemez;
+ * başarısız dosya adları en fazla 40 ile sınırlıdır.
+ */
+export function cleanBackupMirror(input: unknown): BackupMirrorSummary | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const value = input as Record<string, unknown>;
+  const at = typeof value.at === "string" && !Number.isNaN(Date.parse(value.at)) ? value.at : null;
+  const target = cleanMirrorFolder(value.target);
+  if (!at || !target) return null;
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 1_000_000_000) : 0;
+  };
+  return {
+    at,
+    target,
+    jsonCopied: num(value.jsonCopied),
+    sqlCopied: num(value.sqlCopied),
+    verified: num(value.verified),
+    bytes: num(value.bytes),
+    failed: Array.isArray(value.failed)
+      ? value.failed.filter((name): name is string => typeof name === "string").slice(0, 40)
       : [],
   };
 }
