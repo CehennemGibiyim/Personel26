@@ -3,7 +3,7 @@ import { leaveRequests, personnel } from "@/db/schema";
 import { and, eq, inArray, lte, gte } from "drizzle-orm";
 import { applyLeaveToTimesheet, removeLeaveFromTimesheet } from "@/lib/server/core";
 import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
-import { requireIsoDate, requireUuid } from "@/lib/validate";
+import { checkTextFields, requireIsoDate, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
 import { denyLockedRange } from "@/lib/server/period-lock";
@@ -49,6 +49,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "Eksik alan" }, { status: 400 });
     }
     if (endDate < startDate) return Response.json({ error: "Bitiş tarihi başlangıçtan önce olamaz" }, { status: 400 });
+    checkTextFields({ reason }, { reason: TEXT_LIMITS.reason });
     // Yazmadan önce biçim/tür denetimi: bozuk tarih Postgres'te patlayıp ham SQL
     // hatası üretmesin, Puantaja yalnızca bilinen izin kodları işlensin.
     requireUuid(personnelId, "personel");
@@ -123,6 +124,7 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
     const { id, action, by, note } = body;
+    checkTextFields({ note }, { note: TEXT_LIMITS.decisionNote }, { note: "Karar notu" });
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];

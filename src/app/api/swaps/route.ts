@@ -3,7 +3,7 @@ import { shiftSwapRequests, shiftSchedules } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireIsoDate, requireUuid } from "@/lib/validate";
+import { checkTextFields, requireIsoDate, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 import { denyLockedDates } from "@/lib/server/period-lock";
 
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { requesterId, requesterShiftId, targetPersonnelId, targetShiftId, swapDate, reason } = body;
+    checkTextFields({ reason }, { reason: TEXT_LIMITS.reason });
     if (!requesterId || !swapDate) return Response.json({ error: "Eksik alan" }, { status: 400 });
     requireUuid(requesterId, "personel");
     if (targetPersonnelId) requireUuid(targetPersonnelId, "personel");

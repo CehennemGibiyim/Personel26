@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { shiftTemplates } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireTemplateSlots, requireUuid } from "@/lib/validate";
+import { checkTextFields, requireTemplateSlots, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export async function POST(req: Request) {
   try {
     const { departmentId, name, slots } = await req.json();
     if (!name?.trim()) return Response.json({ error: "Şablon adı gerekli" }, { status: 400 });
+    checkTextFields({ name }, { name: TEXT_LIMITS.templateName }, { name: "Şablon adı" });
     // Vardiya saatleri yazarken denetlenir: şablon "İşle" dediğinde bu değerler
     // doğrudan nöbet sütunlarına ve oradan puantaja taşınır.
     const clean = requireTemplateSlots(slots);
@@ -51,6 +52,7 @@ export async function PATCH(req: Request) {
     requireUuid(id, "şablon");
     const patch: Record<string, unknown> = {};
     if (fields.name !== undefined) patch.name = fields.name;
+    checkTextFields(patch, { name: TEXT_LIMITS.templateName }, { name: "Şablon adı" });
     if (fields.slots !== undefined) {
       const clean = requireTemplateSlots(fields.slots);
       patch.slots = clean;

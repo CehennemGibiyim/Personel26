@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { personnel, departments, shiftSchedules, leaveRequests, timesheetEntries, holidays } from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 import { apiError } from "@/lib/server/api-error";
+import { checkTextFields, TEXT_LIMITS } from "@/lib/validate";
 import { clientKey, createRateLimiter, envNumber } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +100,12 @@ export async function POST(req: Request) {
       );
     }
     const body = await req.json().catch(() => ({}));
+    // Sınır denetimi gövde çözülür çözülmez: bu uç kimliksiz açık ve hız sınırı
+    // tek başına dev gövdeleri/alanları engellemiyor (bkz. src/lib/body-limit.ts).
+    checkTextFields({ surname: body.surname, fullName: body.fullName }, {
+      surname: TEXT_LIMITS.lookupName,
+      fullName: TEXT_LIMITS.lookupName,
+    }, { surname: "Soyad", fullName: "Ad soyad" });
     const tc = String(body.tcNo ?? "").replace(/\D/g, "");
     const surname = String(body.surname ?? "").trim();
     const fullName = String(body.fullName ?? "").trim();

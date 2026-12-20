@@ -3,7 +3,7 @@ import { personnel, personnelDepartments, departments } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { isValidPersonnelType, parseStaffGroup, suggestedGroupForTitle } from "@/lib/shared";
 import { personnelListColumns, toClientPersonnel } from "@/lib/server/core";
-import { badRequest, normalizeTcNo, requireIsoDate, requireUuid } from "@/lib/validate";
+import { badRequest, checkListSize, checkTextFields, normalizeTcNo, PERSONNEL_TEXT, requireIsoDate, requireUuid } from "@/lib/validate";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
@@ -77,6 +77,10 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     if (!body.name?.trim()) return Response.json({ error: "Ad gerekli" }, { status: 400 });
+    // Uzunluk denetimi: ölçüldü, 400.000 karakterlik bir ad kaydedilebiliyordu ve
+    // tek şişik kayıt her liste yanıtını + her yedeği MB boyutuna taşıyordu.
+    checkTextFields(body, PERSONNEL_TEXT);
+    checkListSize(body.departmentIds, 100, "Servis ataması");
     const deptIds: string[] = body.departmentIds ?? (body.departmentId ? [body.departmentId] : []);
     if (!deptIds.length) return Response.json({ error: "En az bir departman seçin" }, { status: 400 });
     // Departmanların gerçekten var olduğunu doğrula
@@ -143,6 +147,8 @@ export async function PATCH(req: Request) {
     requireUuid(id, "personel");
     const patch: Record<string, unknown> = {};
     for (const k of EDITABLE) if (k in rest) patch[k] = rest[k];
+    checkTextFields(patch, PERSONNEL_TEXT);
+    checkListSize(departmentIds, 100, "Servis ataması");
     if ("tcNo" in patch) {
       const tcNo = normalizeTcNo(patch.tcNo);
       if (tcNo) {

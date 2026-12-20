@@ -295,6 +295,36 @@ check("Personel sorgu: bilinmeyen ad soyad 404", noNameRes.status === 404, `duru
 const { res: badTcRes } = await json("/api/personel-lookup", post({ tcNo: "123" }));
 check("Personel sorgu: eksik TC reddedilir (400)", badTcRes.status === 400, `durum ${badTcRes.status}`);
 
+// Uzunluk sınırları köprüde de geçerli: Pages sürümünde proxy katmanı olmadığı
+// için tek savunma alan denetimi (src/lib/validate.ts · checkTextFields).
+const { res: longNameRes, data: longName } = await json("/api/personnel", post({
+  name: "KOCAMIS".repeat(20_000), departmentIds: [deptId], personnelType: "MEMUR", staffGroup: "DESTEK",
+}));
+check(
+  "PGlite aşırı uzun personel adı reddediliyor (400)",
+  longNameRes.status === 400 && /en fazla 150/.test(longName.error ?? ""),
+  `durum ${longNameRes.status} ${JSON.stringify(longName).slice(0, 120)}`,
+);
+const { res: longNoteRes, data: longNote } = await json("/api/leaves", post({
+  personnelId: lookup.person?.id, leaveType: "YILLIK", startDate: `${year}-12-10`, endDate: `${year}-12-11`,
+  reason: "G".repeat(5_000),
+}));
+check(
+  "PGlite aşırı uzun izin gerekçesi reddediliyor (400)",
+  longNoteRes.status === 400 && /en fazla 2000/.test(longNote.error ?? ""),
+  `durum ${longNoteRes.status} ${JSON.stringify(longNote).slice(0, 120)}`,
+);
+const { res: longLookupRes, data: longLookup } = await json("/api/personel-lookup", post({
+  fullName: `${"A".repeat(2000)} B`,
+}));
+check(
+  "PGlite sorgu ekranı uzun girdiyi reddediyor (400)",
+  longLookupRes.status === 400 && /en fazla 160/.test(longLookup.error ?? ""),
+  `durum ${longLookupRes.status} ${JSON.stringify(longLookup).slice(0, 120)}`,
+);
+const { res: shortLookupRes } = await json("/api/personel-lookup", post({ fullName: "ayşe çelik" }));
+check("PGlite normal uzunlukta sorgu çalışıyor", shortLookupRes.status === 200, `durum ${shortLookupRes.status}`);
+
 // Dışa aktarmalar (Excel/CSV/JSON) — tarayıcıda indirme olarak kullanılan uçlar
 const exportTargets = [
   ["/api/export/puantaj?dept=" + deptId + "&year=" + year + "&month=" + month + "&format=xlsx&group=SAGLIK", "application/vnd.openxmlformats-officedocument", "Puantaj Excel"],
