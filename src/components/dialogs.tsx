@@ -161,7 +161,7 @@ export function DialogHost() {
             aria-label="Pencereyi kapat"
             data-modal-close=""
             onClick={cancel}
-            className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            className="inline-flex h-8 w-8 -mr-1 shrink-0 items-center justify-center rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -185,7 +185,7 @@ export function DialogHost() {
                   placeholder={entry.placeholder}
                   onChange={(event) => setDraft({ source: entry, value: event.target.value })}
                   onKeyDown={onInputKeyDown}
-                  className="w-full min-h-[9rem] resize-y overflow-hidden bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs leading-relaxed outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
+                  className="w-full min-h-[9rem] resize-y overflow-hidden bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs leading-relaxed outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/50"
                 />
               ) : (
                 <input
@@ -197,7 +197,7 @@ export function DialogHost() {
                   placeholder={entry.placeholder}
                   onChange={(event) => setDraft({ source: entry, value: event.target.value })}
                   onKeyDown={onInputKeyDown}
-                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/25"
+                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-500/20 transition placeholder:text-white/50"
                 />
               )}
             </div>

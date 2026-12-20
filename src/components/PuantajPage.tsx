@@ -393,7 +393,7 @@ export default function PuantajPage({
   function renderTableBody(displayWeeks: number[][], showMonthly: boolean) {
     if (filteredPersonnel.length === 0) {
       return (
-        <tbody><tr><td colSpan={99} className="py-8 text-center text-white/30 text-xs printdoc-empty">
+        <tbody><tr><td colSpan={99} className="py-8 text-center text-white/50 text-xs printdoc-empty">
           Bu departmanda personel yok. &quot;Personel Ekle&quot; ile ekleyebilirsiniz.
         </td></tr></tbody>
       );
@@ -541,13 +541,13 @@ export default function PuantajPage({
           <button
             type="button"
             onClick={() => setViewMode("hafta")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${viewMode === "hafta" ? "bg-sky-500/25 text-sky-200" : "text-white/45 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${viewMode === "hafta" ? "bg-sky-500/25 text-sky-200" : "text-white/50 hover:text-white"}`}
           >Haftalık</button>
           <button
             type="button"
             onClick={() => setViewMode("ay")}
             title="Tüm haftalar + ay sonu özeti tek tabloda"
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${viewMode === "ay" ? "bg-amber-500/25 text-amber-200" : "text-white/45 hover:text-white"}`}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${viewMode === "ay" ? "bg-amber-500/25 text-amber-200" : "text-white/50 hover:text-white"}`}
           >Tüm Ay</button>
         </div>
         {viewMode === "hafta" ? (
@@ -561,7 +561,7 @@ export default function PuantajPage({
             ))}
           </div>
         ) : (
-          <span className="text-white/35 text-xs">
+          <span className="text-white/50 text-xs">
             {weeks.length} hafta · {daysInMonth} gün · haftalık özetler ve ay sonu birlikte — yana kaydırarak inceleyin
           </span>
         )}
@@ -688,7 +688,7 @@ export default function PuantajPage({
       </div>
 
       {/* Kod açıklamaları */}
-      <div className="panel px-4 py-3 flex flex-wrap gap-x-5 gap-y-1.5 items-center text-white/45 text-[11px]">
+      <div className="panel px-4 py-3 flex flex-wrap gap-x-5 gap-y-1.5 items-center text-white/50 text-[11px]">
         <span className="inline-flex items-center gap-1.5 text-white/70 font-semibold"><Info className="w-3.5 h-3.5" /> Hücre Kodları:</span>
         <span><b className="text-sky-300">G</b> Gündüz 8s (7,5 net)</span>
         <span><b className="text-sky-300">G2</b> Gündüz 12s (11 net)</span>
@@ -712,7 +712,7 @@ export default function PuantajPage({
           ].map((s, i) => (
             <div key={i} className="border-t border-white/15 pt-2 mt-8">
               <div className="text-white/70 text-xs font-semibold">{s.unvan}</div>
-              <div className="text-white/40 text-xs">{s.isim || "—"}</div>
+              <div className="text-white/50 text-xs">{s.isim || "—"}</div>
             </div>
           ))}
         </div>

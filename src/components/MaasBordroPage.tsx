@@ -96,14 +96,14 @@ function MoneyField({ label, value, autoValue, overridden, onChange, onReset, su
           onChange={e => onChange(numberValue(e.target.value))}
           className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2 text-sm font-bold text-white outline-none focus:border-sky-400/60"
         />
-        <span className="text-xs text-white/40">{suffix}</span>
+        <span className="text-xs text-white/50">{suffix}</span>
         {onReset && overridden && (
           <button type="button" onClick={onReset} title="Otomatik değere dön" className="rounded-lg p-2 text-amber-300/80 hover:bg-amber-400/10 hover:text-amber-200">
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
-      {autoValue !== undefined && <div className="mt-1 text-[9px] text-white/35">Otomatik: {money(autoValue)} {suffix}{help ? ` · ${help}` : ""}</div>}
+      {autoValue !== undefined && <div className="mt-1 text-[9px] text-white/50">Otomatik: {money(autoValue)} {suffix}{help ? ` · ${help}` : ""}</div>}
     </div>
   );
 }
@@ -124,9 +124,9 @@ function InputCard({ label, value, onChange, suffix = "", help }: { label: strin
       <label htmlFor={inputId} className="block text-[11px] font-bold text-white/65 mb-1.5">{label}</label>
       <div className="flex items-center gap-2">
         <input id={inputId} inputMode="decimal" value={String(value).replace(".", ",")} onChange={e => onChange(numberValue(e.target.value))} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b1221] px-3 py-2 text-sm font-bold text-white outline-none focus:border-sky-400/60" />
-        {suffix && <span className="text-xs text-white/40">{suffix}</span>}
+        {suffix && <span className="text-xs text-white/50">{suffix}</span>}
       </div>
-      {help && <div className="mt-1 text-[9px] text-white/35">{help}</div>}
+      {help && <div className="mt-1 text-[9px] text-white/50">{help}</div>}
     </div>
   );
 }
@@ -350,7 +350,7 @@ export default function MaasBordroPage({
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 text-white shadow-lg shadow-emerald-950/30"><Banknote className="h-5 w-5" /></span>
             <div>
               <h1 className="text-xl font-black text-white">Maaş Bordro</h1>
-              <p className="text-xs text-white/45">Otomatik hesapla, kontrol et, gerektiğinde manuel düzelt.</p>
+              <p className="text-xs text-white/50">Otomatik hesapla, kontrol et, gerektiğinde manuel düzelt.</p>
             </div>
           </div>
         </div>
@@ -380,7 +380,7 @@ export default function MaasBordroPage({
           <Field label="Yıl"><TextInput value={String(year)} readOnly /></Field>
           <Field label="Ay"><TextInput value={MONTHS[month]} readOnly /></Field>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/40">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
           <span className="inline-flex items-center gap-1"><UserRound className="h-3 w-3" /> {person.fullName ?? person.name}</span>
           {person.tcNo && <span>TC: {person.tcNo}</span>}
           {person.title && <span>{person.title}</span>}
@@ -443,7 +443,7 @@ export default function MaasBordroPage({
           <ReadonlyMoney label="Yol Yardımı" value={calc.travel} />
           <div className="mt-3 rounded-xl bg-sky-500/10 border border-sky-400/20 p-3"><ReadonlyMoney label="Gelirler Toplamı" value={calc.gross} tone="text-sky-200" /></div>
           <div className="mt-2 rounded-xl bg-emerald-500/10 border border-emerald-400/20 p-3"><ReadonlyMoney label="Net Ödenen Tutar" value={calc.net} tone="text-emerald-300" /></div>
-          <div className="mt-2 text-[10px] text-white/35">Tahakkuk Tutarı (işveren primleri dahil): {money(calc.tahakkuk)} ₺</div>
+          <div className="mt-2 text-[10px] text-white/50">Tahakkuk Tutarı (işveren primleri dahil): {money(calc.tahakkuk)} ₺</div>
         </div>
       </div>
 
@@ -452,7 +452,7 @@ export default function MaasBordroPage({
         <div className="overflow-x-auto rounded-xl border border-white/[.08]">
           <table aria-label="Maaş bordro gelir kalemleri" className="w-full min-w-[720px] text-xs">
             <thead className="bg-white/[.04] text-white/55"><tr><th scope="col" className="px-3 py-2 text-left">Gelir Adı</th><th scope="col" className="px-3 py-2 text-right">Otomatik</th><th scope="col" className="px-3 py-2 text-right">Hesaplanan / Manuel</th><th scope="col" className="px-3 py-2 text-left">Kontrol</th></tr></thead>
-            <tbody>{detailRows.map(([label, auto, current, key]) => <tr key={label} className="border-t border-white/[.06]"><td className="px-3 py-2 font-semibold text-white/75">{label}</td><td className="px-3 py-2 text-right text-white/40">{money(auto)} ₺</td><td className="px-3 py-2 text-right font-black text-white">{money(current)} ₺</td><td className="px-3 py-2">{key === "servicePremiumRate" ? <span className="text-white/35">Oran: {calc.servicePremiumRate}%</span> : isOverridden(key) ? <span className="text-amber-300">Manuel düzeltildi</span> : <span className="text-emerald-300">Otomatik</span>}</td></tr>)}</tbody>
+            <tbody>{detailRows.map(([label, auto, current, key]) => <tr key={label} className="border-t border-white/[.06]"><td className="px-3 py-2 font-semibold text-white/75">{label}</td><td className="px-3 py-2 text-right text-white/50">{money(auto)} ₺</td><td className="px-3 py-2 text-right font-black text-white">{money(current)} ₺</td><td className="px-3 py-2">{key === "servicePremiumRate" ? <span className="text-white/50">Oran: {calc.servicePremiumRate}%</span> : isOverridden(key) ? <span className="text-amber-300">Manuel düzeltildi</span> : <span className="text-emerald-300">Otomatik</span>}</td></tr>)}</tbody>
           </table>
         </div>
       </div>

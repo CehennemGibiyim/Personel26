@@ -116,7 +116,7 @@ export default function PersonelSelfService() {
               <Fingerprint className="w-7 h-7 text-emerald-400" />
             </div>
             <h1 className="text-sm font-black text-white" style={{ fontFamily: "var(--font-grotesk)" }}>Personel Bilgi Ekranı</h1>
-            <p className="text-white/40 text-xs mt-1.5 max-w-xs leading-relaxed">
+            <p className="text-white/50 text-xs mt-1.5 max-w-xs leading-relaxed">
               Kendi nöbet listenizi, izin durumunuzu ve puantaj özetinizi görüntülemek için TC Kimlik No + soyadınızı ya da Ad Soyadınızı girin.
             </p>
           </div>
@@ -130,7 +130,7 @@ export default function PersonelSelfService() {
                   onClick={() => { setMode(m); setErr(""); }}
                   className={cx(
                     "py-2 rounded-lg text-xs font-bold transition cursor-pointer",
-                    mode === m ? "bg-emerald-500 text-white shadow" : "text-white/50 hover:text-white",
+                    mode === m ? "bg-emerald-700 text-white shadow" : "text-white/60 hover:text-white",
                   )}
                 >
                   {label}
@@ -149,7 +149,7 @@ export default function PersonelSelfService() {
                     onChange={e => setTc(e.target.value.replace(/\D/g, "").slice(0, 11))}
                     onKeyDown={e => e.key === "Enter" && lookup()}
                     placeholder="11 haneli TC kimlik numaranız"
-                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25 tracking-widest"
+                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/50 tracking-widest"
                   />
                 </div>
                 <div>
@@ -161,7 +161,7 @@ export default function PersonelSelfService() {
                     onChange={e => setSurname(e.target.value)}
                     onKeyDown={e => e.key === "Enter" && lookup()}
                     placeholder="Soyadınız (güvenlik doğrulaması)"
-                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25"
+                    className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/50"
                   />
                 </div>
               </div>
@@ -175,7 +175,7 @@ export default function PersonelSelfService() {
                   onChange={e => setFullName(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && lookup()}
                   placeholder="Adınız ve soyadınız (örn. Ayşe Çelik)"
-                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/25"
+                  className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2.5 text-white text-xs outline-none focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-white/50"
                 />
               </div>
             )}
@@ -188,14 +188,14 @@ export default function PersonelSelfService() {
             <button
               onClick={() => lookup()}
               disabled={!canSubmit || busy}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
+              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
             >
               <KeyRound className="w-4 h-4" /> {busy ? "Doğrulanıyor…" : "Bilgilerimi Getir"}
             </button>
 
             {/* Hızlı Demo Doldurma Butonları */}
             <div className="pt-2 border-t border-white/[.08] space-y-1.5">
-              <div className="text-white/35 text-[10px] font-semibold flex items-center gap-1">
+              <div className="text-white/50 text-[10px] font-semibold flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-400" /> Hızlı Örnek Personel ile Giriş (Test için):
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -205,7 +205,7 @@ export default function PersonelSelfService() {
                   className="px-2.5 py-1.5 rounded-lg bg-white/[.05] border border-white/10 hover:border-emerald-400/40 text-left text-xs text-white/80 hover:text-white transition cursor-pointer"
                 >
                   <span className="block font-bold text-emerald-300">AYŞE ÇELİK</span>
-                  <span className="block text-[10px] text-white/40">10000000146</span>
+                  <span className="block text-[10px] text-white/50">10000000146</span>
                 </button>
                 <button
                   type="button"
@@ -213,13 +213,13 @@ export default function PersonelSelfService() {
                   className="px-2.5 py-1.5 rounded-lg bg-white/[.05] border border-white/10 hover:border-emerald-400/40 text-left text-xs text-white/80 hover:text-white transition cursor-pointer"
                 >
                   <span className="block font-bold text-sky-300">MEHMET ŞAHİN</span>
-                  <span className="block text-[10px] text-white/40">10000000236</span>
+                  <span className="block text-[10px] text-white/50">10000000236</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <p className="text-white/25 text-[10px] text-center flex items-center justify-center gap-1.5">
+          <p className="text-white/50 text-[10px] text-center flex items-center justify-center gap-1.5">
             <ShieldCheck className="w-3 h-3" /> Bu ekran salt-okunurdur; şifre istemez, ancak TC ile sorguda soyad doğrulaması yapılır.
           </p>
           <div className="text-center">
@@ -252,7 +252,7 @@ export default function PersonelSelfService() {
           )}
         <div>
           <div className="text-white font-black text-sm" style={{ fontFamily: "var(--font-grotesk)" }}>{person.name}</div>
-          <div className="text-white/40 text-xs">
+          <div className="text-white/50 text-xs">
             {person.title ?? "Personel"} · {person.departmentName ?? "—"} · {person.personnelType === "ISCI" ? "İşçi" : person.personnelType === "HEMSIRE" ? "Hemşire" : "Memur"}
           </div>
         </div>
@@ -275,7 +275,7 @@ export default function PersonelSelfService() {
           { label: "Gece Nöbeti", value: String(nightShifts), cls: "text-violet-300", icon: <Moon className="w-3.5 h-3.5" /> },
         ].map(c => (
           <div key={c.label} className="panel p-3.5">
-            <div className="text-white/40 text-[10px] uppercase tracking-widest font-bold flex items-center gap-1">{c.icon}{c.label}</div>
+            <div className="text-white/50 text-[10px] uppercase tracking-widest font-bold flex items-center gap-1">{c.icon}{c.label}</div>
             <div className={cx("text-sm font-black mt-1", c.cls)} style={{ fontFamily: "var(--font-grotesk)" }}>{c.value}</div>
           </div>
         ))}
@@ -287,7 +287,7 @@ export default function PersonelSelfService() {
           <CalendarDays className="w-4 h-4 text-emerald-400" /> Nöbet Takvimim — {MONTHS[month]} {year}
         </div>
         <div className="grid grid-cols-7 gap-1 text-center">
-          {DAYS_TR.map(d => <div key={d} className="text-white/35 text-[10px] font-bold py-1">{d}</div>)}
+          {DAYS_TR.map(d => <div key={d} className="text-white/50 text-[10px] font-bold py-1">{d}</div>)}
           {Array.from({ length: firstDayOffset }).map((_, i) => <div key={`o${i}`} />)}
           {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(d => {
             const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -325,7 +325,7 @@ export default function PersonelSelfService() {
         <div className="panel p-4">
           <div className="text-white font-bold text-xs mb-2.5">Nöbet Listem ({schedules.length})</div>
           <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-            {schedules.length === 0 && <p className="text-white/30 text-xs py-4 text-center">Bu ay planlanmış nöbetiniz yok.</p>}
+            {schedules.length === 0 && <p className="text-white/50 text-xs py-4 text-center">Bu ay planlanmış nöbetiniz yok.</p>}
             {schedules.map(s => {
               const m = getShiftRangeMetrics(s.startTime, s.endTime);
               return (
@@ -334,7 +334,7 @@ export default function PersonelSelfService() {
                     ? <Moon className="w-3.5 h-3.5 text-violet-300 shrink-0" />
                     : <Clock className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
                   <div className="text-white text-xs font-bold">{fmtTr(s.scheduleDate)}</div>
-                  <div className="text-white/45 text-[11px]">{s.startTime}–{s.endTime}</div>
+                  <div className="text-white/50 text-[11px]">{s.startTime}–{s.endTime}</div>
                   <div className="flex-1" />
                   <div className="text-sky-300 text-[11px] font-bold">{m.worked}s</div>
                 </div>
@@ -354,12 +354,12 @@ export default function PersonelSelfService() {
             ].map(([label, val, cls]) => (
               <div key={label as string} className="bg-white/[.04] border border-white/[.08] rounded-lg py-1.5 text-center">
                 <div className={cx("text-sm font-black", cls as string)}>{val ?? "—"}</div>
-                <div className="text-[8.5px] text-white/35 uppercase tracking-wide">{label} hak</div>
+                <div className="text-[8.5px] text-white/50 uppercase tracking-wide">{label} hak</div>
               </div>
             ))}
           </div>
           <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
-            {leaves.length === 0 && <p className="text-white/30 text-xs py-4 text-center">İzin kaydınız yok.</p>}
+            {leaves.length === 0 && <p className="text-white/50 text-xs py-4 text-center">İzin kaydınız yok.</p>}
             {leaves.map(l => {
               const sm = STATUS_LABEL[l.status] ?? STATUS_LABEL.PENDING;
               const meta = LEAVE_CODE_MAP[l.leaveType];
@@ -368,11 +368,11 @@ export default function PersonelSelfService() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge className={meta?.color ?? ""}>{meta?.label ?? l.leaveType}</Badge>
                     <span className="text-white/70 text-[11px] font-semibold">{fmtTr(l.startDate)} → {fmtTr(l.endDate)}</span>
-                    <span className="text-white/35 text-[10px]">({l.daysCount}g)</span>
+                    <span className="text-white/50 text-[10px]">({l.daysCount}g)</span>
                     <div className="flex-1" />
                     <Badge className={sm.cls}>{sm.label}</Badge>
                   </div>
-                  {l.reason && <div className="text-white/35 text-[10px] italic mt-1">“{l.reason}”</div>}
+                  {l.reason && <div className="text-white/50 text-[10px] italic mt-1">“{l.reason}”</div>}
                 </div>
               );
             })}
@@ -380,7 +380,7 @@ export default function PersonelSelfService() {
         </div>
       </div>
 
-      <p className="text-white/25 text-[10px] text-center flex items-center justify-center gap-1.5 pt-1">
+      <p className="text-white/50 text-[10px] text-center flex items-center justify-center gap-1.5 pt-1">
         <ShieldCheck className="w-3 h-3" /> Bu ekran salt-okunurdur. Bilgileriniz yalnızca görüntülenir, değiştirilemez.
       </p>
     </div>

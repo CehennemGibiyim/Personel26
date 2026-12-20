@@ -212,7 +212,7 @@ export default function HelpPage() {
           panel kendi açılır. Terminal, komut satırı veya .bat dosyası yok.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <a href="#video" className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-sky-950/40 transition hover:bg-sky-400">
+          <a href="#video" className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-sky-950/40 transition hover:bg-sky-800">
             <PlayCircle className="h-4 w-4" /> Videoyu izle
           </a>
           <a href="#kurulum" className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-4 py-2.5 text-xs font-bold text-white/80 transition hover:bg-white/10 hover:text-white">
@@ -230,7 +230,7 @@ export default function HelpPage() {
             ["Tek tık", "SQL geri yükleme"],
           ].map(([big, small]) => <div key={small} className="rounded-xl border border-white/10 bg-black/20 px-3 py-2.5">
             <div className="text-sm font-black text-white">{big}</div>
-            <div className="mt-0.5 text-[9.5px] font-medium leading-snug text-white/40">{small}</div>
+            <div className="mt-0.5 text-[9.5px] font-medium leading-snug text-white/50">{small}</div>
           </div>)}
         </div>
       </div>
@@ -240,7 +240,7 @@ export default function HelpPage() {
       {QUICK_STEPS.map((step, index) => <article key={step.title} className="rounded-2xl border border-white/10 bg-white/[.045] p-5">
         <div className="flex items-center gap-3">
           <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${step.color} text-white shadow-lg`}><step.icon className="h-5 w-5" /></span>
-          <span className="text-[10px] font-black tracking-[2px] text-white/30">ADIM {index + 1}</span>
+          <span className="text-[10px] font-black tracking-[2px] text-white/50">ADIM {index + 1}</span>
         </div>
         <h2 className="mt-3 text-sm font-bold text-white">{step.title}</h2>
         <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/50">{step.text}</p>
@@ -252,7 +252,7 @@ export default function HelpPage() {
         <div>
           <span className="text-[10px] font-bold uppercase tracking-[2px] text-sky-300/80">WINDOWS KURULUMU</span>
           <h2 className="mt-1 text-xl font-black text-white">Masaüstünde normal bir uygulama gibi</h2>
-          <p className="mt-1 text-xs text-white/45">Kurulumdan sonra hiçbir betik dosyasına dokunman gerekmez.</p>
+          <p className="mt-1 text-xs text-white/50">Kurulumdan sonra hiçbir betik dosyasına dokunman gerekmez.</p>
         </div>
         <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[10px] font-bold text-emerald-200"><ShieldCheck className="h-3.5 w-3.5" /> İmzalı sürüm akışı</span>
       </div>
@@ -260,7 +260,7 @@ export default function HelpPage() {
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.05fr_1fr]">
         <figure className="overflow-hidden rounded-2xl border border-white/10 bg-[#0a1020]">
           <Image src={helpAsset("kurulum.jpg")} alt="Personel26 kurulum ve masaüstü kısayolu" width={1440} height={900} unoptimized className="w-full object-cover" />
-          <figcaption className="flex items-center gap-2 border-t border-white/10 px-4 py-2.5 text-[10px] text-white/40"><ImageIcon className="h-3.5 w-3.5" /> Masaüstünde tek simge · Personel26.exe</figcaption>
+          <figcaption className="flex items-center gap-2 border-t border-white/10 px-4 py-2.5 text-[10px] text-white/50"><ImageIcon className="h-3.5 w-3.5" /> Masaüstünde tek simge · Personel26.exe</figcaption>
         </figure>
         <div className="rounded-2xl border border-white/10 bg-white/[.045] p-5">
           <ol className="space-y-4">
@@ -271,7 +271,7 @@ export default function HelpPage() {
               ["Kapatırken yedek alınır", "Başlat menüsünde “Personel26 — Durdur” kısayolu vardır. Kapatmadan önce SQL yedeği backups klasörüne yazılır."],
             ].map(([title, text], i) => <li key={title} className="flex gap-3">
               <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[10px] font-black text-sky-300 ring-1 ring-sky-400/30">{i + 1}</span>
-              <div><b className="block text-xs text-white/90">{title}</b><p className="mt-0.5 text-[11px] leading-relaxed text-white/45">{text}</p></div>
+              <div><b className="block text-xs text-white/90">{title}</b><p className="mt-0.5 text-[11px] leading-relaxed text-white/50">{text}</p></div>
             </li>)}
           </ol>
           <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[.07] p-3 text-[10.5px] leading-relaxed text-amber-100/70">
@@ -292,7 +292,7 @@ export default function HelpPage() {
             <span className="text-2xl font-black text-white/[.06]">0{index + 1}</span>
           </div>
           <h3 className="mt-3 text-xs font-bold text-white">{step.title}</h3>
-          <p className="mt-1 text-[11px] leading-relaxed text-white/45">{step.text}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-white/50">{step.text}</p>
           <div className="mt-3 inline-flex items-center gap-1 text-[9.5px] font-bold text-sky-300/70"><FolderOpen className="h-3 w-3" /> {step.target}</div>
         </article>)}
       </div>
@@ -304,7 +304,7 @@ export default function HelpPage() {
           <span className="text-[10px] font-bold uppercase tracking-[2px] text-emerald-300/80">GÖRSEL REHBER</span>
           <h2 className="mt-1 text-xl font-black text-white">Ekranlarla adım adım</h2>
         </div>
-        <span className="hidden items-center gap-1.5 text-[10px] text-white/30 sm:flex"><Sparkles className="h-3.5 w-3.5" /> Panel görünümleri</span>
+        <span className="hidden items-center gap-1.5 text-[10px] text-white/50 sm:flex"><Sparkles className="h-3.5 w-3.5" /> Panel görünümleri</span>
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         {SCREENS.map((screen, i) => <figure key={screen.file} className="overflow-hidden rounded-2xl border border-white/10 bg-[#0a1020]">
@@ -314,7 +314,7 @@ export default function HelpPage() {
           </div>
           <figcaption className="border-t border-white/10 p-4">
             <b className="text-xs text-white/90">{screen.title}</b>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-white/45">{screen.text}</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-white/50">{screen.text}</p>
           </figcaption>
         </figure>)}
       </div>
@@ -351,9 +351,9 @@ export default function HelpPage() {
           {FAQ.map(item => <details key={item.q} className="group rounded-xl border border-white/10 bg-white/[.035] px-4 py-3 open:border-sky-400/25 open:bg-sky-400/[.045]">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[11.5px] font-bold text-white/80 marker:content-none">
               {item.q}
-              <span className="text-white/30 transition group-open:rotate-45">+</span>
+              <span className="text-white/50 transition group-open:rotate-45">+</span>
             </summary>
-            <p className="mt-2 text-[11px] leading-relaxed text-white/45">{item.a}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-white/50">{item.a}</p>
           </details>)}
         </div>
       </div>
@@ -362,20 +362,20 @@ export default function HelpPage() {
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/25"><HardDrive className="h-4 w-4" /></span>
           <h3 className="mt-3 text-xs font-bold text-white">Dosya konumları</h3>
           <dl className="mt-2 space-y-2 text-[10.5px]">
-            <div><dt className="font-bold text-white/60">Veritabanı</dt><dd className="text-white/35">Kurulum klasörü\data</dd></div>
-            <div><dt className="font-bold text-white/60">Yedekler</dt><dd className="text-white/35">Ayarlardan seçilebilir · varsayılan kurulum klasörü\backups</dd></div>
-            <div><dt className="font-bold text-white/60">Günlükler</dt><dd className="text-white/35">data\app.log · data\app-error.log</dd></div>
+            <div><dt className="font-bold text-white/60">Veritabanı</dt><dd className="text-white/50">Kurulum klasörü\data</dd></div>
+            <div><dt className="font-bold text-white/60">Yedekler</dt><dd className="text-white/50">Ayarlardan seçilebilir · varsayılan kurulum klasörü\backups</dd></div>
+            <div><dt className="font-bold text-white/60">Günlükler</dt><dd className="text-white/50">data\app.log · data\app-error.log</dd></div>
           </dl>
         </div>
         <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[.06] p-4">
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25"><WifiOff className="h-4 w-4" /></span>
           <h3 className="mt-3 text-xs font-bold text-white">İnternetsiz çalışır</h3>
-          <p className="mt-1 text-[10.5px] leading-relaxed text-white/45">Panel ve veritabanı yereldir. Yalnızca güncelleme denetimi internet ister.</p>
+          <p className="mt-1 text-[10.5px] leading-relaxed text-white/50">Panel ve veritabanı yereldir. Yalnızca güncelleme denetimi internet ister.</p>
         </div>
         <div className="rounded-2xl border border-white/10 bg-white/[.035] p-4">
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/25"><RefreshCw className="h-4 w-4" /></span>
           <h3 className="mt-3 text-xs font-bold text-white">Güncel kal</h3>
-          <p className="mt-1 text-[10.5px] leading-relaxed text-white/45">Ayarlar → Hakkında &amp; Güncelleme bölümünden yeni sürümü denetle. Kurulumdan önce yedek otomatik alınır.</p>
+          <p className="mt-1 text-[10.5px] leading-relaxed text-white/50">Ayarlar → Hakkında &amp; Güncelleme bölümünden yeni sürümü denetle. Kurulumdan önce yedek otomatik alınır.</p>
         </div>
         <a href="#iletisim" className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[.035] p-4 text-[11px] font-bold text-white/70 transition hover:bg-white/[.06] hover:text-white">
           Destek, fikir ve hata bildirimi <ArrowRight className="h-4 w-4" />
@@ -388,7 +388,7 @@ export default function HelpPage() {
         <div>
           <span className="text-[10px] font-bold uppercase tracking-[2px] text-emerald-300/80">GERİ BİLDİRİM & İLETİŞİM</span>
           <h2 className="mt-1 text-xl font-black text-white">Takıldığınızda doğrudan ulaşın</h2>
-          <p className="mt-1 text-xs text-white/45">Fikir, öneri, hata bildirimi veya kurulum desteği için aşağıdaki kanalları kullanabilirsiniz.</p>
+          <p className="mt-1 text-xs text-white/50">Fikir, öneri, hata bildirimi veya kurulum desteği için aşağıdaki kanalları kullanabilirsiniz.</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[10px] font-bold text-emerald-200"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp destekli</span>
       </div>
@@ -396,7 +396,7 @@ export default function HelpPage() {
       <div className="mt-5 grid gap-4 lg:grid-cols-[1.15fr_.85fr]">
         <div className="rounded-2xl border border-white/10 bg-[#0a1020]/70 p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-white/40" htmlFor="feedback-category">Konu</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-white/50" htmlFor="feedback-category">Konu</label>
             <select
               id="feedback-category"
               value={category}
@@ -405,7 +405,7 @@ export default function HelpPage() {
             >
               {["Fikir / öneri", "Hata bildirimi", "Kurulum desteği", "Yedek / geri yükleme", "Diğer"].map(item => <option key={item} value={item}>{item}</option>)}
             </select>
-            <span className="ml-auto text-[9.5px] text-white/30">v{APP_VERSION} bilgisi otomatik eklenir</span>
+            <span className="ml-auto text-[9.5px] text-white/50">v{APP_VERSION} bilgisi otomatik eklenir</span>
           </div>
           <textarea
             aria-label="Geri bildirim metni"
@@ -413,14 +413,14 @@ export default function HelpPage() {
             onChange={event => setMessage(event.target.value)}
             rows={5}
             placeholder="Kısaca ne olduğunu, hangi ekranda olduğunu ve ne yapmak istediğinizi yazın…"
-            className="mt-3 w-full resize-y rounded-xl border border-white/12 bg-white/[.05] px-3 py-2.5 text-[11.5px] leading-relaxed text-white outline-none transition placeholder:text-white/25 focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-500/15"
+            className="mt-3 w-full resize-y rounded-xl border border-white/12 bg-white/[.05] px-3 py-2.5 text-[11.5px] leading-relaxed text-white outline-none transition placeholder:text-white/50 focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-500/15"
           />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => openWhatsApp(fullMessage)}
               disabled={!canSend}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-[11px] font-bold text-white shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-3.5 py-2 text-[11px] font-bold text-white shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <MessageCircle className="h-4 w-4" /> WhatsApp ile gönder
             </button>
@@ -441,7 +441,7 @@ export default function HelpPage() {
               {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />} {copied ? "Kopyalandı" : "Kopyala"}
             </button>
           </div>
-          <p className="mt-2.5 text-[9.5px] leading-relaxed text-white/30">
+          <p className="mt-2.5 text-[9.5px] leading-relaxed text-white/50">
             WhatsApp düğmesi önce bilgisayardaki WhatsApp uygulamasını açar; uygulama yoksa web WhatsApp&apos;a geçer. E-posta düğmesi varsayılan e-posta uygulamanızı açar.
           </p>
         </div>
@@ -449,29 +449,29 @@ export default function HelpPage() {
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
           <a href={CONTACT.website} target="_blank" rel="noreferrer" className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-3.5 transition hover:border-sky-400/30 hover:bg-white/[.07]">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/25"><Globe2 className="h-4 w-4" /></span>
-            <span className="min-w-0"><b className="block text-[11px] text-white/85">Web sitesi</b><span className="block truncate text-[10px] text-white/40 group-hover:text-sky-200">cehennemgibiyim.github.io</span></span>
-            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/25 group-hover:text-sky-300" />
+            <span className="min-w-0"><b className="block text-[11px] text-white/85">Web sitesi</b><span className="block truncate text-[10px] text-white/50 group-hover:text-sky-200">cehennemgibiyim.github.io</span></span>
+            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/50 group-hover:text-sky-300" />
           </a>
           <a href={CONTACT.phoneHref} className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-3.5 transition hover:border-emerald-400/30 hover:bg-white/[.07]">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25"><Phone className="h-4 w-4" /></span>
-            <span className="min-w-0"><b className="block text-[11px] text-white/85">Telefon</b><span className="block text-[10px] text-white/40 group-hover:text-emerald-200">{CONTACT.phoneDisplay}</span></span>
-            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/25 group-hover:text-emerald-300" />
+            <span className="min-w-0"><b className="block text-[11px] text-white/85">Telefon</b><span className="block text-[10px] text-white/50 group-hover:text-emerald-200">{CONTACT.phoneDisplay}</span></span>
+            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/50 group-hover:text-emerald-300" />
           </a>
           <a href={`mailto:${CONTACT.email}`} className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-3.5 transition hover:border-violet-400/30 hover:bg-white/[.07]">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/25"><Mail className="h-4 w-4" /></span>
-            <span className="min-w-0"><b className="block text-[11px] text-white/85">E-posta</b><span className="block truncate text-[10px] text-white/40 group-hover:text-violet-200">{CONTACT.email}</span></span>
-            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/25 group-hover:text-violet-300" />
+            <span className="min-w-0"><b className="block text-[11px] text-white/85">E-posta</b><span className="block truncate text-[10px] text-white/50 group-hover:text-violet-200">{CONTACT.email}</span></span>
+            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/50 group-hover:text-violet-300" />
           </a>
           <button type="button" onClick={() => openWhatsApp(`Merhaba, Personel26 v${APP_VERSION} hakkında destek almak istiyorum.`)} className="group flex w-full items-center gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.07] p-3.5 text-left transition hover:border-emerald-400/40 hover:bg-emerald-400/[.11]">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/25"><MessageCircle className="h-4 w-4" /></span>
-            <span className="min-w-0"><b className="block text-[11px] text-white/85">WhatsApp iletişim</b><span className="block text-[10px] text-white/40 group-hover:text-emerald-200">Uygulama yoksa web WhatsApp açılır</span></span>
-            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/25 group-hover:text-emerald-300" />
+            <span className="min-w-0"><b className="block text-[11px] text-white/85">WhatsApp iletişim</b><span className="block text-[10px] text-white/50 group-hover:text-emerald-200">Uygulama yoksa web WhatsApp açılır</span></span>
+            <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-white/50 group-hover:text-emerald-300" />
           </button>
         </div>
       </div>
     </section>
 
-    <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-[10px] text-white/25">
+    <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-[10px] text-white/50">
       <span className="inline-flex items-center gap-1.5"><CircleHelp className="h-3.5 w-3.5" /> Personel26 · v{APP_VERSION} · Yerel kurulum kılavuzu</span>
       <span>Bu kılavuz uygulama içinde çevrimdışı açılır.</span>
     </footer>

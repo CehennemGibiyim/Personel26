@@ -466,9 +466,9 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             {/* Yerleşik gruplar da düzenlenebilir; sağlık grubu varsayılan olduğu için gizlenemez. */}
             {activeGroup === g && (
               <span className="inline-flex items-center ml-0.5 shrink-0">
-                <button type="button" aria-label="Grubu düzenle" title={isBuiltinStaffGroup(g) ? "Grubun görünen adını değiştir" : "Grubu düzenle (adını değiştir)"} onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/40 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
+                <button type="button" aria-label="Grubu düzenle" title={isBuiltinStaffGroup(g) ? "Grubun görünen adını değiştir" : "Grubu düzenle (adını değiştir)"} onClick={() => setGroupModal({ mode: "edit", group: g })} className="p-1 rounded text-white/50 hover:text-sky-300 cursor-pointer"><Pencil className="w-3 h-3" /></button>
                 {g !== "SAGLIK" && (
-                  <button type="button" aria-label="Grubu sil" title={isBuiltinStaffGroup(g) ? "Grubu sekmelerden gizle (veri silinmez)" : "Grubu sil (personeli yoksa)"} onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/40 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                  <button type="button" aria-label="Grubu sil" title={isBuiltinStaffGroup(g) ? "Grubu sekmelerden gizle (veri silinmez)" : "Grubu sil (personeli yoksa)"} onClick={() => removeCustomGroup(g)} className="p-1 rounded text-white/50 hover:text-rose-300 cursor-pointer"><Trash2 className="w-3 h-3" /></button>
                 )}
               </span>
             )}
@@ -520,9 +520,9 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             </div>
             <div>
               <div className="text-white font-black text-[15px] leading-tight" style={{ fontFamily: "var(--font-grotesk)" }}>{preferences.shortName}</div>
-              <div className="text-white/35 text-[10px] font-medium tracking-wide">Puantaj & Nöbet Yönetimi</div>
+              <div className="text-white/50 text-[10px] font-medium tracking-wide">Puantaj & Nöbet Yönetimi</div>
             </div>
-            <button onClick={() => setSidebarOpen(false)} className="lg:hidden ml-auto p-1.5 text-white/40 hover:text-white"><X className="w-4 h-4" /></button>
+            <button onClick={() => setSidebarOpen(false)} className="lg:hidden ml-auto p-1.5 text-white/50 hover:text-white"><X className="w-4 h-4" /></button>
           </div>
         </div>
 
@@ -568,7 +568,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             </span>
           </Link>
           <PreviewDownloadButton />
-          <p className="text-white/20 text-[9px] px-1 leading-relaxed">
+          <p className="text-white/50 text-[9px] px-1 leading-relaxed">
             İzinli personelin nöbet listesinden çıkarılması, dinlenme süreleri ve mükerrer vardiya koruması aktiftir.
           </p>
         </div>}
@@ -590,7 +590,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
         {page !== "ayarlar" && <header className="hidden lg:block sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-md border-b border-white/[.07]">
           {/* 1. satır — Departmanlar: en üstte, yan yana, tek satır (taşarsa yatay kaydırma) */}
           <div className={cx("items-center gap-2 px-6 pt-3 pb-2.5 border-b border-white/[.05]", page === "yardim" ? "hidden" : "flex")}>
-            <span className="flex items-center gap-1.5 text-white/35 text-[10px] font-bold uppercase tracking-widest shrink-0">
+            <span className="flex items-center gap-1.5 text-white/50 text-[10px] font-bold uppercase tracking-widest shrink-0">
               <Building2 className="w-3.5 h-3.5" /> Servisler / Departman
             </span>
             <div className="relative" ref={deptRef}>
@@ -616,7 +616,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
                   className="absolute left-0 top-full mt-1.5 z-50 min-w-[260px] max-h-[60vh] overflow-y-auto rounded-xl border border-white/15 bg-[#0f1626]/98 backdrop-blur shadow-2xl shadow-black/60 p-1.5 no-scrollbar"
                 >
                   {departments.length === 0 ? (
-                    <div className="px-3 py-2 text-white/40 text-xs">Henüz servis yok</div>
+                    <div className="px-3 py-2 text-white/50 text-xs">Henüz servis yok</div>
                   ) : (
                     departments.map(d => (
                       <button
@@ -650,7 +650,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               <NavIcon grad={navItem.grad} size="lg">{navItem.icon}</NavIcon>
               <div className="min-w-0">
                 <h1 className="text-white font-black text-base leading-tight truncate" style={{ fontFamily: "var(--font-grotesk)" }}>{navItem.label}</h1>
-                <p className="text-white/35 text-[11px] truncate">{navItem.desc}{page !== "yardim" && deptName ? ` · ${deptName}` : ""}</p>
+                <p className="text-white/50 text-[11px] truncate">{navItem.desc}{page !== "yardim" && deptName ? ` · ${deptName}` : ""}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -692,7 +692,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             {deptOpen && (
               <div role="listbox" className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-[60vh] overflow-y-auto rounded-xl border border-white/15 bg-[#0f1626]/98 backdrop-blur shadow-2xl shadow-black/60 p-1.5 no-scrollbar">
                 {departments.length === 0 ? (
-                  <div className="px-3 py-2 text-white/40 text-xs">Henüz servis yok</div>
+                  <div className="px-3 py-2 text-white/50 text-xs">Henüz servis yok</div>
                 ) : (
                   departments.map(d => (
                     <button
@@ -804,7 +804,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             onClick={() => restoreDeletedGroup(undoDelete.group)}
             className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 text-xs font-bold transition cursor-pointer shrink-0"
           >Geri al</button>
-          <button type="button" aria-label="Bildirimi kapat" onClick={() => setUndoDelete(null)} className="p-1 rounded text-white/40 hover:text-white transition cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
+          <button type="button" aria-label="Bildirimi kapat" onClick={() => setUndoDelete(null)} className="p-1 rounded text-white/50 hover:text-white transition cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
@@ -986,9 +986,9 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
 
         {/* Liste */}
         <div className="space-y-1.5 max-h-[52vh] overflow-y-auto pr-1">
-          {loading && <p className="text-white/40 text-xs py-6 text-center">Yükleniyor…</p>}
+          {loading && <p className="text-white/50 text-xs py-6 text-center">Yükleniyor…</p>}
           {!loading && rows.length === 0 && (
-            <p className="text-white/40 text-xs py-6 text-center">Henüz servis yok. Yukarıdan ilk servisinizi ekleyin.</p>
+            <p className="text-white/50 text-xs py-6 text-center">Henüz servis yok. Yukarıdan ilk servisinizi ekleyin.</p>
           )}
           {rows.map(d => {
             const st = d.stats ?? { personnel: 0, schedules: 0, columns: 0 };
@@ -1013,7 +1013,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
                       {d.name}
                       {d.id === selectedId && <span className="ml-2 text-[10px] font-semibold text-sky-300">seçili</span>}
                     </div>
-                    <div className="text-white/35 text-[11px]">
+                    <div className="text-white/50 text-[11px]">
                       {st.personnel} personel · {st.schedules} nöbet ataması
                     </div>
                   </div>
@@ -1040,7 +1040,7 @@ function DeptManageModal({ selectedId, startWithAdd, onClose, onChanged }: {
           })}
         </div>
 
-        <p className="text-white/30 text-[11px] leading-relaxed">
+        <p className="text-white/50 text-[11px] leading-relaxed">
           Ad düzeltmesi tüm sayfalara ve çıktılara hemen yansır; nöbet ve puantaj kayıtları korunur.
           İmza alanlarını (Sorumlu Hemşire, Müdür, Başhekim) Puantaj sayfasındaki “İmza Alanları” düğmesinden düzenleyebilirsiniz.
         </p>

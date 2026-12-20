@@ -134,7 +134,7 @@ export default function BrowserDbGate({ children }: { children: ReactNode }) {
               <div className="h-full w-1/2 animate-pulse rounded-full bg-sky-400/80" />
             </div>
             <p className="text-xs text-white/70">{message}</p>
-            <p className="text-[11px] leading-relaxed text-white/40">
+            <p className="text-[11px] leading-relaxed text-white/50">
               İlk açılışta tarayıcıya PostgreSQL (WASM) motoru indirilir — bağlantı hızına göre
               10–30 saniye sürebilir. Sonraki açılışlarda önbellekten gelir ve verileriniz
               tarayıcınızda (IndexedDB) saklanır.
@@ -146,11 +146,11 @@ export default function BrowserDbGate({ children }: { children: ReactNode }) {
             <p className="text-[11px] leading-relaxed text-white/60">{error}</p>
             <button
               onClick={() => window.location.reload()}
-              className="rounded-lg bg-sky-500/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-400"
+              className="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800"
             >
               Tekrar dene
             </button>
-            <p className="text-[11px] text-white/40">
+            <p className="text-[11px] text-white/50">
               Sunuculu (canlı veritabanlı) sürüm için depodaki WEB-YAYINLAMA.md → Vercel adımlarına bakın.
             </p>
           </div>

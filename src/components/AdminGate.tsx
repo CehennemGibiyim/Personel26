@@ -137,7 +137,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           {busy ? "Kontrol ediliyor…" : "Giriş yap"}
         </button>
 
-        <p className="mt-4 flex items-start gap-1.5 text-[10px] leading-relaxed text-white/35">
+        <p className="mt-4 flex items-start gap-1.5 text-[10px] leading-relaxed text-white/50">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Parola cihazda PBKDF2-SHA256 özeti olarak saklanır; düz metin tutulmaz. Oturum 12 saat
           geçerlidir. Parolanızı unuttuysanız veritabanı dosyanızı (Windows kurulumunda

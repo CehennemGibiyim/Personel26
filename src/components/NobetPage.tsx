@@ -409,7 +409,7 @@ export default function NobetPage({
           <Clock className="w-4 h-4 text-sky-400" /> Nöbet Çizelgesi
         </div>
         <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${staffGroupMeta(staffGroup).badge}`}>{staffGroupMeta(staffGroup).label}</span>
-        <span className="text-white/35 text-xs">{deptName} · {MONTHS[month]} {year}</span>
+        <span className="text-white/50 text-xs">{deptName} · {MONTHS[month]} {year}</span>
         <div className="flex-1" />
         <Btn small onClick={() => jumpTo("cols")} title="Nöbet sütunlarını yönet (ekle / düzenle / sırala / sil)">
           <Columns3 className="w-3.5 h-3.5" /> Sütunlar ({columns.length})
@@ -450,7 +450,7 @@ export default function NobetPage({
         ].map(([label, val, cls]) => (
           <div key={label} className="panel !rounded-xl px-3 py-2 text-center">
             <div className={cx("text-base font-black", cls)} style={{ fontFamily: "var(--font-grotesk)" }}>{val}</div>
-            <div className="text-white/35 text-[10px] uppercase tracking-wider font-bold">{label}</div>
+            <div className="text-white/50 text-[10px] uppercase tracking-wider font-bold">{label}</div>
           </div>
         ))}
       </div>
@@ -471,7 +471,7 @@ export default function NobetPage({
               </li>
             ))}
             {warningSummary.length > 12 && (
-              <li className="text-[11px] text-white/35">… ve {warningSummary.length - 12} uyarı daha</li>
+              <li className="text-[11px] text-white/50">… ve {warningSummary.length - 12} uyarı daha</li>
             )}
           </ul>
         </div>
@@ -481,14 +481,14 @@ export default function NobetPage({
       <div className="panel overflow-hidden">
         <div className="px-4 py-3 border-b border-white/10 flex items-center gap-2">
           <h2 className="text-white font-semibold text-xs">Aylık Çizelge</h2>
-          <span className="text-white/35 text-[11px]">Hücreye tıklayıp personeli seçin — boş bırakmak için “—” seçin</span>
+          <span className="text-white/50 text-[11px]">Hücreye tıklayıp personeli seçin — boş bırakmak için “—” seçin</span>
           <div className="flex-1" />
-          <span className="text-white/40 text-xs font-bold bg-white/[.06] rounded-lg px-2 py-1">{schedules.length} atama</span>
+          <span className="text-white/50 text-xs font-bold bg-white/[.06] rounded-lg px-2 py-1">{schedules.length} atama</span>
         </div>
         {columns.length === 0 ? (
           <div className="p-8 text-center">
             <div className="text-white font-bold text-xs mb-1">Henüz nöbet sütunu yok</div>
-            <p className="text-white/40 text-xs max-w-md mx-auto mb-3">Çizelgenin oluşması için önce “Hizmet (Saat)” sütunlarını tanımlayın ya da kayıtlı bir şablonu uygulayın.</p>
+            <p className="text-white/50 text-xs max-w-md mx-auto mb-3">Çizelgenin oluşması için önce “Hizmet (Saat)” sütunlarını tanımlayın ya da kayıtlı bir şablonu uygulayın.</p>
             <div className="flex justify-center gap-2">
               <Btn small variant="primary" onClick={() => jumpTo("cols")}><Plus className="w-3.5 h-3.5" /> Sütun Ekle</Btn>
               <Btn small onClick={() => jumpTo("tpl")}><LayoutTemplate className="w-3.5 h-3.5" /> Şablon Uygula</Btn>
@@ -564,7 +564,7 @@ export default function NobetPage({
         <div id="duty-columns-panel" className="panel p-4 space-y-3 scroll-mt-24">
           <div>
             <h2 className="text-white font-semibold text-xs flex items-center gap-2"><Columns3 className="w-4 h-4 text-sky-400" /> Nöbet Sütunları</h2>
-            <p className="text-white/35 text-[11px]">Izgaradaki “Hizmet (Saat)” sütunlarını buradan tanımlayın.</p>
+            <p className="text-white/50 text-[11px]">Izgaradaki “Hizmet (Saat)” sütunlarını buradan tanımlayın.</p>
           </div>
           <div className="grid grid-cols-[1fr_1fr] gap-2">
             <Field label="Hizmet">
@@ -587,18 +587,18 @@ export default function NobetPage({
           <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
             {columns.map((c, i) => (
               <div key={c.id} className="flex items-center gap-2 bg-white/[.04] border border-white/10 rounded-xl px-3 py-2">
-                <span className="text-white/30 text-[10px] font-bold w-5 shrink-0">{i + 1}.</span>
+                <span className="text-white/50 text-[10px] font-bold w-5 shrink-0">{i + 1}.</span>
                 <div className="flex-1 min-w-0">
                   <div className="text-white text-xs font-bold truncate">{c.service}</div>
                   <div className="text-sky-300/80 text-[11px]">{c.shiftLabel} · {c.startTime}–{c.endTime}</div>
                 </div>
-                <button onClick={() => startEditColumn(c)} className="p-1.5 text-white/40 hover:text-sky-300 transition" title="Düzenle"><Pencil className="w-3.5 h-3.5" /></button>
-                <button onClick={() => moveColumnReq(c.id, "up")} disabled={i === 0} className="p-1.5 text-white/40 hover:text-white transition disabled:opacity-25" title="Yukarı"><ArrowUp className="w-3.5 h-3.5" /></button>
-                <button onClick={() => moveColumnReq(c.id, "down")} disabled={i === columns.length - 1} className="p-1.5 text-white/40 hover:text-white transition disabled:opacity-25" title="Aşağı"><ArrowDown className="w-3.5 h-3.5" /></button>
-                <button onClick={() => removeColumnReq(c)} className="p-1.5 text-white/40 hover:text-rose-300 transition" title="Sütunu sil"><X className="w-3.5 h-3.5" /></button>
+                <button onClick={() => startEditColumn(c)} className="p-1.5 text-white/50 hover:text-sky-300 transition" title="Düzenle"><Pencil className="w-3.5 h-3.5" /></button>
+                <button onClick={() => moveColumnReq(c.id, "up")} disabled={i === 0} className="p-1.5 text-white/50 hover:text-white transition disabled:opacity-25" title="Yukarı"><ArrowUp className="w-3.5 h-3.5" /></button>
+                <button onClick={() => moveColumnReq(c.id, "down")} disabled={i === columns.length - 1} className="p-1.5 text-white/50 hover:text-white transition disabled:opacity-25" title="Aşağı"><ArrowDown className="w-3.5 h-3.5" /></button>
+                <button onClick={() => removeColumnReq(c)} className="p-1.5 text-white/50 hover:text-rose-300 transition" title="Sütunu sil"><X className="w-3.5 h-3.5" /></button>
               </div>
             ))}
-            {columns.length === 0 && <p className="text-white/30 text-xs text-center py-4">Sütun yok — yukarıdan ekleyin.</p>}
+            {columns.length === 0 && <p className="text-white/50 text-xs text-center py-4">Sütun yok — yukarıdan ekleyin.</p>}
           </div>
         </div>
 
@@ -606,7 +606,7 @@ export default function NobetPage({
         <div id="duty-templates-panel" className="panel p-4 space-y-3 scroll-mt-24">
           <div>
             <h2 className="text-white font-semibold text-xs flex items-center gap-2"><LayoutTemplate className="w-4 h-4 text-violet-400" /> Vardiya Şablonları</h2>
-            <p className="text-white/35 text-[11px]">Mevcut sütun düzenini kaydedin; <b className="text-white/60">Sütunları Kur</b> yalnızca düzeni kurar, <b className="text-white/60">İşle</b> düzeni kurup {MONTHS[month]} {year} ayını taslakla doldurur.</p>
+            <p className="text-white/50 text-[11px]">Mevcut sütun düzenini kaydedin; <b className="text-white/60">Sütunları Kur</b> yalnızca düzeni kurar, <b className="text-white/60">İşle</b> düzeni kurup {MONTHS[month]} {year} ayını taslakla doldurur.</p>
           </div>
           <div className="flex gap-2">
             <TextInput aria-label="Kaydedilecek vardiya şablonunun adı" value={tplName} onChange={e => setTplName(e.target.value)} placeholder="Şablon adı, örn. Standart Servis Düzeni" onKeyDown={e => e.key === "Enter" && saveTemplate()} />
@@ -624,20 +624,20 @@ export default function NobetPage({
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="text-white text-xs font-bold truncate">{t.name}</div>
-                      <div className="text-white/35 text-[10px]">{cols.length} sütun{t.departmentId ? "" : " · tüm servisler"}</div>
+                      <div className="text-white/50 text-[10px]">{cols.length} sütun{t.departmentId ? "" : " · tüm servisler"}</div>
                     </div>
                     <Btn small variant="amber" onClick={() => applyTemplate(t)} disabled={busy} title="Yalnızca sütun düzenini kur">Sütunları Kur</Btn>
                     <Btn small variant="primary" onClick={() => processTemplate(t)} disabled={busy} title={`${MONTHS[month]} ${year} ayını bu şablonla doldur`}>
                       <Wand2 className="w-3.5 h-3.5" /> İşle
                     </Btn>
-                    <button onClick={() => updateTemplateFromColumns(t)} className="p-1.5 text-white/40 hover:text-sky-300 transition" title="Şablonu mevcut sütunlarla güncelle"><Save className="w-3.5 h-3.5" /></button>
-                    <button onClick={() => deleteTemplate(t)} className="p-1.5 text-white/40 hover:text-rose-300 transition" title="Şablonu sil"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => updateTemplateFromColumns(t)} className="p-1.5 text-white/50 hover:text-sky-300 transition" title="Şablonu mevcut sütunlarla güncelle"><Save className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => deleteTemplate(t)} className="p-1.5 text-white/50 hover:text-rose-300 transition" title="Şablonu sil"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
-                  <div className="text-white/40 text-[10px] mt-1 truncate">{cols.map(c => formatDutyColumn(c)).join(" · ")}</div>
+                  <div className="text-white/50 text-[10px] mt-1 truncate">{cols.map(c => formatDutyColumn(c)).join(" · ")}</div>
                 </div>
               );
             })}
-            {visibleTemplates.length === 0 && <p className="text-white/30 text-xs text-center py-4">Kayıtlı şablon yok — yukarıdan mevcut düzeni kaydedin.</p>}
+            {visibleTemplates.length === 0 && <p className="text-white/50 text-xs text-center py-4">Kayıtlı şablon yok — yukarıdan mevcut düzeni kaydedin.</p>}
           </div>
         </div>
       </div>
@@ -650,7 +650,7 @@ export default function NobetPage({
         <div className="overflow-x-auto">
           <table aria-label="Nöbet kişi özeti" className="w-full text-xs">
             <thead>
-              <tr className="border-b border-white/10 text-white/45 text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-white/10 text-white/50 text-[11px] uppercase tracking-wider">
                 <th scope="col" className="text-left px-4 py-2">Personel</th>
                 <th scope="col" className="text-center px-2 py-2 text-sky-300">Gereken</th>
                 <th scope="col" className="text-center px-2 py-2 text-emerald-300">Çalışılan</th>
@@ -700,7 +700,7 @@ export default function NobetPage({
                   className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70" />
               </Field>
             </div>
-            <p className="text-white/35 text-[11px]">Saat değişikliği bu sütundaki tüm atamaların puantajına yansır.</p>
+            <p className="text-white/50 text-[11px]">Saat değişikliği bu sütundaki tüm atamaların puantajına yansır.</p>
             <div className="flex justify-end gap-2">
               <Btn onClick={() => setEditingCol(null)}>İptal</Btn>
               <Btn variant="primary" onClick={saveEditColumn}><Check className="w-4 h-4" /> Kaydet</Btn>

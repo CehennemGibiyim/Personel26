@@ -94,11 +94,11 @@ export default function NotesPage({ departments, selectedDept }: {
                       <Badge className="bg-white/[.05] text-white/50 border-white/10">{deptName ?? "Kurum geneli"}</Badge>
                     </div>
                     <p className="text-white/60 text-xs mt-1.5 leading-relaxed whitespace-pre-wrap">{a.body}</p>
-                    <div className="text-white/25 text-[10px] mt-2">
+                    <div className="text-white/50 text-[10px] mt-2">
                       {a.createdBy ? `${a.createdBy} · ` : ""}{new Date(a.createdAt).toLocaleString("tr-TR")}
                     </div>
                   </div>
-                  <button onClick={() => remove(a.id)} className="text-white/25 hover:text-rose-300 transition p-1" title="Sil">
+                  <button onClick={() => remove(a.id)} className="text-white/50 hover:text-rose-300 transition p-1" title="Sil">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>

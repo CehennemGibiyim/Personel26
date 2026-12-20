@@ -1255,6 +1255,105 @@ kırık `label[for]` ve adsız `role="group"` yok; **Puantaj ve Ayarlar'da Tab i
 gezinen her durakta görünür odak imzası** var. Yani 16. turun iddiaları artık
 kaynak taraması değil, gerçek tarayıcı ölçümü.
 
+### P-19 · Soluk metin ölçeği WCAG 1.4.3 eşiğinin yarısındaydı — ✅ DÜZELTİLDİ (17. tur)
+
+Panelde gri metinler tek bir token yerine **alfa ölçeğiyle** (`text-white/20` …
+`/90`) veriliyordu. Statik bekçi her kullanımı ölçer ve kompozitler (metin
+alfası zemine göre karıştırılır) — sonuçlar:
+
+| sınıf | ölçülen kontrast | 11–12px için gereken | site |
+|---|---|---|---|
+| `text-white/20` | **1,78:1** | 4,5:1 | 4 |
+| `text-white/25` | **2,15:1** | 4,5:1 | 25 |
+| `text-white/30` | **2,51:1** | 4,5:1 | 22 |
+| `text-white/35` | **3,14:1** | 4,5:1 | 47 |
+| `text-white/40` | **3,78:1** | 4,5:1 | 70 |
+| `text-white/45` | **4,44:1** | 4,5:1 | 20 |
+
+İlk ölçümde **893 çiftin 180'i eşiğin altındaydı, 46'sı 3:1'in altında**
+(en kötü 1,78:1 — `AppShell.tsx` alt bilgi, `LeavesPage.tsx` boş durum,
+`ui-kit.tsx` `EmptyState` ikonu). Tüm ölçek tek tabana çekildi:
+**`text-white/50` (5,26:1)**; 24 dosyada **188 site** değişti, `/20–/45`
+kullanımı **0**'a indi. Kural olarak da bağlandı: bekçi, yüzey çözülmeden bile
+`text-*/<50` tokenını **soluk taban ihlali** sayar (`disabled:` varyantı
+istisna — WCAG pasif bileşen kuralı).
+
+### P-20 · Ayarlar CSS'i `--s-muted` token'ını kullanmıyordu — ✅ DÜZELTİLDİ (17. tur)
+
+`settings.css` satır 1'de `--s-muted:#8592a8` tanımlı ama 15 kural ** Elle
+girilmiş** soluk gri taşıyordu (`#526079`, `#566b86`, `#5f7a9a`, `#667993`,
+`#768fab`…). Ölçülenler 2,68:1 (`settings-breadcrumb svg`) ile 4,46:1
+(`import-drop > p`) arasındaydı — 8–10px yazıda hepsi eşik altı.
+
+- 15 kuralın `color` değeri **`var(--s-muted)`**'e bağlandı (6,26:1);
+- `.settings-breadcrumb svg` `#4b5a72` → `#7c8ba3` (2,68 → 5,43:1);
+- `.sidebar-version` `#435a76` → `#7c8ba3` (2,78 → 5,43:1);
+- `globals.css` `.pui .p-head` alfası `0.45` → `0.55` (3,86 → 5,27:1).
+
+Artık soluk metin **tek yerden** ayarlanıyor; token değişince 15 kural birlikte
+hareket eder.
+
+### P-21 · Renkli dolgu üstünde beyaz metin 2,5:1 civarındaydı — ✅ DÜZELTİLDİ (17. tur)
+
+Buton/rozet dolguları Tailwind'in 500 tonundaydı, üzerindeki 11–12px beyaz metin
+ise eşiğin yarısı kadar okunuyordu:
+
+| yer | önce | sonra |
+|---|---|---|
+| `personel/page.tsx` sorgu butonu `bg-emerald-500` | 2,54:1 | `bg-emerald-700` → **5,48:1** |
+| `HelpPage.tsx` WhatsApp + Kılavuz CTA | 2,54:1 | `bg-emerald-700` / `bg-sky-700` → **5,48 / 5,93:1** |
+| `error.tsx` “Yeniden dene” `bg-sky-500` | 2,77:1 | `bg-sky-700` → **5,93:1** |
+| `BrowserDbGate.tsx` `bg-sky-500/90` | 3,33:1 | `bg-sky-700` → **5,93:1** |
+| `settings.css` `.settings-btn.primary` | 3,52:1 | `#1d76c8` → **4,69:1** |
+| `globals.css` `.skip-link` zemini | 4,10:1 | `#0369a1` → **5,93:1** |
+
+Toplam 6 dolgu tonu koyulaştırıldı (hover tonları da bir kademe indirildi:
+`hover:bg-emerald-400` → `800`).
+
+### P-22 · Durum mesajlarının canlı bölge denetimi yoktu — ✅ KAPATILDI (17. tur)
+
+`role="alert"` 11, `role="status"` 5, `aria-live` **yalnız 3** yerde
+(`GlobalAnnouncer` polite, `AutoUpdate` polite, `UpdateCenter` progress polite).
+Yeni bekçi `scripts/test-a11y-live.mjs` 24 durum değişkeninin **render
+yerlerini** izliyor (nitelik değerleri ve iç alan erişimleri sayılmıyor) ve
+mesajın canlı bir bölgede basılıp basılmadığını denetliyor:
+
+- **gerçek bulgu (1):** `PersonnelImport.tsx` “Aktarım başarıyla tamamlandı”
+  kartı canlı bölge dışında kaldığı için ekran okuyıcıya hiç ulaşmıyordu →
+  `role="status"` eklendi.
+- **yanlış pozitifler elendi:** `SettingsPage` toast'ı `setToast(...)` ile aynı
+  anlatımda `announce()` çağırdığı için duyuluyor (bekçi bu bağı artık tanıyor);
+  `saved.autoBackup` satırı kalıcı bir karttır, geçici mesaj değil — gerekçeli
+  muafiyet tablosunda.
+- Kalan üç `aria-live` değeri de geçerli ve `role` ile çelişmiyor; tek global
+  duyuru bölgesi `AppShell` içinde **bir kez** takılı.
+
+### P-23 · İki yeni bekçi: kontrast (ratchet) ve durum bildirimi
+
+- `scripts/lib/contrast.mjs` — WCAG 1.4.3 çekirdeği: renk çözümleyici
+  (hex/rgb/rgba/hsl), alfa kompoziti, göreli parlaklık, oran ve **eşik**
+  kuralı (≥24px veya ≥18,66px + ≥700 → 3:1, değilse 4,5:1). Kalibrasyon
+  bilinen değerlerle doğrulandı: `#767676` beyazda **4,54:1** (AA eşiği),
+  `#777777` **4,48:1** (kırılma noktası), gövde metni **15,96:1**.
+- `scripts/test-a11y-contrast.mjs` — JSX yüzey yığını + CSS kural tarayıcısı
+  (iç içe süslü parantezleri sayar, `@media print` elenir, `:is(…)`
+  seçicilerini doğru böler). Gerekçeli muafiyet tablosu: yazdırma yüzeyi
+  (kağıt beyazı), açık tema kuralları, tema karosu (zemin dinamik), pasif
+  bileşen istisnası, dekoratif şekiller (**1.4.11**, 3:1 eşiği).
+  **Ratchet:** `scripts/a11y-contrast-baseline.json` —
+  `measured 878 · below 0 · critical 0 · faint 0 · min 3,34`. Borç artarsa
+  adım düşer, azalırsa güncelleme mesajı basar.
+- `scripts/lib/jsx.mjs` — iki bekçinin ortak JSX gezgini (etiket, nitelik
+  aralığı, ata zinciri); bulgu satırı `className`/`aria-*` niteliğinin
+  **gerçek satırı**, etiketin başı değil.
+- `scripts/test-a11y-live.mjs` — WCAG 4.1.3 denetimi (yukarıda).
+- **Negatif testlerle kanıt:** kontrast bekçisi tek bir sınıf geri çekildiğinde
+  (`text-white/50` → `/20`) **eşik altı 1 · kritik 1 · soluk taban 1** ile
+  düşüyor; canlı bölge bekçisi `role="status"` kaldırıldığında
+  `PersonnelImport.tsx:141` diyerek düşüyor.
+- Kapılar: `package.json` → `test:a11y-contrast`, `test:a11y-live`;
+  `validation.yml` → 2 yeni adım (22 → **24 adım**).
+
 ---
 
 ## 5. Düşük / kozmetik
@@ -1403,15 +1502,28 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     odak çizgisi **P-15** kapandı; **P-16…P-18** tamamlandı ve Chrome süiti
     CI'da **yeşil**: 11 bölümde 160 görünür alan, 0 adsız; puantaj + ayarlar
     odak gezinmesi geçti. Kalan:
-    - **Kontrast ölçümü** yapılmadı: panelin renk paleti elle seçildi;
-      WCAG 1.4.3 (4,5:1) oranları `axe`/`lighthouse` gibi bir araçla hiç
-      ölçülmedi. Ayrı bir tur konusu.
+    - **Kontrast ölçümü** → 17. turda **KAPATILDI** (P-19…P-23): 878 çift
+      ölçüldü, 180 eşik altı bulgu sıfırlandı, ratchet tabanı CI'a bağlandı.
     - **Ekran okuyucu ile manuel geçiş** (NVDA/VoiceOver) hiç yapılmadı;
       `aria-label` metinlerinin Türkçe okunuşu (örn. "·" ayıracı, "1. hafta")
       yalnızca kod incelemesiyle ayarlandı.
     - `role="alert"` yaygın ama **`aria-live` bölgesi tercihleri** (polite vs
-      assertive) denetlenmedi; hata iletilerinin bir bölümü `role="alert"`
-      ile kesinti yapıyor.
+      assertive) denetlenmedi → 17. turda **KAPATILDI**: `test-a11y-live.mjs`
+      24 durum değişkeninin render yerini denetliyor, 1 gerçek eksik
+      (`PersonnelImport` sonuç kartı) `role="status"` ile giderildi; 3
+      `aria-live` değeri de geçerli ve `role` ile çelişkisiz.
+18. **17. turdan kalanlar** — sıradaki tur için adaylar:
+    - **Ekran okuyucuyla manuel geçiş** (NVDA/VoiceOver) hâlâ yapılmadı; bu
+      sandbox'ta olanak yok, gerçek bir iş istasyonunda 20–30 dakikalık bir
+      oturum gerekir (Türkçe `aria-label` okunuşları, dialog odak dönüşü,
+      canlı bölge tonlaması).
+    - **Kontrast ratchet'i yalnız statik kaynakta**: gerçek render'da
+      (tema/`--theme-accent` değerleri, koyu-açık geçişi) oluşan çiftler
+      Chrome süitine taşınmadı — CI'da `getComputedStyle` ile ölçülebilir.
+    - **Panel kilidi (`AdminGate`) açıkken tarama**: iki yeni bekçi statik,
+      Chrome süiti hâlâ "Panel açık" varsayıyor.
+    - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme turu**
+      (rapor bölüm 1–5 üzerinden).
     - Panel kilidi açıkken (`AdminGate`) tarama yapılamıyor: bekçi yalnızca
       kaynak/CSS denetliyor, Chrome süiti "Panel açık" varsayıyor — parola
       kurulu bir ortamda süitin ilk adımı atlamalı.
@@ -1467,6 +1579,14 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **17. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** kontrast bekçisi
+  **878 ölçülen çift · 0 eşik altı · 0 kritik · 0 soluk taban ihlali** (düzeltme
+  öncesi aynı kaynak: 893 çift, **180 eşik altı, 46 kritik**); durum bildirimi
+  bekçisi **24 durum değişkeni · 3 canlı bölge · 0 bulgu**. Kalan kapılar:
+  `tsc --noEmit` 0, `eslint .` 0, `next build` 0, **148** sunucu dumanı +
+  **21** settings-api + **79** özel grup + **112** köprü kontrolü, 16. tur
+  etiket bekçisi hâlâ **0 bulgu**. İki bekçi de negatif testle (kasıtlı
+  bozma + geri alma) doğrulandı.
 - **15. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 148 sunucu + 112 köprü +
   **62 performans** + 52 yedek bütünlüğü + 21 settings-api + 29 backup-roundtrip +
   42 dönem kilidi + 52 yönetici parolası + 79 özel grup + 8 açılış =

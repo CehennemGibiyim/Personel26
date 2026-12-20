@@ -79,7 +79,7 @@ export default function PrintOptionsModal({
             />
             <span>
               <span className="block text-white text-xs font-bold">{s.label}</span>
-              <span className="block text-white/40 text-[11px]">{s.desc}</span>
+              <span className="block text-white/50 text-[11px]">{s.desc}</span>
             </span>
           </label>
         ))}
@@ -93,7 +93,7 @@ export default function PrintOptionsModal({
             placeholder={notePlaceholder}
             className="min-h-[84px]"
           />
-          {noteHint && <p className="text-white/30 text-[10px] mt-1">{noteHint}</p>}
+          {noteHint && <p className="text-white/50 text-[10px] mt-1">{noteHint}</p>}
         </div>
 
         <div className="flex justify-end gap-2 pt-1">

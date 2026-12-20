@@ -118,6 +118,12 @@ jobs:
       # adsız kontroller, tablo semantiği ve odak çizgisi değişmezleri.
       - name: "Süit: a11y-labels (tarayıcısız etiket/odak bekçisi)"
         run: node scripts/test-a11y-labels.mjs
+
+      - name: "Süit: a11y-contrast (WCAG 1.4.3 kontrast bekçisi)"
+        run: node scripts/test-a11y-contrast.mjs
+
+      - name: "Süit: a11y-live (WCAG 4.1.3 durum bildirimi bekçisi)"
+        run: node scripts/test-a11y-live.mjs
       - name: Erişilebilir pencere tarayıcı testi
         run: bash scripts/run-with-server.sh "node scripts/test-dialogs-a11y-browser.mjs"
       # Form alanlarının erişilebilir adı, etiket-id bağları (useId hidrasyonu

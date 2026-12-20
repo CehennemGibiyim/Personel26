@@ -162,7 +162,7 @@ export default function LeavesPage({
         <Btn small variant="primary" onClick={() => setShowModal(true)}><Plus className="w-3.5 h-3.5" /> Yeni İzin Talebi</Btn>
       </div>
 
-      <p className="text-white/40 text-xs flex items-center gap-2">
+      <p className="text-white/50 text-xs flex items-center gap-2">
         <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
         Onay akışı: Sorumlu Hemşire → Sağlık Bakım Müdürü → Başhekim. Onaylanan izinler puantaja otomatik işlenir.
       </p>
@@ -200,7 +200,7 @@ export default function LeavesPage({
                   <Avatar person={p ?? { id: l.personnelId, name: "?" }} size={36} />
                   <div className="min-w-[150px]">
                     <div className="text-white font-bold text-xs">{p?.name ?? "?"}</div>
-                    <div className="text-white/35 text-[11px]">
+                    <div className="text-white/50 text-[11px]">
                       {p?.title ?? ""}
                       {l.leaveType === "YILLIK" && p ? ` · Yıllık: ${annualUsed(p.id)}/${p.annualLeaveBalance ?? "-"} gün` : ""}
                     </div>
@@ -208,9 +208,9 @@ export default function LeavesPage({
                   <Badge className={meta?.color ?? "bg-slate-500/20 text-slate-300 border-slate-500/40"}>{meta?.label ?? l.leaveType}</Badge>
                   <div className="text-white/80 text-xs font-medium whitespace-nowrap">
                     {fmtTr(l.startDate)} → {fmtTr(l.endDate)}
-                    <span className="text-white/40 text-xs ml-1.5">({l.daysCount} gün)</span>
+                    <span className="text-white/50 text-xs ml-1.5">({l.daysCount} gün)</span>
                   </div>
-                  {l.reason && <div className="text-white/40 text-xs italic truncate max-w-[220px]" title={l.reason}>“{l.reason}”</div>}
+                  {l.reason && <div className="text-white/50 text-xs italic truncate max-w-[220px]" title={l.reason}>“{l.reason}”</div>}
                   <div className="flex-1" />
                   <Badge className={sm.cls}>{sm.label}</Badge>
                   {l.status === "PENDING" && stage && (
@@ -233,12 +233,12 @@ export default function LeavesPage({
                             "flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold border transition",
                             done ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" :
                             current ? "bg-amber-500/15 text-amber-300 border-amber-500/40 animate-[pulseGlow_1.6s_infinite]" :
-                            "bg-white/[.04] text-white/30 border-white/10"
+                            "bg-white/[.04] text-white/50 border-white/10"
                           )}>
                             {done ? <CheckCircle2 className="w-3 h-3" /> : <span className="w-3 text-center">{i + 1}</span>}
                             {f.short}
                           </div>
-                          {i < APPROVAL_FLOW.length - 1 && <span className="text-white/20 text-xs">→</span>}
+                          {i < APPROVAL_FLOW.length - 1 && <span className="text-white/50 text-xs">→</span>}
                         </div>
                       );
                     })}
@@ -318,7 +318,7 @@ function NewLeaveModal({ personnel, onCreated, onClose }: {
                 key={t.key} onClick={() => setType(t.key)}
                 className={cx(
                   "px-2 py-2 rounded-lg border text-[11px] font-bold transition",
-                  type === t.key ? t.color : "bg-white/[.04] border-white/10 text-white/45 hover:text-white"
+                  type === t.key ? t.color : "bg-white/[.04] border-white/10 text-white/50 hover:text-white"
                 )}
               >{t.label}</button>
             ))}

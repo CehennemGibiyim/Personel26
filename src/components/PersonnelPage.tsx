@@ -188,14 +188,14 @@ export default function PersonnelPage({
         {[
           ["Toplam", String(stats.total), "text-white"],
           ["Aktif", String(stats.active), "text-emerald-300"],
-          ["Pasif", String(stats.passive), "text-white/40"],
+          ["Pasif", String(stats.passive), "text-white/50"],
           ["Memur", String(stats.byType.MEMUR ?? 0), "text-sky-300"],
           ["İşçi", String(stats.byType.ISCI ?? 0), "text-amber-300"],
           ["Hemşire", String(stats.byType.HEMSIRE ?? 0), "text-emerald-300"],
         ].map(([label, val, cls]) => (
           <div key={label} className="panel !rounded-xl px-3 py-2 text-center">
             <div className={cx("text-base font-black", cls)} style={{ fontFamily: "var(--font-grotesk)" }}>{val}</div>
-            <div className="text-white/35 text-[10px] uppercase tracking-wider font-bold">{label}</div>
+            <div className="text-white/50 text-[10px] uppercase tracking-wider font-bold">{label}</div>
           </div>
         ))}
       </div>
@@ -203,11 +203,11 @@ export default function PersonnelPage({
       {/* Filtreler */}
       <div className="panel p-3 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[180px]">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/50" />
           <input
             value={query} onChange={e => setQuery(e.target.value)} aria-label="Personel arama (isim, ünvan veya TC)"
             placeholder="İsim, ünvan veya TC ara…"
-            className="w-full bg-white/[.06] border border-white/12 rounded-lg pl-8 pr-3 py-2 text-white text-xs outline-none focus:border-sky-400/60 placeholder:text-white/25"
+            className="w-full bg-white/[.06] border border-white/12 rounded-lg pl-8 pr-3 py-2 text-white text-xs outline-none focus:border-sky-400/60 placeholder:text-white/50"
           />
         </div>
         <select value={deptFilter} onChange={e => setDeptFilter(e.target.value)} aria-label="Servise göre filtrele"
@@ -232,11 +232,11 @@ export default function PersonnelPage({
           <option value="PASSIVE">Yalnızca Pasif</option>
         </select>
         {hasFilter && (
-          <button onClick={clearFilters} className="text-white/40 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+          <button onClick={clearFilters} className="text-white/50 hover:text-white text-xs font-semibold transition flex items-center gap-1">
             <X className="w-3.5 h-3.5" /> Temizle
           </button>
         )}
-        <span className="text-white/35 text-xs ml-auto">{filtered.length} / {list.length} personel</span>
+        <span className="text-white/50 text-xs ml-auto">{filtered.length} / {list.length} personel</span>
       </div>
 
       {err && <div className="bg-rose-500/10 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-4 py-2.5">{err}</div>}
@@ -249,7 +249,7 @@ export default function PersonnelPage({
           <div className="overflow-x-auto">
             <table aria-label="Personel listesi" className="w-full text-xs min-w-[900px]">
               <thead>
-                <tr className="border-b border-white/10 text-white/45 text-[10px] uppercase tracking-wider">
+                <tr className="border-b border-white/10 text-white/50 text-[10px] uppercase tracking-wider">
                   <th scope="col" className="text-left px-4 py-2.5">Personel</th>
                   <th scope="col" className="text-left px-2 py-2.5">Sınıf</th>
                   <th scope="col" className="text-left px-2 py-2.5">Departmanlar</th>
@@ -269,7 +269,7 @@ export default function PersonnelPage({
                           <Avatar person={p} size={36} className="group-hover:ring-2 group-hover:ring-sky-400/40 transition" />
                           <span className="min-w-0">
                             <span className="block text-white font-bold text-xs truncate group-hover:text-sky-300 transition">{p.name}</span>
-                            <span className="block text-white/35 text-[11px] truncate">{p.title ?? "—"}{p.tcNo ? ` · ${maskTc ? "•••••••" + p.tcNo.slice(-4) : p.tcNo}` : ""}</span>
+                            <span className="block text-white/50 text-[11px] truncate">{p.title ?? "—"}{p.tcNo ? ` · ${maskTc ? "•••••••" + p.tcNo.slice(-4) : p.tcNo}` : ""}</span>
                           </span>
                         </button>
                       </td>
@@ -293,23 +293,23 @@ export default function PersonnelPage({
                               {id === p.departmentId ? "★ " : ""}{deptMap.get(id) ?? "?"}
                             </span>
                           ))}
-                          {p.departmentIds.length === 0 && <span className="text-white/25 text-[11px]">—</span>}
+                          {p.departmentIds.length === 0 && <span className="text-white/50 text-[11px]">—</span>}
                         </div>
                       </td>
                       <td className="px-2 py-2">
                         <div className="text-[11px] text-white/60 space-y-0.5">
-                          {p.phone && <div className="flex items-center gap-1.5"><Phone className="w-3 h-3 text-white/25" />{p.phone}</div>}
-                          {p.email && <div className="flex items-center gap-1.5 truncate max-w-[180px]"><Mail className="w-3 h-3 text-white/25" />{p.email}</div>}
-                          {!p.phone && !p.email && <span className="text-white/25">—</span>}
+                          {p.phone && <div className="flex items-center gap-1.5"><Phone className="w-3 h-3 text-white/50" />{p.phone}</div>}
+                          {p.email && <div className="flex items-center gap-1.5 truncate max-w-[180px]"><Mail className="w-3 h-3 text-white/50" />{p.email}</div>}
+                          {!p.phone && !p.email && <span className="text-white/50">—</span>}
                         </div>
                       </td>
                       <td className="px-2 py-2 text-center text-xs font-bold whitespace-nowrap">
                         <span className="text-emerald-300">{p.annualLeaveBalance ?? "—"}</span>
-                        <span className="text-white/25 mx-1">/</span>
+                        <span className="text-white/50 mx-1">/</span>
                         <span className="text-rose-300">{p.sickLeaveBalance ?? "—"}</span>
                       </td>
                       <td className="px-2 py-2 text-center">
-                        <Badge className={p.isActive ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" : "bg-white/[.06] text-white/40 border-white/15"}>
+                        <Badge className={p.isActive ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" : "bg-white/[.06] text-white/50 border-white/15"}>
                           {p.isActive ? "Aktif" : "Pasif"}
                         </Badge>
                       </td>
@@ -331,7 +331,7 @@ export default function PersonnelPage({
         </div>
       )}
 
-      <p className="text-white/30 text-[11px] flex items-center gap-1.5">
+      <p className="text-white/50 text-[11px] flex items-center gap-1.5">
         <AlertCircle className="w-3.5 h-3.5" />
         Sınıf rozetine tıklayarak Memur → İşçi → Hemşire arasında hızlı geçiş yapabilirsiniz.
         ★ işaretli departman ana departmandır. Pasife alınan personel listelerden gizlenir ancak geçmiş kayıtları korunur.
@@ -368,7 +368,7 @@ export default function PersonnelPage({
               <Badge className={(PERSONNEL_TYPE_META[detail.personnelType] ?? PERSONNEL_TYPE_META.MEMUR).badge}>
                 {(PERSONNEL_TYPE_META[detail.personnelType] ?? PERSONNEL_TYPE_META.MEMUR).label}
               </Badge>
-              <Badge className={detail.isActive ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" : "bg-white/[.06] text-white/40 border-white/15"}>
+              <Badge className={detail.isActive ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" : "bg-white/[.06] text-white/50 border-white/15"}>
                 {detail.isActive ? "Aktif" : "Pasif"}
               </Badge>
             </div>
@@ -393,7 +393,7 @@ export default function PersonnelPage({
               ].map(([label, val, cls]) => (
                 <div key={label as string} className="bg-white/[.04] border border-white/10 rounded-lg py-2 text-center">
                   <div className={cx("text-sm font-bold", cls as string)}>{val ?? "—"}</div>
-                  <div className="text-[9.5px] text-white/35">{label}</div>
+                  <div className="text-[9.5px] text-white/50">{label}</div>
                 </div>
               ))}
             </div>
@@ -411,8 +411,8 @@ export default function PersonnelPage({
 function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="flex items-start gap-2">
-      <span className="text-white/30 mt-0.5">{icon}</span>
-      <span className="text-white/45 text-xs w-28 shrink-0">{label}</span>
+      <span className="text-white/50 mt-0.5">{icon}</span>
+      <span className="text-white/50 text-xs w-28 shrink-0">{label}</span>
       <span className="text-white/85">{value}</span>
     </div>
   );
@@ -536,7 +536,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-white text-xs font-semibold mb-1">Profil Fotoğrafı</div>
-            <p className="text-white/35 text-[11px] mb-2">JPG, PNG veya WEBP. Otomatik olarak kare kırpılıp 256px&apos;e küçültülür.</p>
+            <p className="text-white/50 text-[11px] mb-2">JPG, PNG veya WEBP. Otomatik olarak kare kırpılıp 256px&apos;e küçültülür.</p>
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-400/30 bg-sky-500/15 text-sky-200 text-xs font-semibold cursor-pointer hover:bg-sky-500/25 transition">
                 <Upload className="w-3.5 h-3.5" /> {previewSrc ? "Değiştir" : "Fotoğraf Seç"}
@@ -567,7 +567,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
         <Field label="Ünvan">
           <input
             value={title} onChange={e => { setTitle(e.target.value); const g = suggestedGroupForTitle(e.target.value); if (g && !groupTouched) setGroup(g); }} list="title-suggest" placeholder="Hemşire, Temizlik Personeli, Aşçı, Şoför…"
-            className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 placeholder:text-white/25"
+            className="w-full bg-white/[.07] border border-white/15 rounded-lg px-3 py-2 text-white text-xs outline-none focus:border-sky-400/70 placeholder:text-white/50"
           />
           <datalist id="title-suggest">
             {TITLE_SUGGESTIONS.map(t => <option key={t} value={t} />)}
@@ -623,7 +623,7 @@ function PersonnelFormModal({ departments, defaultDeptId, initial, onClose, onSa
                   <button
                     type="button" title="Ana departman yap"
                     onClick={e => { e.preventDefault(); setPrimaryDept(d.id); }}
-                    className={cx("text-xs transition", primaryDept === d.id ? "text-amber-300" : "text-white/20 hover:text-amber-200")}
+                    className={cx("text-xs transition", primaryDept === d.id ? "text-amber-300" : "text-white/50 hover:text-amber-200")}
                   >★</button>
                 )}
               </label>
