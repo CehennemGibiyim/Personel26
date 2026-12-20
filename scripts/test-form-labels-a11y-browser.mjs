@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer from "puppeteer";
+import { ensureUnlocked } from "./lib/panel-session.mjs";
 
 /**
  * Personel26 — form ve odak erişilebilirliğini gerçek tarayıcıda dener (16. tur).
@@ -314,9 +315,11 @@ try {
   page.on("pageerror", (error) => pageErrors.push(String(error).slice(0, 220)));
 
   await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
-  await page.waitForSelector("aside nav button");
-  const gate = await page.evaluate(() => Boolean(document.querySelector('input[type="password"]')));
-  check("Panel açık (yönetici kilidi kurulu değil)", !gate);
+  /* Yönetici kilidi kuruluysa P26_ADMIN_PASSWORD ile açılır; sessiz geçilmez. */
+  const panelGate = await ensureUnlocked(page);
+  assert.ok(panelGate.status === "open" || panelGate.status === "unlocked",
+    `Panel erişilemiyor (${panelGate.status}) — ${panelGate.detail ?? "P26_ADMIN_PASSWORD verin"}`);
+
 
   // ── 1-2) Bölüm bölüm etiket ve yapı denetimi ──
   let totalControls = 0;

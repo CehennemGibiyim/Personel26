@@ -457,7 +457,7 @@ html[data-p26-theme]:not([data-p26-theme="original"]) .settings-root p,
 html[data-p26-theme]:not([data-p26-theme="original"]) .settings-root small { color:var(--theme-muted); }
 html[data-p26-theme]:not([data-p26-theme="original"]) .settings-input { background:var(--theme-bg); color:var(--theme-text); border-color:var(--s-line); }
 html[data-p26-theme]:not([data-p26-theme="original"]) .settings-input option { background:var(--theme-panel); color:var(--theme-text); }
-html[data-p26-theme]:not([data-p26-theme="original"]) .settings-btn.primary { background:var(--theme-accent); border-color:var(--theme-accent); color:var(--theme-bg); }
+html[data-p26-theme]:not([data-p26-theme="original"]) .settings-btn.primary { background:var(--theme-accent); border-color:var(--theme-accent); color:var(--theme-on-accent, var(--theme-bg)); }
 html[data-p26-theme]:not([data-p26-theme="original"]) .settings-switch.on { background:var(--theme-accent); border-color:var(--theme-accent); }
 html[data-p26-theme]:not([data-p26-theme="original"]) .settings-tabs > button.active { color:var(--theme-accent); border-color:var(--theme-accent); }
 html[data-p26-theme]:not([data-p26-theme="original"]) .screen-root aside nav > button[aria-current="page"] { background:color-mix(in srgb,var(--theme-accent) 14%,var(--theme-sidebar)); border-color:color-mix(in srgb,var(--theme-accent) 45%,transparent); box-shadow:inset 2px 0 0 var(--theme-accent); }
@@ -480,7 +480,10 @@ html[data-p26-light="true"] .institution-bottom,
 html[data-p26-light="true"] .settings-note { background:color-mix(in srgb,var(--theme-accent) 7%,var(--theme-panel)); color:var(--theme-text); border-color:var(--s-line); }
 html[data-p26-light="true"] [class*="bg-white/"] { background-color:color-mix(in srgb,var(--theme-text) 6%,transparent)!important; }
 html[data-p26-light="true"] [class*="border-white/"] { border-color:color-mix(in srgb,var(--theme-text) 17%,transparent)!important; }
-html[data-p26-light="true"] [class*="text-white/3"],html[data-p26-light="true"] [class*="text-white/4"],html[data-p26-light="true"] [class*="text-white/5"] { color:var(--theme-muted)!important; }
+/* Açık temada beyaz metin yasağı: `/30`–`/90` ayrımı yapılmaz, her alfa
+   tonu temanın soluk rengine bağlanır. Eskiden yalnız /3X–/5X eşleniyordu;
+   /60–/90 (~85 kullanım) beyaz panel üstünde görünmez kalıyordu. */
+html[data-p26-light="true"] [class*="text-white/"] { color:var(--theme-muted)!important; }
 html[data-p26-compact="true"] .settings-table td { padding-top:8px; padding-bottom:8px; }
 html[data-p26-compact="true"] .screen-root table td { padding-top:3px; padding-bottom:3px; }
 html[data-p26-motion="true"] *,html[data-p26-motion="true"] *::before,html[data-p26-motion="true"] *::after { animation-duration:.01ms!important; transition-duration:.01ms!important; }
