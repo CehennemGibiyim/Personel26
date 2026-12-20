@@ -1265,15 +1265,17 @@ alfası zemine göre karıştırılır) — sonuçlar:
 |---|---|---|---|
 | `text-white/20` | **1,78:1** | 4,5:1 | 4 |
 | `text-white/25` | **2,15:1** | 4,5:1 | 25 |
-| `text-white/30` | **2,51:1** | 4,5:1 | 22 |
+| `text-white/30` | **2,60:1** | 4,5:1 | 22 |
 | `text-white/35` | **3,14:1** | 4,5:1 | 47 |
 | `text-white/40` | **3,78:1** | 4,5:1 | 70 |
-| `text-white/45` | **4,44:1** | 4,5:1 | 20 |
+| `text-white/45` | **4,50:1** | 4,5:1 | 20 |
 
 İlk ölçümde **893 çiftin 180'i eşiğin altındaydı, 46'sı 3:1'in altında**
 (en kötü 1,78:1 — `AppShell.tsx` alt bilgi, `LeavesPage.tsx` boş durum,
-`ui-kit.tsx` `EmptyState` ikonu). Tüm ölçek tek tabana çekildi:
-**`text-white/50` (5,26:1)**; 24 dosyada **188 site** değişti, `/20–/45`
+`ui-kit.tsx` `EmptyState` ikonu). Tablo **sayfa zemininde (`#070b14`)**
+ölçüldü; panel zemini `#0e1626`'da `/50` = 5,26:1, neredeyse siyah modal
+fonunda `/45` = 4,44:1 (eşiğin hemen altında). Tüm ölçek tek tabana çekildi:
+**`text-white/50` (5,33:1)**; 24 dosyada **188 site** değişti, `/20–/45`
 kullanımı **0**'a indi. Kural olarak da bağlandı: bekçi, yüzey çözülmeden bile
 `text-*/<50` tokenını **soluk taban ihlali** sayar (`disabled:` varyantı
 istisna — WCAG pasif bileşen kuralı).
