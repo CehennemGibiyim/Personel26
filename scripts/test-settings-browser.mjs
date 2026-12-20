@@ -114,7 +114,14 @@ try {
   // Dönem kilidi sekmesi: ay listesi, kilit anahtarının durumu ve sunucu mutabakatı.
   await page.click('#tab-period');
   await page.waitForSelector('.period-lock-list');
-  check('Dönem kilidi sekmesi 24 ay listeliyor', await page.$eval('.period-lock-list', el => el.querySelectorAll('.period-lock-row').length === 24));
+  // Liste Asenkron gelir: satırları beklemeden saymak, 8. turda yakalanan
+  // "gevşek bekleme koşulu" hatasının aynısını üretirdi.
+  await page.waitForFunction(
+    () => document.querySelectorAll('.period-lock-list .period-lock-row').length === 24,
+    { timeout: 20000 },
+  ).catch(() => {});
+  check('Dönem kilidi sekmesi 24 ay listeliyor', await page.$eval('.period-lock-list', el => el.querySelectorAll('.period-lock-row').length === 24),
+    await page.$eval('.period-lock-list', el => `${el.querySelectorAll('.period-lock-row').length} satır · ${el.textContent.slice(0, 80)}`));
   const lockRow = '.period-lock-row:nth-child(2)';
   const lockSwitch = `${lockRow} .settings-switch`;
   await page.click(lockSwitch);

@@ -12,38 +12,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { CalendarCheck, LockKeyhole, ShieldCheck, AlertCircle, Info, Unlock } from "lucide-react";
 import { cx } from "@/components/ui-kit";
-import { fetchPeriodLocks, updatePeriodLock, usePeriodLock, type PeriodLockState } from "@/lib/period-lock-client";
+import { fetchPeriodLockDetail, updatePeriodLock, type PeriodLockDetail } from "@/lib/period-lock-client";
 import { periodLabel } from "@/lib/periods";
 
 type Toast = (message: string, error?: boolean) => void;
 
-type MonthRow = { key: string; label: string; locked: boolean; explicit: boolean };
-
-/** Sunucudan gelen `months` dizisini sadeleştirir (yalnızca anahtar + ad + durum). */
-function toRows(state: PeriodLockState & { months?: MonthRow[] } | null): MonthRow[] {
-  const months = (state as (PeriodLockState & { months?: MonthRow[] }) | null)?.months;
-  if (Array.isArray(months) && months.length) {
-    return months.map((row) => ({
-      key: row.key,
-      label: row.label || periodLabel(row.key),
-      locked: row.locked === true,
-      explicit: row.explicit === true,
-    }));
-  }
-  return [];
-}
+type MonthRow = PeriodLockDetail["months"][number];
 
 export default function PeriodLockSettings({ notify }: { notify: Toast }) {
-  const [state, setState] = useState<(PeriodLockState & { months?: MonthRow[] }) | null>(null);
+  const [state, setState] = useState<PeriodLockDetail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    void fetchPeriodLocks(true).then((next) => setState(next as (PeriodLockState & { months?: MonthRow[] }) | null));
+    void fetchPeriodLockDetail().then(setState);
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const rows = toRows(state);
+  const rows = state?.months ?? [];
   const auto = state?.autoLockPrevious === true;
   const lockedCount = state?.effective?.length ?? 0;
 
@@ -51,30 +37,33 @@ export default function PeriodLockSettings({ notify }: { notify: Toast }) {
     if (busy) return;
     setBusy(key);
     setError(null);
-    const result = await updatePeriodLock({ month: key, locked });
+    await updatePeriodLock({ month: key, locked });
+    // Ortak önbellek güncellendi (şeritler); sekme tam listeyi kendisi okur.
+    const detail = await fetchPeriodLockDetail();
     setBusy(null);
-    if (!result.ok) {
-      setError(result.error ?? "Dönem kilidi kaydedilemedi.");
+    if (!detail) {
+      setError("Dönem kilidi kaydedilemedi.");
       return;
     }
-    setState(result.state as (PeriodLockState & { months?: MonthRow[] }) | null);
+    setState(detail);
     notify(`${periodLabel(key)} ${locked ? "kilitlendi." : "kilidi kaldırıldı."}`, !locked);
   }, [busy, notify]);
 
   const setAuto = useCallback(async (flag: boolean) => {
     if (busy) return;
     setBusy("auto");
-    const result = await updatePeriodLock({ autoLockPrevious: flag });
+    await updatePeriodLock({ autoLockPrevious: flag });
+    const detail = await fetchPeriodLockDetail();
     setBusy(null);
-    if (!result.ok) {
-      setError(result.error ?? "Tercih kaydedilemedi.");
+    if (!detail) {
+      setError("Tercih kaydedilemedi.");
       return;
     }
-    setState(result.state as (PeriodLockState & { months?: MonthRow[] }) | null);
+    setState(detail);
     notify(flag ? "Geçmiş aylar otomatik olarak kilitlenecek." : "Otomatik dönem kilidi kapatıldı.", !flag);
   }, [busy, notify]);
 
-  const thisMonth = state?.current ? toRows(state).find((row) => row.key === state.current) : null;
+  const thisMonth = rows.find((row) => row.key === state?.current);
 
   return (
     <div className="system-layout">
@@ -136,7 +125,8 @@ export default function PeriodLockSettings({ notify }: { notify: Toast }) {
               </button>
             </div>
           ))}
-          {!rows.length && <p className="settings-empty">Dönem listesi alınamadı. Veritabanı bağlantısını denetleyin.</p>}
+          {state === null && <p className="settings-empty">Dönemler yükleniyor…</p>}
+          {state !== null && !rows.length && <p className="settings-empty">Dönem listesi alınamadı. Veritabanı bağlantısını denetleyin.</p>}
         </div>
 
         {auto ? (

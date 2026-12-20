@@ -13,12 +13,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { isPeriodKey } from "@/lib/periods";
 
+/** Şeritlerin (Puantaj/Nöbet) ihtiyaç duyduğu dar durum. */
 export type PeriodLockState = {
   locked: string[];
   autoLockPrevious: boolean;
   current: string;
   effective: string[];
 };
+
+/** Ay listesi: yalnızca Ayarlar → Dönem Kilidi sekmesi tam yükü kullanır. */
+export type PeriodLockMonth = { key: string; label: string; locked: boolean; explicit: boolean };
+export type PeriodLockDetail = PeriodLockState & { months: PeriodLockMonth[] };
 
 /** Ayarlar sekmesi kilit değiştirdiğinde yayınlanan olay adı. */
 export const PERIOD_LOCK_EVENT = "p26:period-locks";
@@ -59,6 +64,41 @@ export async function fetchPeriodLocks(force = false): Promise<PeriodLockState |
   return inflight;
 }
 
+/** Veriyi dar duruma indirger (bilinmeyen alanlar önbelleğe girmez). */
+function toState(data: Record<string, unknown> | null): PeriodLockState | null {
+  if (!data || typeof data !== "object") return null;
+  return {
+    locked: Array.isArray(data.locked) ? data.locked.filter(isPeriodKey) : [],
+    autoLockPrevious: data.autoLockPrevious === true,
+    current: typeof data.current === "string" ? data.current : "",
+    effective: Array.isArray(data.effective) ? data.effective.filter(isPeriodKey) : [],
+  };
+}
+
+/**
+ * Ayarlar sekmesi için TAM yanıt (24 aylık liste dâhil).
+ *
+ * Neden ayrı fonksiyon: paylaşılan önbellek bilinçli olarak dar tutuldu —
+ * Puantaj/Nöbet şeritleri üç alan okuyor. 8. turda bu ayrım yapılmayınca
+ * sekme listeyi önbellekten almaya çalıştı ve boş kaldı (CI Chrome koşusu
+ * "Dönem kilidi sekmesi 24 ay listeliyor" kontrolünde yakaladı).
+ */
+export async function fetchPeriodLockDetail(): Promise<PeriodLockDetail | null> {
+  try {
+    const res = await fetch("/api/period-locks", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const state = toState(data);
+    if (!state) return null;
+    const months = Array.isArray(data?.months)
+      ? (data.months as PeriodLockMonth[]).filter((row) => isPeriodKey(row?.key))
+      : [];
+    return { ...state, months };
+  } catch {
+    return null;
+  }
+}
+
 /** Kilidi güncelle ve açık ekranları bilgilendir. */
 export async function updatePeriodLock(body: Record<string, unknown>): Promise<{ ok: boolean; state: PeriodLockState | null; error?: string }> {
   try {
@@ -69,12 +109,7 @@ export async function updatePeriodLock(body: Record<string, unknown>): Promise<{
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, state: cache, error: data?.error ?? "Dönem kilidi kaydedilemedi." };
-    cache = {
-      locked: Array.isArray(data?.locked) ? data.locked.filter(isPeriodKey) : [],
-      autoLockPrevious: data?.autoLockPrevious === true,
-      current: typeof data?.current === "string" ? data.current : "",
-      effective: Array.isArray(data?.effective) ? data.effective.filter(isPeriodKey) : [],
-    };
+    cache = toState(data);
     globalThis.dispatchEvent?.(new CustomEvent(PERIOD_LOCK_EVENT));
     return { ok: true, state: cache };
   } catch {
