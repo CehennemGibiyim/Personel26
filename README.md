@@ -153,7 +153,9 @@ fonksiyonları da aynı kuralı `PeriodLockError` ile uygular — yani doğrudan
 unutacağı bir kontrolle aşılamaz. GitHub Pages sürümünde köprü **aynı route
 dosyalarını** koştuğu için kural orada da geçerlidir.
 
-Test: `scripts/test-period-lock.mjs` (42 kontrol) ve köprü bölümü (6 kontrol).
+Testler: `scripts/test-period-lock.mjs` (42 kontrol), `pages-smoke-test.mjs` köprü
+bölümü (6 kontrol) ve `test-settings-browser.mjs` (7 kontrol, Chrome — yalnızca CI'da
+koşar; arayüzdeki veri biçimi kopukluğunu yakalayan da bu süittir).
 
 ## Web'de Yayınlama (GitHub Pages / Vercel)
 

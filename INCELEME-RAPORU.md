@@ -555,6 +555,28 @@ kontrolü.
 
 ---
 
+### Y-9 (sonrası) · Paylaşılan istemci önbelleği ay listesini düşürüyordu — ✅ DÜZELTİLDİ (9. tur, PR #9 CI koşusunda bulundu)
+
+**Kanıt:** PR #9'un ilk `fullstack` koşusu `Süit: settings-browser` adımında düştü;
+anotasyon satırı: `AssertionError: Dönem kilidi sekmesi 24 ay listeliyor`.
+
+**Kök neden:** `src/lib/period-lock-client.ts` önbelleği, Puantaj/Nöbet şeritlerinin
+ihtiyaç duyduğu **dar** alana (`locked`, `autoLockPrevious`, `current`, `effective`)
+indirgenmişti ve `months` alanını atıyordu. Sekme listeyi bu önbellekten okumaya
+çalıştığı için hiç dolmadı. Sunucu sözleşmesini ölçen 42 API + 6 köprü kontrolü bu
+sınıf hatayı **göremez**: kusur, arayüzün beklediği biçim ile sunucunun döndürdüğü
+biçim arasındaki kopukluktu ve ancak gerçek tarayıcıda görünür.
+
+**Yapılan:** (1) sekme tam yükü `fetchPeriodLockDetail()` ile kendi isteğinden alıyor
+— ortak önbellek bilinçli olarak dar kaldı (şeritler üç alan okuyor); (2) `toState()`
+önbelleğe yalnızca bilinen alanların girmesini sağlıyor; (3) yükleme sürerken
+"Dönem listesi alınamadı" yerine "Dönemler yükleniyor…" çiziliyor; (4) test 24 satır
+gelmeden hüküm vermiyor ve başarısızlıkta satır sayısı + ekranda yazan metin
+anotasyona taşınıyor. 8. turdaki iki bulgunun yanına üçüncüsü eklendi:
+**Chrome süitlerinin yakaladığı arayüz hatası sayısı üçe çıktı** (SSR gerilemesi,
+kontrollü girdi temizliği ve bu biçim kopukluğu) — Chrome süitleri "CI'da
+takılan ek testler" değil, yerel zincirin tamamlayıcısıdır.
+
 ### O-7 · `ci-suite.sh` kendi hata yolunda düşüyordu (anotasyon boş kalıyordu) — ✅ DÜZELTİLDİ (9. tur)
 
 **Kanıt:** 8. turda `1997eed` koşusu `admin-auth` adımında düştü ve anotasyon
@@ -668,7 +690,10 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    **Kalan tek madde:** depo ayarında Dependabot uyarılarının elle açılması —
    `.github/dependabot.yml` depoda, ama GitHub tarafında "Dependabot alerts /
    security updates" kapalıysa hiçbir şey üretmez (sandbox token'ı HTTP 403).
-10. ~~**Öneri listesi:** dönem kilitleme~~ **YAPILDI (9. tur)** — **Y-9**.
+10. ~~**Öneri listesi:** dönem kilitleme~~ **YAPILDI ve BİRLEŞTİRİLDİ (9. tur)** —
+    **Y-9** (+ O-7, O-8 ve Y-9'un arayüz devamı). PR #9 merge commit `081d6ee`;
+    `main`'de fullstack, Windows paketleme, temiz runtime (2022/2025) ve Pages
+    işlerinin tümü yeşil.
     Kalan öneriler: rol bazlı erişim (kullanıcı 8. turda reddetti) ve
     **harici yedekleme** (yedeklerin başka bir diske/güvenli depoya
     kopyalanması) — ikincisi altyapı/işletim işi, kod değişikliği gerektirmiyor
@@ -689,6 +714,9 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   `test-admin-ui-browser` 14 dahil). Bu koşullarda iki test hatası bulundu ve düzeltildi
   (SSR "Panel yükleniyor" gerilemesi ve React kontrollü girdi temizliği) — yani arayüz
   bulguları artık raporda; yerel koşumla CI arasındaki tek fark buydu.
+  **9. turda da aynı şey oldu:** `fullstack` PR #9'un ilk koşusunda düştü ve Chrome
+  süiti gerçek bir arayüz hatası buldu (aşağıda "Y-9 (sonrası)"). Yerelde 42 API
+  kontrolü + 6 köprü kontrolü geçiyordu; kopukluk arayüzün beklediği veri biçimindeydi.
 - `xlsx` bağımlılığı `cdn.sheetjs.com` adresinden geliyor; sandbox yalnızca
   `github.com / registry.npmjs.org / pypi.org` gibi birkaç anaftara izin veriyor.
   Bu yüzden `npm ci` bu ortamda **xlsx adımında düşüyor** (`ECONNRESET`);
