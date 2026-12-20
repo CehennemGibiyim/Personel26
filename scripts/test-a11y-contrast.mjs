@@ -23,14 +23,18 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseColor, composite, ratio, thresholdFor, band, fmtRatio, fmtRgb } from "./lib/contrast.mjs";
+import { parseColor, composite, ratio, thresholdFor, band, fmtRatio, fmtRgb, tailwindPalette, gradientStops } from "./lib/contrast.mjs";
 
 const ROOT = process.env.P26_A11Y_ROOT ? path.resolve(process.env.P26_A11Y_ROOT)
   : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE_FILE = path.join(ROOT, "scripts", "a11y-contrast-baseline.json");
 const argv = process.argv.slice(2);
 const WRITE = argv.includes("--write");
-const TOP = Number(argv[argv.indexOf("--top") + 1] || 20);
+// --top ayrımı: indexOf -1 iken argv[0] (ör. "--write") Number()'a gidip NaN
+// üretiyordu; slice(0, NaN) boş dizi döndürdüğü için ihlal dökümü hiç
+// basılmıyordu. Yalnızca bayrak gerçekten verilmişse okunur.
+const topIndex = argv.indexOf("--top");
+const TOP = Math.max(0, Number(topIndex >= 0 ? argv[topIndex + 1] : NaN) || 20);
 
 /** Uygulamanın koyu zemini (globals.css `:root --bg`, `body color`). */
 const PAGE_BG = parseColor("#070b14");
@@ -70,8 +74,8 @@ function textColorOf(token) {
   }
   const scale = /^text-(white|black)$/.exec(token);
   if (scale) return scale[1] === "black" ? [0, 0, 0, 1] : [255, 255, 255, 1];
-  const palette = /^text-(slate|sky|emerald|amber|rose|violet|pink|fuchsia|orange|indigo|purple|teal|cyan|yellow)-([0-9]{2,3})$/.exec(token);
-  if (palette) return parseColor(PALETTE[palette[1]]?.[palette[2]] ?? "") ?? null;
+  const palette = /^text-([a-z]+)-([0-9]{2,3})$/.exec(token);
+  if (palette) return scaleColor(`${palette[1]}-${palette[2]}`);
   const bracket = /^text-\[(#[^\]]+|rgba?\([^\]]+\))\]$/.exec(token);
   if (bracket) return parseColor(bracket[1]);
   return null;
@@ -84,15 +88,57 @@ function bgColorOf(token) {
   if (alpha) return alpha[1] === "black" ? [0, 0, 0, Number(alpha[2]) / 100] : [255, 255, 255, Number(alpha[2]) / 100];
   const plain = /^bg-(white|black)$/.exec(token);
   if (plain) return plain[1] === "black" ? [0, 0, 0, 1] : [255, 255, 255, 1];
-  const palette = /^bg-(slate|sky|emerald|amber|rose|violet|pink|fuchsia|orange|indigo|purple|teal|cyan|yellow|green|red|blue)-([0-9]{2,3})(?:\/([0-9.]+))?$/.exec(token);
+  const palette = /^bg-([a-z]+)-([0-9]{2,3})(?:\/([0-9.]+))?$/.exec(token);
   if (palette) {
-    const base = parseColor(PALETTE[palette[1]]?.[palette[2]] ?? "");
+    const base = scaleColor(`${palette[1]}-${palette[2]}`);
     if (!base) return null;
     return palette[3] ? [base[0], base[1], base[2], Number(palette[3]) / 100] : base;
   }
   const bracket = /^bg-\[(#[^\]]+|rgba?\([^\]]+\))\]$/.exec(token);
   if (bracket) return parseColor(bracket[1].replace(/_/g, " "));
   return null;
+}
+
+/*
+ * Renk ölçeği iki kaynaktan gelir: asıl doğruluk **derlenen Tailwind v4
+ * paletindendir** (`node_modules/tailwindcss/theme.css`, oklch → rgb). Gömülü
+ * tablo yalnızca bağımlılık yoksa yedektir; v3 değerleri v4'ten ~%3 sapıyor
+ * (emerald-500: 2,54 → 2,47:1), bu yüzden yedek kullanılırsa çıktıda belirtilir.
+ */
+const TW_PALETTE = tailwindPalette(path.join(ROOT, "node_modules", "tailwindcss", "theme.css"));
+const PALETTE_SOURCE = TW_PALETTE.size ? `tailwind v4 theme.css (${TW_PALETTE.size} renk)` : "gömülü v3 yedeği";
+
+/** `sky-500` gibi ölçek adını çözer. */
+function scaleColor(name) {
+  return TW_PALETTE.get(name) ?? parseColor(PALETTE[name.split("-")[0]]?.[name.split("-")[1]] ?? "") ?? null;
+}
+
+const WEIGHT_CLASS = { "font-thin": 100, "font-extralight": 200, "font-light": 300, "font-normal": 400, "font-medium": 500, "font-semibold": 600, "font-bold": 700, "font-extrabold": 800, "font-black": 900 };
+
+/** `font-bold` → 700; değilse null. */
+function weightOf(token) { return WEIGHT_CLASS[token] ?? null; }
+
+/**
+ * Öğenin içinde metin var mı? `text-white` taşıyan bir `<span>` yalnızca
+ * `<LockKeyhole />` gibi bir ikon içeriyorsa WCAG 1.4.3 (metin) kapsamına
+ * girmez; dekoratif grafik 1.4.11'dir ve o da süsleme için muaf tutar.
+ */
+function hasTextContent(code, tag) {
+  if (tag.selfClosing) return false;
+  let depth = 1, i = tag.end;
+  while (i < code.length && depth > 0) {
+    const next = code.indexOf("<", i);
+    if (next === -1) break;
+    const closing = code.startsWith("</", next);
+    const selfClose = /^<[^>]*\/\s*>/.test(code.slice(next, next + 200));
+    if (next > i && code.slice(i, next).trim()) return true; // etiketler arası metin
+    if (code.slice(i, next).includes("{")) return true;      // {degisken} / {t("…")}
+    if (closing) depth--;
+    else if (!selfClose) depth++;
+    const close = code.indexOf(">", next);
+    i = close + 1;
+  }
+  return false;
 }
 
 const VOID = new Set(["input", "img", "br", "hr", "meta", "link", "source", "area", "col", "wbr"]);
@@ -162,12 +208,14 @@ const FAINT_FLOOR = 50;
 const FAINT_TOKEN = /^(?:([\w-]+):)?text-(?:white|black|[a-z]+-\d+)\/(\d{1,2})(?:\[[^\]]*\))?$/;
 const faint = [];
 const results = [];
+let unresolvedGradients = 0;
+const unresolvedList = [];
 
 // ── 1) TSX / JSX ────────────────────────────────────────────────────────
 for (const file of walkFiles(path.join(ROOT, "src"))) {
   const raw = readFileSync(file, "utf8");
   const code = codeOnly(raw);
-  const stack = [{ surface: PAGE_BG, color: null, size: 12 }];
+  const stack = [{ surface: PAGE_BG, variants: null, color: null, size: 12, weight: 600 }];
   let index = 0;
   while (index < code.length) {
     const next = code.indexOf("<", index);
@@ -188,23 +236,44 @@ for (const file of walkFiles(path.join(ROOT, "src"))) {
         faint.push({ file: path.relative(ROOT, file), line: lineOfAttr(code, tag), token });
       }
     }
-    const own = tokens.filter((t) => /^text-/.test(t) || /^bg-/.test(t));
+    const own = tokens.filter((t) => /^text-/.test(t) || /^bg-/.test(t) || /^(?:from|via|to)-/.test(t));
     const bg = own.map(bgColorOf).find(Boolean) ?? null;
     const parent = stack[stack.length - 1];
     const surface = bg && Array.isArray(bg) ? composite(bg, parent.surface) : parent.surface;
     const color = own.map(textColorOf).find(Boolean) ?? parent.color;
     const size = own.reduce((acc, t) => (SIZE_CLASS[t] ?? acc), parent.size);
-    if (color && Array.isArray(surface) && color !== parent.color) {
-      const value = ratio(color, surface);
-      const threshold = thresholdFor(size, 600);
+    const weight = own.map(weightOf).find(Boolean) ?? parent.weight;
+    /*
+     * Gradyan dolgu: durakların her biri yüzey adayıdır ve metin için
+     * **en dezavantajlı** (en düşük oran) olan kullanılır — tahmin değil,
+     * kötü senaryo. Palet çözülemezse (bağımlılık yok) sayaca yazılır.
+     */
+    const stops = gradientStops(tokens, TW_PALETTE);
+    if (stops && !stops.length) {
+      unresolvedGradients++;
+      unresolvedList.push({ file: path.relative(ROOT, file), line: lineOfAttr(code, tag), tokens: own.join(" ").slice(0, 64) });
+    }
+    const variants = stops && stops.length
+      ? stops.map((stop) => composite(stop, surface))
+      : (bg ? null : parent.variants);
+    if (color && Array.isArray(surface) && color !== parent.color && hasTextContent(code, tag)) {
+      const candidates = variants && variants.length ? variants : [surface];
+      let worst = null;
+      for (const candidate of candidates) {
+        if (!Array.isArray(candidate)) continue;
+        const value = ratio(color, candidate);
+        if (!worst || value < worst.value) worst = { value, candidate };
+      }
+      const threshold = thresholdFor(size, weight);
       results.push({
         kind: "jsx", file: path.relative(ROOT, file), line: lineOfAttr(code, tag),
-        tokens: own.join(" ").slice(0, 60), size, value, threshold,
-        fg: fmtRgb(composite(color, surface)), bg: fmtRgb(surface),
-        ok: value >= threshold,
+        tokens: own.join(" ").slice(0, 60), size, weight, value: worst.value, threshold,
+        fg: fmtRgb(composite(color, worst.candidate)), bg: fmtRgb(worst.candidate),
+        gradient: Boolean(stops && stops.length),
+        ok: worst.value >= threshold,
       });
     }
-    if (!tag.selfClosing) stack.push({ surface, color, size });
+    if (!tag.selfClosing) stack.push({ surface, variants, color, size, weight });
     index = tag.end;
   }
 }
@@ -216,6 +285,8 @@ for (const file of walkFiles(path.join(ROOT, "src"))) {
  * süslü parantezleri sayar.
  */
 /** `:is(a, b)` ve `svg:not(x)` içindeki virgülleri bölmeyen seçici ayırıcı. */
+const STRIP_COMMENTS = (css) => css.replace(/\/\*[\s\S]*?\*\//g, " ");
+
 function splitSelectors(head) {
   const out = [];
   let depth = 0, current = "";
@@ -256,9 +327,15 @@ function parseCss(css, media = "") {
       else if (inner === "}") { depth--; if (depth === 0) break; }
       j++;
     }
-    const body = css.slice(bodyStart, j);
+    /* Yorum metni bildirim değildir: `/* #075985 *​/` gibi bir hex açıklamanın
+       içinde kalıyordu ve eşleştirildiğinde SAHTE ihlal üretti (doğrulandı:
+       settings.css yorumundaki #075985 → 2,60:1 diye 2 sahte bulgu). */
+    const body = css.slice(bodyStart, j).replace(/\/\*[\s\S]*?\*\//g, " ");
     if (head.startsWith("@")) rules.push(...parseCss(body, head.slice(0, 40)));
-    else rules.push({ selectors: splitSelectors(head), body, media, index: bodyStart });
+    else rules.push({ selectors: splitSelectors(STRIP_COMMENTS(head)), body, media, index: bodyStart });
+    /* Yorum metni seçici sayılmaz: başlık yorumundaki "4,11:1" gibi onlu
+       ayraçlar bölünerek sahte seçici üretiyordu (doğrulandı: 2 sahte
+       ihlal, ikisi de yorum metninden). */
     i = j + 1;
     preludeStart = i;
   }
@@ -359,13 +436,75 @@ for (const rel of ["src/app/globals.css", "src/app/settings.css"]) {
   }
 }
 
+// ── 3) Tema paleti ──────────────────────────────────────────────────────
+/*
+ * Panel 21 hazır tema taşıyor ve tema seçildiğinde `--s-muted`, `--panel`,
+ * `--theme-accent` gibi tüm tokenlar o temanın değerlerine bağlanıyor
+ * (settings.css:442). Yanikaynak'daki `/50` tabanı tek başına yetmez: temanın
+ * kendi `muted` tonu da eşiği geçmelidir. 18. turda bulunan gerçek kusur:
+ * altı açık temanın muted tonu 3,07–3,96:1 arasındaydı.
+ *
+ * Denetlenen çiftler: text/bg · text/sidebar · muted/bg · muted/panel ·
+ * vurgu üstü etiket (onAccentColor'un aday kümesiyle aynı seçim mantığı).
+ * Özel temalar kullanıcı rengi taşıdığı için burada ölçülemez — Chrome
+ * süiti (`test-a11y-contrast-browser.mjs`) temayı uygulayıp ölçer.
+ */
+const THEME_RE = /\{ id: "([a-z]+)", name: "[^"]*", category: "(dark|light)", bg: "(#[0-9a-f]{6})", panel: "(#[0-9a-f]{6})", sidebar: "(#[0-9a-f]{6})", accent: "(#[0-9a-f]{6})", text: "(#[0-9a-f]{6})", muted: "(#[0-9a-f]{6})" \}/g;
+const ON_ACCENT_CANDIDATES = ["bg", "text", "panel", "#ffffff", "#0b1220"];
+const themeSource = readFileSync(path.join(ROOT, "src", "lib", "themes.ts"), "utf8");
+const themes = [...themeSource.matchAll(THEME_RE)];
+let themesBelow = 0;
+for (const match of themes) {
+  const [, id, category, bg, panel, sidebar, accent, text, muted] = match;
+  const pairs = [
+    ["text/bg", text, bg], ["text/sidebar", text, sidebar],
+    ["muted/bg", muted, bg], ["muted/panel", muted, panel],
+  ];
+  for (const [label, fg, fgBg] of pairs) {
+    const value = ratio(parseColor(fg), parseColor(fgBg));
+    const ok = value >= 4.5;
+    if (!ok) themesBelow++;
+    results.push({
+      kind: "tema", file: "src/lib/themes.ts", line: themeSource.slice(0, match.index).split("\n").length,
+      tokens: `${id} · ${label}`, size: 13, value, threshold: 4.5, gradient: false,
+      fg: fmtRgb(parseColor(fg)), bg: fmtRgb(parseColor(fgBg)), ok,
+    });
+  }
+  /* vurgu üstü etiket: uygulama en iyi adayı seçiyor (onAccentColor) */
+  const resolved = ON_ACCENT_CANDIDATES.map((key) => parseColor({ bg, text, panel, "#ffffff": "#ffffff", "#0b1220": "#0b1220" }[key] ?? key));
+  const best = Math.max(...resolved.map((color) => ratio(color, parseColor(accent))));
+  const okAccent = best >= 4.5;
+  if (!okAccent) themesBelow++;
+  results.push({
+    kind: "tema", file: "src/lib/themes.ts", line: themeSource.slice(0, match.index).split("\n").length,
+    tokens: `${id} · onAccent/${category}`, size: 13, value: best, threshold: 4.5, gradient: true,
+    fg: fmtRgb(resolved[resolved.findIndex((c) => ratio(c, parseColor(accent)) === best)]), bg: fmtRgb(parseColor(accent)), ok: okAccent,
+  });
+}
+const settingsCss = readFileSync(path.join(ROOT, "src", "app", "settings.css"), "utf8");
+const onAccentWired = settingsCss.includes("var(--theme-on-accent");
+assert.ok(themes.length >= 20, `tema kaynağı okunamadı (${themes.length} tema)`);
+assert.ok(onAccentWired, "vurgu üstü etiket token'ı CSS'te kullanılmıyor (--theme-on-accent)");
+/*
+ * Yapısal değişmez: açık temada her alfa tonundaki beyaz metin tema soluk
+ * rengine eşlenmeli. 18. turda yalnız /3X–/5X eşleniyordu; /60–/90 beyaz
+ * panelde görünmez kalıyordu. Daraltılırsa bu satır düşer.
+ */
+assert.ok(
+  /\[data-p26-light="true"\]\s*\[class\*="text-white\/\s*"\]/.test(settingsCss.replace(/\/\*[\\s\\S]*?\*\//g, "")) || settingsCss.includes('[class*="text-white/"]'),
+  "açık temada text-white/NN eşlemesi eksik veya alfa ile sınırlandırılmış",
+);
+console.log(`tema paleti: ${themes.length} tema · ${themes.length * 5} çift · eşik altı ${themesBelow}`);
+
 // ── Rapor ve ratchet ────────────────────────────────────────────────────
 const bad = results.filter((r) => !r.ok).sort((a, b) => a.value - b.value);
 const worst = bad.slice(0, TOP);
+console.log(`palet: ${PALETTE_SOURCE} · çözülmeyen gradyan: ${unresolvedGradients}`);
+for (const item of unresolvedList) console.log(`  ? ${item.file}:${item.line} ${item.tokens}`);
 console.log(`ölçülen çift: ${results.length} · eşiğin altında: ${bad.length} · kritik (<3:1): ${bad.filter((r) => r.value < 3).length} · soluk taban ihlali: ${faint.length}`);
 console.log(`\n── en kötü ${worst.length} çift ──`);
 for (const item of worst) {
-  console.log(`${item.kind} ${item.file}:${item.line} ${fmtRatio(item.value)} (gerekli ${fmtRatio(item.threshold)} → ${band(item.value)}, ${item.size}px) ${item.tokens}  [${item.fg} / ${item.bg}]`);
+  console.log(`${item.kind} ${item.file}:${item.line} ${fmtRatio(item.value)} (gerekli ${fmtRatio(item.threshold)} → ${band(item.value)}, ${item.size}px) ${item.gradient ? "[gradyan] " : ""}${item.tokens}  [${item.fg} / ${item.bg}]`);
 }
 
 if (faint.length) {
@@ -375,7 +514,7 @@ if (faint.length) {
 
 const baseline = {
   measured: results.length, below: bad.length, critical: bad.filter((r) => r.value < 3).length,
-  faint: faint.length, min: Math.round(Math.min(...results.map((r) => r.value)) * 100) / 100,
+  faint: faint.length, unresolved: unresolvedGradients, min: Math.round(Math.min(...results.map((r) => r.value)) * 100) / 100,
 };
 if (WRITE) {
   writeFileSync(BASELINE_FILE, `${JSON.stringify(baseline, null, 2)}\n`);
@@ -387,7 +526,8 @@ if (WRITE) {
     console.log("\nTABAN YOK — `node scripts/test-a11y-contrast.mjs --write` ile oluşturulmalı.");
     assert.ok(false, "kontrast tabanı eksik");
   }
-  console.log(`\ntaban: altında ${stored.below} · kritik ${stored.critical} · taban altı soluk ${stored.faint} · en düşük ${stored.min}`);
+  console.log(`\ntaban: altında ${stored.below} · kritik ${stored.critical} · taban altı soluk ${stored.faint} · çözülmeyen gradyan ${stored.unresolved ?? 0} · en düşük ${stored.min}`);
+  assert.ok(unresolvedGradients <= (stored.unresolved ?? 0), `çözülmeyen gradyan sayısı artmış: ${stored.unresolved ?? 0} → ${unresolvedGradients}`);
   assert.ok(bad.length <= stored.below, `eşik altı çift sayısı artmış: ${stored.below} → ${bad.length}`);
   assert.ok(faint.length <= (stored.faint ?? 0), `soluk metin tabanı ihlali artmış: ${stored.faint ?? 0} → ${faint.length}`);
   assert.ok(baseline.critical <= stored.critical, `kritik (<3:1) çift sayısı artmış: ${stored.critical} → ${baseline.critical}`);

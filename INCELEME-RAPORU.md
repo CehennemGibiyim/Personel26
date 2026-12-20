@@ -1356,7 +1356,227 @@ mesajın canlı bir bölgede basılıp basılmadığını denetliyor:
 - Kapılar: `package.json` → `test:a11y-contrast`, `test:a11y-live`;
   `validation.yml` → 2 yeni adım (22 → **24 adım**).
 
+### P-24 · Gradyan dolgular statik ölçümün tamamen dışındaydı — ✅ DÜZELTİLDİ (18. tur)
+
+17. turun bekçisi yalnız **düz** dolguları (`bg-emerald-500`) çözüyordu;
+`bg-gradient-to-* from-* to-*` sınıfları renk üretmediği için metin, **ata
+yüzeyine** göre ölçülüyordu. Kaynakta 8 böyle site var ve üçü gerçek kusur:
+
+| yer | metin | ölçülen (en kötü durak) |
+|---|---|---|
+| `AdminGate.tsx` giriş düğmesi | beyaz 14px | **2,37:1** (`to-cyan-500`) |
+| `MaasBordroPage.tsx` rozet | beyaz 12px | **2,47:1** (`from-emerald-500`) |
+| `AppShell.tsx` etkin satır | beyaz 12px | **2,71:1** (`sky-500`) |
+
+Eşik 4,5:1 — yani **kilitli bir kurulumda kullanıcının gördüğü tek ekranın
+birincil düğmesi** eşiğin yarısı kadar okunuyordu. `from-indigo-600 to-cyan-700`
+seçildi: en dezavantajlı durak **5,28:1**.
+
+Bekçi artık gradyan duraklarını çözüyor (`gradientStops`), her birini ata
+yüzeyine bindiriyor ve **en düşük oranı** sonuç olarak kullanıyor; durak
+alfası (`from-sky-500/25`, `from-emerald-500/[.07]`) de uygulanıyor.
+Çözümlenemeyen gradyan sayısı ayrı bir ratchet sayacı oldu (`unresolved`).
+
+İki yanlış pozitif de elendi: içinde **metin olmayan** ikon kutuları
+(`AdminGate` kalkan rozeti 1,81:1, `HelpPage` adım rozetleri) 1.4.3 kapsamına
+girmez — `hasTextContent()` etiketin içinde düğüm metni/`{ifade}` yoksa
+öğeyi ölçüm dışı bırakır (dekoratif grafik 1.4.11'dir).
+
+### P-25 · Bekçinin renk paleti Tailwind v3'ten kopyalanmıştı — ✅ DÜZELTİLDİ (18. tur)
+
+Uygulama **Tailwind 4.1.17** kullanıyor ve palet `oklch` ile tanımlı; bekçinin
+gömülü tablosu ise v3 hex değerleriydi. Fark küçük ama sistematik:
+
+- `emerald-500` üstü beyaz: 2,54:1 (v3) → **2,47:1** (v4 gerçeği)
+- `sky-500` üstü beyaz: 2,77:1 → **2,71:1**
+- `indigo-500` üstü beyaz: 4,48:1 → **4,58:1** (eşiği geçiyor sanılırken geçmiyor, ve tersi)
+
+Bekçi artık paleti **derlenen kaynaktan** okuyor:
+`node_modules/tailwindcss/theme.css` → 244 renk, `oklch/oklab` çözümleyiciyle.
+Çıktıda kaynak adı ve renk sayısı basılıyor (`palet: tailwind v4 theme.css
+(244 renk)`); bağımlılık yoksa gömülü v3 tablosuna düşüyor ve bu **çıktıda
+belirtiliyor** — sessizce yanlış varsayılmıyor.
+
+### P-26 · Altı açık temanın soluk yazı tonu WCAG eşiğinin altındaydı — ✅ DÜZELTİLDİ (18. tur)
+
+Tema seçilince `--s-muted`, `var(--theme-muted)` oluyor; yani 17. turda
+kurulan `/50` tabanı tek başına yetmiyor. 21 hazır tema ölçüldü (text/bg,
+text/sidebar, muted/bg, muted/panel + vurgu üstü etiket = **105 çift**):
+
+| tema | muted/bg önce | muted/bg sonra |
+|---|---|---|
+| cream | **3,07:1** | 4,74:1 |
+| mint | **3,13:1** | 4,73:1 |
+| arctic | **3,40:1** | 4,68:1 |
+| cloud | **3,48:1** | 4,61:1 |
+| sand | **3,55:1** | 4,61:1 |
+| lavender | **3,96:1** | 4,69:1 |
+
+Koyu temaların tümü 6,0:1 üstündeydi; sorun **açık tema paletindeydi**. Her
+ton, HSL parlaklığı adım adım koyulaştırılarak **ton (hue) korunarak**
+eşiğin üstüne çekildi (ör. `cream #998b74 → #786c58`). Kalan en düşük tema
+çifti: **4,57:1**. Denetim bekçinin 3. bölümü oldu; negatif testte `cream`
+eski tonuna döndürülünce adım **2 bulguyla** düşüyor.
+
+### P-27 · Vurgu renginin üstündeki etiket tema başına seçilmiyordu — ✅ DÜZELTİLDİ (18. tur)
+
+`settings.css:460` temalı düğmeyi `color: var(--theme-bg)` ile boyuyor. Açık
+temalarda `--theme-bg` neredeyse beyaz olduğu için orta tonlu vurgular
+kaybediyor: **cream 2,71:1 · sand 3,19:1 · mint 3,42:1 · arctic 3,71:1**.
+
+`src/lib/themes.ts` içine `onAccentColor()` eklendi: `bg / text / panel /
+#ffffff / #0b1220` adaylarından **en yüksek oranlısı** `--theme-on-accent`
+olarak yazılıyor, CSS `var(--theme-on-accent, var(--theme-bg))` kullanıyor.
+Sonuç: cream → `#0b1220` **6,37:1**, sand → **5,17:1**, mint → **4,97:1**,
+arctic → **4,57:1**, lavender/cloud → beyaz **5,70 / 7,58:1**.
+Özel temalar (kullanıcının kendi renkleri) aynı fonksiyondan geçtiği için
+bu düzeltmeden otomatik yararlanır.
+
+### P-28 · Açık temada beyaz metnin ~107 kullanımı hiç eşlenmiyordu — ✅ DÜZELTİLDİ (18. tur)
+
+Açık tema override'ı yalnız `[class*="text-white/3"]`, `/4`, `/5` öneklerini
+tema soluk rengine bağlıyordu. 17. turda taban `/50`'ye çekildiği için bu
+kural `/50` ve `/55`'i yakalıyor; **`/60–/90` bandındaki 107 kullanım**
+(60×30, 65×9, 70×20, 75×8, 80×23, 85×12, 90×5) beyaz kalıyordu — beyaz
+panelde **görünmez metin**. Eşleme tek seçiciye indirildi:
+`html[data-p26-light="true"] [class*="text-white/"] { color:var(--theme-muted) }`.
+
+Bekçiye **yapısal değişmez** eklendi: eşleme alfa ile daraltılırsa adım düşer
+(negatif test: eski üçlü seçiciye geri döndürülünce `AssertionError:
+açık temada text-white/NN eşlemesi eksik veya alfa ile sınırlandırılmış`).
+
+### P-29 · Chrome süitleri “Panel açık” varsayıyordu — ✅ DÜZELTİLDİ (18. tur)
+
+Dört süit (`form-labels`, `dialogs`, `custom-groups`, `settings`) ilk adımında
+`aside nav button` bekliyor; yönetici kilidi kurulu bir kurulumda o düğme hiç
+yok ve süit anlamsız bir iddiayla düşüyordu. Ortak modül
+`scripts/lib/panel-session.mjs` geldi:
+
+- `panelState()` → `panel` / `locked` / `blank` ayırımı,
+- `ensureUnlocked()` → kilitliyse `P26_ADMIN_PASSWORD` ile girer, oturumu
+  doğrular; parola yoksa **“locked-no-password” döner ve süit düşer**
+  (sessiz atlama yok),
+- `clickByText()` → aday listesiyle tıklama (16. turdaki “Düğme bulunamadı”
+  dersinin ortak hâli).
+
+Yeni DOM kontrast süiti kilit ekranını **kendisini de ölçüyor** (parola
+ekranı kullanıcıya görünürdür) ve ardından kilidi açıyor.
+
+### P-30 · Gerçek DOM kontrast süiti + Chrome’suz birim doğrulaması
+
+- `scripts/lib/contrast-dom.js` — sayfaya `addScriptTag` ile enjekte edilen
+  yürüyücü: `getComputedStyle` ile renk/zemin zinciri, **boyama sırasıyla**
+  (dıştan içe) alfa kompoziti, `oklch/oklab/color(srgb)` çözümleme,
+  gradyan duraklarında en kötü senaryo, birikeli `opacity`, `sr-only` /
+  `aria-hidden` / 0×1 kutu muafiyeti.
+- `scripts/test-a11y-contrast-dom.mjs` — aynı dosyayı `node:vm` içinde sahte
+  DOM ile deneyen **10 birim kontrol**: renk çözümleme paritesi, 200 renk
+  oklch gidiş-dönüş ≤1 birim, 2000 çift oran paritesi (<1e-9), eşik kuralı,
+  alfa zinciri, gradyan durak seçimi, muafiyetler, desan-ajlama. Bu sayede
+  tarayıcı adımı “hiç test edilmemiş kod” olmaktan çıkıyor. Bu test **gerçek
+  bir hatayı da yakaladı**: katmanlar içten dışa biriktirildiği için ölçüm
+  1,78:1 veriyordu, doğrusu 1,89:1 — boyama sırası düzeltildi.
+- `scripts/test-a11y-contrast-browser.mjs` — **11 bölüm + yeni personel
+  penceresi + 21 hazır tema** üzerinde gerçek ölçüm; `measured > 500`
+  Sanity iddiası (panel gerçekten açılmadıysa sessiz geçmesin), ratchet
+  tabanı `scripts/a11y-contrast-dom-baseline.json`, düşüşte ekran görüntüsü +
+  DOM dökümü + `::error::` anotasyonu.
+- Kapılar: `test:a11y-contrast-dom` ve `test:a11y-contrast-browser`
+  betikleri, `validation.yml`'de 2 yeni adım (24 → **26 adım**).
+
+**Dürüst sınır:** sandbox'ta Chrome olmadığı için DOM süiti yerelde
+**koşturulamadı**; yürüyücünün matematiği yukarıdaki 10 birim kontrollle
+doğrulandı, sayısal sonuçlar CI'nın ilk koşumundan alındı (bkz. bölüm 7).
+
 ---
+
+### P-31 · `--top` ayrıştırması `NaN` üretiyor, ihlal dökümü hiç basılmıyordu — ✅ DÜZELTİLDİ (19. tur)
+
+- Kanıt: `Number(argv[argv.indexOf("--top") + 1] || 20)` — bayrak verilmemişse
+  `indexOf` `-1` döner ve ifade `Number(argv[0])` olur. `argv[0]` genelde
+  `--write` olduğundan `TOP = NaN`, `problems.slice(0, NaN) = []`.
+- Etki: CI günlüğünde `961 ihlal` **sayısı** vardı, **tek bir satır döküm**
+  yoktu; bulgunun nereden geldiği okunamıyordu. Statik bekçi de aynı hatayı
+  taşıyordu (`--write` ile koşulunca döküm sessiz).
+- Düzeltme: bayrak gerçekten verilmişse okunur, aksi hâlde varsayılan
+  (`test-a11y-contrast.mjs`, `test-a11y-contrast-browser.mjs`). Doğrulama:
+  `--top 14` ile 14 satır, `--write` ile de döküm basılıyor.
+
+### P-32 · `run-with-server.sh` meşgul portta bayat sunucuya karşı koşabiliyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `.next` yeniden derlendikten sonra 3000'deki **eski** süreç kendi
+  chunk'larını bulamadı (`500 chunks/3vydhfh0p6322.css`), `/api/health` ise
+  200 dönmeye devam etti. Sonuç: DOM kontrast süiti stillendirilmemiş sayfada
+  **1748 sahte kritik ihlal** üretti (her metin `rgb(0, 0, 0)`, 1 stil sayfası,
+  10 kural).
+- İki kapı: (a) sunucuyu başlatmadan önce port yanıt veriyorsa `exit 2`;
+  (b) sağlık kontrolünden sonra HTML'de referans verilen ilk üç
+  `/_next/static/*.css|js` gerçekten indirilir, 200 dışıysa `exit 1`
+  (`BUILD_ID` yolu Next 16 çıktısında yok; ilk deneme bunu kullanıyordu ve
+  yanlışlıkla `chunks` dizinini build kimliği sanıyordu).
+- Süitin kendine de **stil kapısı** geldi: 300 kuralın altı altyapı hatası
+  sayılır, `::error::` + ekran görüntüsü + assert. Sağlıklı ölçüm:
+  **3 sayfa · 984 kural · body rgb(226, 232, 240)**.
+
+### P-33 · Statik bekçi CSS yorumunu seçici sanıyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `/* … 4,11:1 … */` içindeki onluk ayraç `splitSelectors`'ı bölüyor,
+  ortaya çıkan yorum parçası `data-p26-light` bağlamını kaybettiği için koyu
+  tabanla eşleşip **2 sahte ihlal** (2,60:1) üretiyordu.
+- Düzeltme: `parseCss` hem gövdeden hem seçici öznesinden yorumları düşürür
+  (`STRIP_COMMENTS`). Koşum: **857 çift · 0 eşik altı · 0 kritik**.
+
+### P-34 · DOM süiti `themeAuto` yüzünden istemsiz açık temada ölçüyordu — ✅ DÜZELTİLDİ
+
+- Kanıt: `/api/settings`te `theme: "original"` iken tarayıcıda
+  `html[data-p26-theme] = cloud`, `data-p26-light = true` — `themeAuto: true`
+  headless Chrome'un `prefers-color-scheme: light` bildirimini izliyor.
+- Düzeltme: gezinme öncesi `theme: "original"` **ve** `themeAuto: false` PUT
+  edilir. İlk denemede tam gövde yerine alan gönderildi → API `400`; ayrıca
+  `ThemeLoader` önce localStorage'ı uyguladığı için tek seferli okuma `cloud`
+  görüyordu (yarış) → `waitForFunction` ile beklenir.
+- Etki: tema sabitlenmeden önceki iki koşum 1032 ve 961 ihlal üretti; fark
+  ölçüm gürültüsüydü, bulgu değil.
+
+### P-35 · `globals.css` sabit renkleri 6 açık temada görünmez metin üretiyordu — ✅ KISMEN (1010 → 210)
+
+- Ölçülen (18. tur DOM süiti, Chrome ile): **9588 çift · 1010 eşik altı ·
+  438 kritik · en düşük 1,03**. Statik bekçinin 875 çift / 0 ihlal gördüğü
+  yüzeyde gerçek kusurlar vardı.
+- Kök neden: `.pui`, `.week-tab`, `.type-chip`, `.roster-*` renkleri
+  `#e2e8f0`, `rgba(226, 232, 240, .5–.65)`, `#7dd3fc`, `#fcd34d`, `#6ee7b7`,
+  `#fb7185` olarak **hex sabit** yazılmıştı; `settings.css`'in açık tema
+  override'ları yalnız Tailwind *sınıflarını* gördüğü için bu bildirimler
+  beyaz panel üstünde **1,06–1,45:1** kalıyordu.
+- Düzeltme: `--pui-text/-soft/-sky/-amber/-amber-strong/-emerald/-rose/
+  -option-bg` tokenları + `html[data-p26-light="true"]` karşılıkları
+  (`#075985`, `#92400e`, `#b45309`, `#065f46`, `#9f1239`); **19 bildirim**
+  token'a bağlandı, koyu temanın değerleri değişmedi.
+- Ayrıca: çift karartmalar kaldırıldı — kenar çubuğu alt etiketi
+  `text-white/55` + `opacity-60` (250 çift, 2,84:1) → `opacity-85`;
+  `span.ml-1.opacity-75` (41 çift, 2,94:1) → tam opaklık; yedekleme alt
+  etiketleri `opacity-60` (36 çift, 2,28:1) → kaldırıldı; `.week-tab small`
+  `.55` → `.82`. Açık tema `text-sky-1/2/3` eşlemesi `#0369a1` → `#075985`
+  (10px alt etiket 4,11:1 → 5,4:1).
+- `HelpPage` koyu gradyan kartı `on-dark` ile işaretlendi ve `settings.css`'e
+  istisna eklendi: `.on-dark` içindeki `text-white*` beyaz kalır (açık temada
+  1,26:1'e düşüyordu); dekoratif hayalet adım numarası `aria-hidden`.
+- Yürütücüye **pasif bileşen istisnası** (WCAG 1.4.3) eklendi:
+  `disabled` / `aria-disabled` zinciri ölçüm dışı → 52 sahte ihlal (1,58:1,
+  `disabled:opacity-40` düğmeler) böyle düştü. Birim kontrol #11 yazıldı →
+  **11/11**.
+- Kalan tabana yazıldı: **8983 çift · 210 eşik altı · 49 kritik · en düşük
+  2,61**. İki küme gerçek kusur ve açık iş:
+  (i) sky/emerald **gradyan düğmelerde** beyaz 12px/500 yazı 2,61–3,23:1
+  (50 çift — `Personel Ekle`, `Excel`, `İşle`, `Sütun Ekle`, `Taslak Oluştur`);
+  (ii) açık temalarda 9–10px **gün başlığı** etiketleri 2,68:1 (93 çift) ve
+  `#a26e03` tonlu rozetler 3,64–3,70:1 (56 çift).
+- Kapı tasarımı: `assert.equal(critical, 0)` kaldırıldı; yerine
+  `scripts/a11y-contrast-dom-baseline.json` + **%10 toleranslı ratchet**
+  (`below ≤ 231`, `critical ≤ 54`, `min ≥ 2,56`) ve günlüğe `HEDEF: kritik …`
+  satırı geldi. Gerekçe: DOM sayıları koşumlar arasında ±%5 oynuyor
+  (CI 9304/961, yerel 9000/220); sıfır tolerans ölçüm gürültüsünü regresyon
+  sayardı. Sıfır hedefi raporun açık işi olarak izleniyor.
 
 ## 5. Düşük / kozmetik
 
@@ -1514,21 +1734,41 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       24 durum değişkeninin render yerini denetliyor, 1 gerçek eksik
       (`PersonnelImport` sonuç kartı) `role="status"` ile giderildi; 3
       `aria-live` değeri de geçerli ve `role` ile çelişkisiz.
-18. **17. turdan kalanlar** — sıradaki tur için adaylar:
+18. **Gerçek DOM kontrast turu (18. tur)** — gradyan/tema kaynağı **P-24…P-28**
+    ve `AdminGate` dayanıklılığı **P-29** kapandı; DOM süiti **P-30** CI'a
+    bağlandı. Kalan: DOM süitinin ürettiği taban dosyası ilk gerçek koşumdan
+    sonra sıkılaştırılmalı, `oklch` dışı renkler (`color-mix`, `filter`) hâlâ
+    ölçüm dışı.
+19. **17. turdan kalanlar** — sıradaki tur için adaylar:
     - **Ekran okuyucuyla manuel geçiş** (NVDA/VoiceOver) hâlâ yapılmadı; bu
       sandbox'ta olanak yok, gerçek bir iş istasyonunda 20–30 dakikalık bir
       oturum gerekir (Türkçe `aria-label` okunuşları, dialog odak dönüşü,
       canlı bölge tonlaması).
-    - **Kontrast ratchet'i yalnız statik kaynakta**: gerçek render'da
-      (tema/`--theme-accent` değerleri, koyu-açık geçişi) oluşan çiftler
-      Chrome süitine taşınmadı — CI'da `getComputedStyle` ile ölçülebilir.
-    - **Panel kilidi (`AdminGate`) açıkken tarama**: iki yeni bekçi statik,
-      Chrome süiti hâlâ "Panel açık" varsayıyor.
+    - **Kontrast ratchet'i yalnız statik kaynakta** → 18. turda **KAPATILDI**:
+      `test-a11y-contrast-browser.mjs` `getComputedStyle` ile ölçüyor,
+      `oklch`/gradyan duraklarını çözüyor ve 21 hazır temayı uyguluyor
+      (P-24…P-30).
+    - **Panel kilidi (`AdminGate`) açıkken tarama** → 18. turda **KAPATILDI**:
+      `scripts/lib/panel-session.mjs` dört Chrome süitine eklendi; kilit
+      ekranı ayrıca ölçülüyor, parola yoksa süit sessiz geçmiyor düşüyor (P-29).
     - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme turu**
       (rapor bölüm 1–5 üzerinden).
-    - Panel kilidi açıkken (`AdminGate`) tarama yapılamıyor: bekçi yalnızca
-      kaynak/CSS denetliyor, Chrome süiti "Panel açık" varsayıyor — parola
-      kurulu bir ortamda süitin ilk adımı atlamalı.
+20. **19. turdan kalanlar** — DOM kontrastı artık ölçümlü ve kapılı; sıradaki
+    tur için adaylar:
+    - **Kritik DOM ihlallerini sıfıra indirmek** (P-35): taban **49 kritik /
+      210 eşik altı**. İki gerçek küme duruyor: (i) sky/emerald gradyan
+      düğmelerde beyaz 12px/500 yazı **2,61–3,23:1** (50 çift) — koyu
+      gradyan durakları veya `onAccentColor` benzeri bir token gerekir;
+      (ii) açık temalarda 9–10px gün başlığı etiketleri **2,68:1** (93 çift)
+      ve `#a26e03` tonlu rozetler **3,64–3,70:1** (56 çift).
+    - **`P26_ADMIN_PASSWORD` CI secret'ı** hâlâ verilmedi; `validation.yml`
+      Chrome süitlerinde bu env yok, bu yüzden CI kilitli bir veritabanına
+      karşı `locked-no-password` ile düşer (taze DB'de kilit yok, o yüzden
+      şu an yeşil). Secret verilirse `ensureUnlocked` yolu ilk kez CI'da
+      denenmiş olur.
+    - **Windows paketi turu** (16. turdan beri açık) ve **yeni inceleme
+      turu** (rapor bölüm 1–5 üzerinden).
+    - Ekran okuyucuyla (NVDA/VoiceOver) manuel geçiş — sandbox'ta olanak yok.
 
 ---
 
@@ -1548,6 +1788,20 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   eşleşmesi (`_site/personel/index.html` → `_R_lubvb_` çiftleri kırık değil),
   `tsc --noEmit`, `eslint`, `check:deps`, `npm run build`, 148 + 21 + 79 sunucu
 /API/özel-grup kontrolü ve 112 Pages kontrolü.
+- **19. turda 16. turdaki "Chrome yok" çıkarımı düzeltildi:** Chrome sandbox'ta
+  **elde edilebiliyor**. `npm i @sparticuz/chromium puppeteer-core` (depo
+  üzerinden, ağ izni var) indiriyor; `chromium.executablePath()` yalnız
+  `/tmp/chromium`'i açıyor, Amazon Linux sistem kütüphanelerini **açmıyor** →
+  `libnspr4.so: cannot open shared libraries`. Çözüm: paketin
+  `bin/al2023.tar.br` dosyası `zlib.brotliDecompressSync` ile çözüldü, tar'dan
+  `lib/*.so` çıkarıldı ve `LD_LIBRARY_PATH=/tmp/p26libs/lib
+  PUPPETEER_EXECUTABLE_PATH=/tmp/chromium` ile verildi → Chrome koştu, DOM
+  süiti **yerelde** çalıştırılabildi. (`~/.cache/puppeteer/chrome` dizini dolu
+  görünse de sürüm 154 istiyor, paket 158 veriyor; `puppeteer.launch()` bu
+  yüzden yine `Could not find Chrome` diyor.) Bu, 16. tur notundaki
+  "indirme adresine ağ izni yok" gerekçesinin `@sparticuz/chromium` için
+  geçersiz olduğunu gösterir.
+
 - **Tarayıcı testleri yerelde çalıştırılamadı** (18 betik): sandbox'ta Chrome yok ve
   indirme adresine ağ izni yok. `validation.yml` bu testleri gerçek Chrome ile koşuyor;
   8. turda `fullstack` koşusu **yeşil** (settings-browser 17 + yeni
@@ -1581,6 +1835,19 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **18. tur doğrulaması:** yerelde Chrome **yok**; bu yüzden ölçüm iki
+  katmana ayrıldı. (1) **Chrome’suz kanıt:** `test-a11y-contrast-dom.mjs`
+  **10/10** birim kontrol (renk paritesi, oklch gidiş-dönüş ≤1 birim, 2000
+  çift oran paritesi <1e-9, boyama sırası, muafiyetler) ve
+  `test-a11y-contrast.mjs` **875 çift · 0 eşik altı · 0 kritik · 0 çözülmeyen
+  gradyan**; tema paleti **21 tema × 5 çift = 105 çift · 0 eşik altı**
+  (en düşük 4,57:1). Negatif testler: `cream` muted tonu eskisine döndürülünce
+  **2 bulgu**, açık tema eşlemesi daraltılınca **1 assertion** düşüyor.
+  (2) **Gerçek DOM:** `test-a11y-contrast-browser.mjs` CI'da koştu; sonuçları
+  ve taban dosyası aşağıdaki CI notunda. Kalan yerel kapılar: `tsc` 0 ·
+  `eslint` 0 · `next build` başarılı · smoke **148/148** · settings-api
+  **21/21** · custom-groups **79/79** · pages **112/112** · a11y-labels
+  **0 bulgu** · a11y-live **0 bulgu**.
 - **17. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** kontrast bekçisi
   **878 ölçülen çift · 0 eşik altı · 0 kritik · 0 soluk taban ihlali** (düzeltme
   öncesi aynı kaynak: 893 çift, **180 eşik altı, 46 kritik**); durum bildirimi

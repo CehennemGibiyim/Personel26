@@ -50,6 +50,16 @@ else
   exit 2
 fi
 
+# Port meşgulse tuzak var: `next start` bağlanamaz ama sağlık kontrolü AYNI
+# porttaki BAYAT sunucuyu görür ve testler eski build'e karşı koşar. Doğrulandı:
+# bayat bir panele karşı koşan DOM kontrast süiti 1748 sahte ihlal üretti
+# (CSS chunk'ları 500 → sayfa başlıksız → her metin siyah). Önce port boş mu bak.
+if curl -fsS --max-time 2 "$BASE_URL/api/health" >/dev/null 2>&1; then
+  echo "HATA: $BASE_URL zaten yanıt veriyor; port meşgul." >&2
+  echo "      Bayat sunucuya karşı test koşmamak için ya durdurun ya PORT=<boş port> verin." >&2
+  exit 2
+fi
+
 : > "$LOG"
 HOSTNAME="$BIND_HOST" "${SERVER_CMD[@]}" >>"$LOG" 2>&1 &
 SERVER_PID=$!
@@ -75,6 +85,25 @@ if [ "$READY" -ne 1 ]; then
   echo "HATA: Sunucu $BASE_URL adresinde hazır olmadı." >&2
   echo "=== Sunucu logu (son 80 satır): $LOG ===" >&2
   tail -n 80 "$LOG" >&2
+  exit 1
+fi
+
+# Kimlik doğrulaması: /api/health bayat bir sunucuda da 200 dönebilir, ama o
+# sunucu kendi yığınlarını sunamaz (doğrulandı: yeniden build alınmış bayat
+# panele karşı DOM kontrast süiti 500 dönen CSS chunk'ları yüzünden 1748 sahte
+# ihlal üretti). HTML'de referans verilen ilk CSS/JS dosyalarını gerçekten
+# indirerek sunucuya BU build'in hizmet ettiğini doğrular.
+ASSETS="$(curl -fsS --max-time 8 "$BASE_URL/" 2>/dev/null | grep -o '/_next/static/[^"]*\.\(css\|js\)' | head -3)"
+BAD_ASSETS=""
+if [ -n "$ASSETS" ]; then
+  for asset in $ASSETS; do
+    CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$BASE_URL$asset")"
+    [ "$CODE" = "200" ] || BAD_ASSETS="$BAD_ASSETS HTTP $CODE ${asset##*/}"
+  done
+fi
+if [ -n "$BAD_ASSETS" ]; then
+  echo "HATA: $BASE_URL kendi yığınlarını sunamıyor:$BAD_ASSETS" >&2
+  echo "      Karşıdaki süreç bu build'e ait değil (bayat sunucu / eksik .next). Ölçümler geçersiz." >&2
   exit 1
 fi
 

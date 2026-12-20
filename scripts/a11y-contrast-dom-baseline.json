@@ -1,0 +1,9 @@
+{
+  "measured": 8983,
+  "below": 210,
+  "critical": 49,
+  "min": 2.61,
+  "tolerance": 0.1,
+  "source": "yerel Chrome koşumu (run-with-server.sh + @sparticuz/chromium, PR #19 / 19. tur)",
+  "at": "2026-12-20T22:41:59.505Z"
+}

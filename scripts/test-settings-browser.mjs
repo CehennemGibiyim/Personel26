@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer';
+import { ensureUnlocked } from './lib/panel-session.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -33,6 +34,11 @@ page.on('pageerror', error => pageErrors.push(error.message));
 try {
   await page.setViewport({ width: 1440, height: 1000 });
   await page.goto(base, { waitUntil: 'networkidle0' });
+
+  /* Yönetici kilidi kuruluysa P26_ADMIN_PASSWORD ile açılır; sessiz geçilmez. */
+  const panelGate = await ensureUnlocked(page);
+  assert.ok(panelGate.status === 'open' || panelGate.status === 'unlocked',
+    `Panel erişilemiyor (${panelGate.status}) — ${panelGate.detail ?? 'P26_ADMIN_PASSWORD verin'}`);
   check('Ayarlar ekranı ve sol menü açıldı', await page.$('.settings-root') !== null && await page.$$eval('aside nav button', buttons => buttons.length === 13));
   check('Masaüstünde yatay taşma yok', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const stickySidebar = await page.evaluate(() => {

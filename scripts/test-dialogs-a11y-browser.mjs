@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer from "puppeteer";
+import { ensureUnlocked } from "./lib/panel-session.mjs";
 
 /**
  * Personel26 — erişilebilir pencere davranışını gerçek tarayıcıda dener:
@@ -241,6 +242,11 @@ try {
   };
 
   await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
+  /* Yönetici kilidi kuruluysa P26_ADMIN_PASSWORD ile açılır; sessiz geçilmez. */
+  const panelGate = await ensureUnlocked(page);
+  assert.ok(panelGate.status === "open" || panelGate.status === "unlocked",
+    `Panel erişilemiyor (${panelGate.status}) — ${panelGate.detail ?? "P26_ADMIN_PASSWORD verin"}`);
+
   await page.waitForSelector("aside nav button");
 
   // ── 0) "İçeriğe geç" bağlantısı: ilk Tab ile görünür olur ve içeriğe atlar ──

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer from "puppeteer";
+import { ensureUnlocked } from "./lib/panel-session.mjs";
 
 /**
  * Personel26 — özel nöbet grubu sekmelerinin kalem (düzenle) ve çöp kutusu
@@ -311,6 +312,11 @@ try {
 
   // ── 1) "+ Özel" ile grup ekleme ve ad doğrulaması ──
   await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
+  /* Yönetici kilidi kuruluysa P26_ADMIN_PASSWORD ile açılır; sessiz geçilmez. */
+  const panelGate = await ensureUnlocked(page);
+  assert.ok(panelGate.status === "open" || panelGate.status === "unlocked",
+    `Panel erişilemiyor (${panelGate.status}) — ${panelGate.detail ?? "P26_ADMIN_PASSWORD verin"}`);
+
   await openPuantaj();
   check("Grup sekmeleri görünüyor", (await tabs()).length >= 3 && (await actions()).edit === 1 && (await actions()).del === 0);
   check("Sekme çubuğunda ekleme düğmesi var", await page.evaluate(`(() => { const list = ${visibleList()}; return [...(list?.querySelectorAll('button') ?? [])].some((b) => b.textContent.includes("Özel")); })()`));

@@ -122,6 +122,12 @@ jobs:
       - name: "Süit: a11y-contrast (WCAG 1.4.3 kontrast bekçisi)"
         run: node scripts/test-a11y-contrast.mjs
 
+      # Tarayıcıya enjekte edilen kontrast yürüyücüsünün matematiği (oklch/
+      # gradyan/alfa zinciri) Chrome olmadan doğrulanır: CI'daki DOM süiti
+      # böylece "hiç test edilmemiş kod" olmaz.
+      - name: "Süit: a11y-contrast-dom (yürüyücü birim testleri)"
+        run: node scripts/test-a11y-contrast-dom.mjs
+
       - name: "Süit: a11y-live (WCAG 4.1.3 durum bildirimi bekçisi)"
         run: node scripts/test-a11y-live.mjs
       - name: Erişilebilir pencere tarayıcı testi
@@ -131,6 +137,12 @@ jobs:
       # <Field> bağlantılarını gerçek DOM üzerinde doğrular.
       - name: "Süit: form-labels-a11y-browser (Chrome, alan adları ve odak imzası)"
         run: bash scripts/run-with-server.sh "node scripts/test-form-labels-a11y-browser.mjs"
+
+      # Gerçek boya değeri ölçümü: Tailwind v4 oklch paleti, bg-gradient-*
+      # dolguları ve 21 hazır tema yalnız tarayıcıda çözülür. Yönetici kilidi
+      # kuruluysa P26_ADMIN_PASSWORD ile açılır (kilit ekranı da ölçülür).
+      - name: "Süit: a11y-contrast-browser (Chrome, gerçek DOM kontrastı + tema gezinmesi)"
+        run: bash scripts/run-with-server.sh "node scripts/test-a11y-contrast-browser.mjs"
       # Ayrı, her koşuda sıfırdan kurulan veritabanı; kendi verisini kendisi tohumlar.
       - name: Postgres duman testi (yalitilmis bos veritabani)
         run: npm run smoke

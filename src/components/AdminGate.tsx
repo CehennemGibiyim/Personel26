@@ -132,7 +132,9 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         <button
           type="submit"
           disabled={busy}
-          className="mt-4 w-full rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="mt-4 w-full rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          /* beyaz metin için en dezavantajlı durak cyan-700 = 5,28:1;
+             cyan-500 bırakılırsa 2,37:1 (WCAG 1.4.3 eşiği 4,5:1) */
         >
           {busy ? "Kontrol ediliyor…" : "Giriş yap"}
         </button>

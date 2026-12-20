@@ -197,7 +197,7 @@ export default function HelpPage() {
   }
 
   return <div className="px-4 sm:px-5 lg:px-8 py-6 max-w-[1240px] help-root">
-    <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#0b1930] via-[#0b1220] to-[#1b1236] p-6 sm:p-8 lg:p-10">
+    <section className="on-dark relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#0b1930] via-[#0b1220] to-[#1b1236] p-6 sm:p-8 lg:p-10">
       <div className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-sky-500/15 blur-3xl" />
       <div className="absolute -left-20 bottom-0 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl" />
       <div className="relative max-w-3xl">
@@ -289,7 +289,7 @@ export default function HelpPage() {
         {FIRST_STEPS.map((step, index) => <article key={step.title} className="group rounded-2xl border border-white/10 bg-white/[.035] p-4 transition hover:border-sky-400/25 hover:bg-white/[.055]">
           <div className="flex items-center justify-between">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/[.06] text-sky-300 ring-1 ring-white/10"><step.icon className="h-4 w-4" /></span>
-            <span className="text-2xl font-black text-white/[.06]">0{index + 1}</span>
+            <span aria-hidden="true" className="text-2xl font-black text-white/[.06]">0{index + 1}</span>
           </div>
           <h3 className="mt-3 text-xs font-bold text-white">{step.title}</h3>
           <p className="mt-1 text-[11px] leading-relaxed text-white/50">{step.text}</p>

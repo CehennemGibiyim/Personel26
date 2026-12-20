@@ -461,7 +461,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               )}
             >
               <Icon className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />{compact ? meta.short.split(" ")[0] : meta.short}
-              <span className="ml-1 opacity-75">({groupCount(g)})</span>
+              <span className="ml-1">({groupCount(g)})</span>
             </button>
             {/* Yerleşik gruplar da düzenlenebilir; sağlık grubu varsayılan olduğu için gizlenemez. */}
             {activeGroup === g && (
@@ -546,7 +546,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
               <span className="pointer-events-none"><NavIcon grad={n.grad} active={page === n.key}>{n.icon}</NavIcon></span>
               <span className="flex-1 min-w-0 pointer-events-none">
                 <span className="block text-xs font-bold leading-tight">{n.label}</span>
-                <span className="block text-[10px] opacity-60 truncate">{n.desc}</span>
+                <span className="block text-[10px] opacity-85 truncate">{n.desc}</span>
               </span>
               {n.key === "ayarlar" && updateVersion && (
                 <span className="shell-nav-badge" title={`Yeni sürüm v${updateVersion} hazır`}>v{updateVersion}</span>
@@ -564,7 +564,7 @@ export default function AppShell({ initialData }: { initialData?: BootstrapPaylo
             <Fingerprint className="w-4 h-4" />
             <span>
               Personel Sorgu Ekranı
-              <span className="block text-[9.5px] font-medium opacity-60">Şifresiz · TC ile giriş</span>
+              <span className="block text-[9.5px] font-medium">Şifresiz · TC ile giriş</span>
             </span>
           </Link>
           <PreviewDownloadButton />
@@ -844,7 +844,7 @@ function PreviewDownloadButton() {
       <MonitorDown className={`w-4 h-4 shrink-0 ${busy ? "animate-pulse" : ""}`} />
       <span>
         {busy ? "Hazırlanıyor…" : failed ? "Tekrar Dene — Yeni Sekme Açıldı" : "Arayüzü index.html Olarak İndir"}
-        <span className="block text-[9.5px] font-medium opacity-60">Tek dosya · paylaşılabilir · internetsiz açılır</span>
+        <span className="block text-[9.5px] font-medium">Tek dosya · paylaşılabilir · internetsiz açılır</span>
       </span>
     </button>
   );
