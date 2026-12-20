@@ -1230,8 +1230,30 @@ tarayıcı süitindeki grup politikası netleşti: tek alanlık grup adlandırab
 
 `validation.yml`'e iki adım eklendi ("Süit: a11y-labels", "Süit:
 form-labels-a11y-browser"); `package.json`'a `npm run test:a11y-labels` girdi.
-**Chrome bu sandbox'ta yok**, bu yüzden ikinci süit yerelde koşturulamadi ve
-**ilk kanıtı CI koşusu olacak** (bkz. bölüm 7).
+**Chrome bu sandbox'ta yok**, bu yüzden ikinci süit yerelde koşturulamadı;
+kanıtı CI'da geldi (aşağıda).
+
+**CI döngüsü üç turda yeşile geldi ve süit bu süreçte dört gerçek kusur buldu.**
+Ham günlük ve artifact blob'ları bu ağdan okunamadığı için (bkz. bölüm 7) süit
+kendi tanısını `::error::` / `::notice::` anotasyonu olarak basacak şekilde
+güçlendirildi; `gh api …/check-runs/<id>/annotations` ile okundu:
+
+1. Koşum 50668111374 — `bölüm nöbet: 68 alan, 1 sorun (input:text,
+   source=placeholder, "Şablon adı…")` → Nöbet şablon adı alanına `aria-label`
+   verildi; aynı sınıfta üç alan daha kapatıldı (yeni servis adı, geri bildirim
+   metni, yazdırma dipnotu) ve bekçiye `kontrol:zayıf-ad` kuralı eklendi.
+2. Koşum 50668732806 — sorun sayısı **1 → 0**; düşme nedeni düğme adının
+   yanlış tahmini ("Personel Ekle" yerine gerçek metin "Yeni Personel") →
+   `clickByText` aday listesi almaya başladı.
+3. Koşum 50669331944 → **fullstack YEŞİL (2m35s)**.
+
+Yeşil koşumun ölçtüğü şey: **11 bölümde 160 görünür alanın tamamı adlı**
+(puantaj 55 · nöbet 68 · bordro 24 · şablon 1 · personel yönetimi 5 · yardım 2 ·
+ayarlar 5; izin/değişim/analiz/yedekleme o an boştu), iki açık pencerede (yeni
+personel, izin talebi) alan adları ve etiket-id bağları geçerli; yinelenen `id`,
+kırık `label[for]` ve adsız `role="group"` yok; **Puantaj ve Ayarlar'da Tab ile
+gezinen her durakta görünür odak imzası** var. Yani 16. turun iddiaları artık
+kaynak taraması değil, gerçek tarayıcı ölçümü.
 
 ---
 
@@ -1378,10 +1400,9 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     **Kod tarafında açık madde yok**; kalan iki adım kullanıcıda (Dependabot
     ayarı, `cross-spawn` `override`'ı).
 17. **Erişilebilirlik turu (16. tur)** — kök neden **P-14** (`<Field>` bağı) ve
-    odak çizgisi **P-15** kapandı; **P-16…P-18** tamamlandı. Kalan:
-    - **Yeni Chrome süitinin ilk koşusu** bu PR'da CI'da görülecek (yerelde
-      Chrome yok): beklelen 40+ kontrol; düşerse `::error::` anotasyonu ve
-      `.artifacts/browser` ekran görüntüsü tanık olarak bırakılıyor.
+    odak çizgisi **P-15** kapandı; **P-16…P-18** tamamlandı ve Chrome süiti
+    CI'da **yeşil**: 11 bölümde 160 görünür alan, 0 adsız; puantaj + ayarlar
+    odak gezinmesi geçti. Kalan:
     - **Kontrast ölçümü** yapılmadı: panelin renk paleti elle seçildi;
       WCAG 1.4.3 (4,5:1) oranları `axe`/`lighthouse` gibi bir araçla hiç
       ölçülmedi. Ayrı bir tur konusu.
@@ -1419,6 +1440,10 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   `test-admin-ui-browser` 14 dahil). Bu koşullarda iki test hatası bulundu ve düzeltildi
   (SSR "Panel yükleniyor" gerilemesi ve React kontrollü girdi temizliği) — yani arayüz
   bulguları artık raporda; yerel koşumla CI arasındaki tek fark buydu.
+  **16. turda bu sınır ilk kez aşıldı:** yeni Chrome süiti düşme nedenini ve
+  bölüm bölüm sayımlarını `::error::` / `::notice::` anotasyonu olarak basıyor;
+  üç CI turunda dört gerçek kusur bu yolla bulunup kapatıldı ve koşum
+  50669331944'te `fullstack` yeşil verdi (bkz. P-18).
   **9. turda da aynı şey oldu:** `fullstack` PR #9'un ilk koşusunda düştü ve Chrome
   süiti gerçek bir arayüz hatası buldu (aşağıda "Y-9 (sonrası)"). Yerelde 42 API
   kontrolü + 6 köprü kontrolü geçiyordu; kopukluk arayüzün beklediği veri biçimindeydi.
