@@ -26,6 +26,7 @@ export const API_ROUTES: ApiRoute[] = [
   { path: "/api/announcements", load: () => import("@/app/api/announcements/route") },
   { path: "/api/backup", load: () => import("@/app/api/backup/route") },
   { path: "/api/backup/[id]", load: () => import("@/app/api/backup/[id]/route") },
+  { path: "/api/backup/verify", load: () => import("@/app/api/backup/verify/route") },
   { path: "/api/bootstrap", load: () => import("@/app/api/bootstrap/route") },
   { path: "/api/settings", load: () => import("@/app/api/settings/route") },
   { path: "/api/database", load: () => import("@/app/api/database/route") },
@@ -93,9 +94,16 @@ export async function dispatchApi(req: Request): Promise<Response | null> {
   const path = apiPathOf(new URL(req.url).pathname);
   if (!path) return null;
   const method = req.method.toUpperCase();
-  for (const route of API_ROUTES) {
-    const params = matchPath(route.path, path);
-    if (!params) continue;
+  // Statik rotalar dinamik segmentli olanlardan ÖNCE denenmeli:
+  // `/api/backup/[id]` şablonu `/api/backup/verify` yoluyla da eşleşir; liste
+  // sırasına güvenmek yeni rota eklerken kolayca unutulur (gerçek hatı: verify
+  // isteği `[id]` işleyicisine düşüp "Geri yükleme açık onay gerektirir."
+  // alıyordu). Bu yüzden parametre üreten eşleşmeler sona itilir.
+  const candidates = API_ROUTES
+    .map((route) => ({ route, params: matchPath(route.path, path) }))
+    .filter((entry): entry is { route: ApiRoute; params: Record<string, string> } => entry.params !== null)
+    .sort((a, b) => Object.keys(a.params).length - Object.keys(b.params).length);
+  for (const { route, params } of candidates) {
     const mod = await route.load();
     const handler = mod[method];
     if (typeof handler !== "function") continue;

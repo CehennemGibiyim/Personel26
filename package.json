@@ -3,7 +3,7 @@
   "version": "1.8.6",
   "private": true,
   "main": "electron/main.cjs",
-  "description": "Sa\u011fl\u0131k kurulu\u015flar\u0131 i\u00e7in personel, n\u00f6bet, puantaj, izin ve raporlama y\u00f6netim paneli (Next.js + PostgreSQL, sunucusuz GitHub Pages s\u00fcr\u00fcm\u00fc dahil).",
+  "description": "Sağlık kuruluşları için personel, nöbet, puantaj, izin ve raporlama yönetim paneli (Next.js + PostgreSQL, sunucusuz GitHub Pages sürümü dahil).",
   "engines": {
     "node": ">=24"
   },
@@ -21,7 +21,8 @@
     "test:e2e": "node scripts/e2e-local.mjs",
     "pages:build": "node scripts/pages-build.mjs",
     "pages:serve": "node scripts/pages-serve.mjs",
-    "pages:test": "node scripts/pages-smoke-test.mjs"
+    "pages:test": "node scripts/pages-smoke-test.mjs",
+    "test:backup-integrity": "node scripts/test-backup-integrity.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.8",

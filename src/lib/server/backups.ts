@@ -4,7 +4,7 @@ import { and, eq, gte, desc, inArray, getTableColumns, getTableName } from "driz
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import { getSettings, logActivity } from "@/lib/server/settings";
 import { ADMIN_ROW_ID } from "@/lib/admin-auth";
-import { DEFAULT_SETTINGS, validateSettings } from "@/lib/settings";
+import { DEFAULT_SETTINGS, cleanBackupCheck, validateSettings, type BackupCheckSummary } from "@/lib/settings";
 export const BACKUP_TABLES = {
   departments, holidays, personnel, shift_templates: shiftTemplates, duty_columns: dutyColumns,
   personnel_departments: personnelDepartments, shift_schedules: shiftSchedules, leave_requests: leaveRequests,
@@ -87,6 +87,35 @@ export async function ensureDailyBackup() {
   })();
   try { return await dailyBackup; } finally { dailyBackup = null; }
 }
+/**
+ * Yedek doğrulama özetini `app_settings` global satırına işler.
+ *
+ * Ayrı tablo yok: özet, ayarlarla birlikte yedeğe girer ve geri yüklemede
+ * birlikte döner — "son doğrulama" bilgisi de verinin bir parçasıdır.
+ */
+export async function recordBackupCheck(
+  patch: Partial<BackupCheckSummary> & Pick<BackupCheckSummary, "at">,
+): Promise<BackupCheckSummary> {
+  const row0 = (await db.select().from(appSettings).where(eq(appSettings.id, "global")))[0];
+  const previous = cleanBackupCheck(row0?.data?.lastBackupCheck) ??
+    { at: patch.at, checked: 0, ok: 0, failed: 0, filesChecked: 0, truncatedFiles: [] };
+  const summary: BackupCheckSummary = { ...previous, ...patch };
+  await db.transaction(async (tx) => {
+    const row = (await tx.select().from(appSettings).where(eq(appSettings.id, "global")))[0];
+    const data = { ...(row?.data ?? {}), lastBackupCheck: summary } as Record<string, unknown>;
+    await tx.insert(appSettings)
+      .values({ id: "global", data, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: appSettings.id, set: { data, updatedAt: new Date() } });
+  });
+  return summary;
+}
+
+/** Kayıtlı son doğrulama özeti (yoksa null). */
+export async function lastBackupCheck(): Promise<BackupCheckSummary | null> {
+  const settings = await getSettings();
+  return settings.lastBackupCheck ?? null;
+}
+
 export async function restoreBackup(input: unknown) {
   const payload = validateBackup(input);
   await writeBackup("SAFETY");

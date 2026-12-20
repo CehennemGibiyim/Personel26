@@ -57,6 +57,8 @@ jobs:
           fi
       # Bağımlılıklar ürüne girdiği için (Windows paketi + Pages WASM) tam sürümle
       # sabitli kalmalı; kayan aralık veya package.json ↔ kilit uyuşmazlığı burada düşer.
+      - name: Yedek bütünlüğü denetimi (sunucusuz)
+        run: node scripts/test-backup-integrity.mjs
       - name: Bağımlılık sabitliği kontrolü
         run: node scripts/check-pinned-deps.mjs --installed
       - run: npm run build

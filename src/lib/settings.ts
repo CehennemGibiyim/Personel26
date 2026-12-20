@@ -6,6 +6,19 @@ export type DeletedDutyColumn = {
   departmentId: string; periodYear: number; periodMonth: number; key: string;
   service: string; shiftLabel: string; startTime: string; endTime: string; position: number;
 };
+/** Son yedek doğrulama özeti (`POST /api/backup/verify` yazar). */
+export type BackupCheckSummary = {
+  /** ISO zaman damgası. */
+  at: string;
+  /** Denetlenen JSON yedeği sayısı. */
+  checked: number;
+  ok: number;
+  failed: number;
+  /** Kurulum klasöründe denetlenen .sql yedeği sayısı (sunucu kurulumları). */
+  filesChecked: number;
+  /** Kurulum klasöründeki .sql yedeklerinden eksik/kesik olanların adı. */
+  truncatedFiles: string[];
+};
 /** Silinen özel grubun geri alma kaydı; pencere dolunca sunucu okurken ayıklar. */
 export type DeletedCustomGroup = {
   group: string; label: string; deletedAt: string; columns: DeletedDutyColumn[];
@@ -27,6 +40,8 @@ export type AppSettings = {
   lockedPeriods: string[];
   /** Açıkken içinde bulunulan aydan önceki tüm aylar otomatik kilitlidir. */
   autoLockPreviousPeriods: boolean;
+  /** Son yedek doğrulamasının özeti; hiç koşmadıysa null. */
+  lastBackupCheck: BackupCheckSummary | null;
 };
 export const DEFAULT_SETTINGS: AppSettings = {
   institution: "Personel26 Sağlık Kurumu", shortName: "Personel26", email: "", phone: "", address: "", logo: null,
@@ -39,6 +54,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deletedCustomGroups: [],
   lockedPeriods: [],
   autoLockPreviousPeriods: false,
+  lastBackupCheck: null,
 };
 export function validateSettings(input: unknown): AppSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Geçersiz ayar verisi.");
@@ -77,6 +93,7 @@ export function validateSettings(input: unknown): AppSettings {
   result.autoLockPreviousPeriods = typeof value.autoLockPreviousPeriods === "boolean"
     ? value.autoLockPreviousPeriods
     : false;
+  result.lastBackupCheck = cleanBackupCheck(value.lastBackupCheck);
   return result;
 }
 /** Geçersiz/yinelenen kayıtları ayıklar; en çok 50 özel grup. */
@@ -153,4 +170,29 @@ export function publishSettings(settings: AppSettings) {
   if (typeof window === "undefined") return;
   localStorage.setItem("p26-settings", JSON.stringify(settings));
   window.dispatchEvent(new CustomEvent("p26-settings", { detail: settings }));
+}
+
+/**
+ * `lastBackupCheck` kaydını ayıklar. Bozuk/eksik alan **varsayılanı ezmesine**
+ * izin verilmez: yedek doğrulama özeti yalnızca gösterim verisidir, yok sayılır.
+ */
+export function cleanBackupCheck(input: unknown): BackupCheckSummary | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const value = input as Record<string, unknown>;
+  const at = typeof value.at === "string" && !Number.isNaN(Date.parse(value.at)) ? value.at : null;
+  if (!at) return null;
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 1_000_000) : 0;
+  };
+  return {
+    at,
+    checked: num(value.checked),
+    ok: num(value.ok),
+    failed: num(value.failed),
+    filesChecked: num(value.filesChecked),
+    truncatedFiles: Array.isArray(value.truncatedFiles)
+      ? value.truncatedFiles.filter((name): name is string => typeof name === "string").slice(0, 40)
+      : [],
+  };
 }
