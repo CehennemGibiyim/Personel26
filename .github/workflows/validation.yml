@@ -59,6 +59,11 @@ jobs:
       # sabitli kalmalı; kayan aralık veya package.json ↔ kilit uyuşmazlığı burada düşer.
       - name: Yedek bütünlüğü denetimi (sunucusuz)
         run: node scripts/test-backup-integrity.mjs
+      # Ürüne giren paketlerde bilinen açık varsa PR'dan önce bilin. Eşik
+      # `high`: yeni bir danışma her PR'ı haftalarca kilitlemesin; haftalık
+      # `dependency-audit.yml` düşük/orta dahil tam raporu yayımlar.
+      - name: Urun bagimliligi guvenlik denetimi
+        run: node scripts/dependency-audit.mjs --scope prod --fail-on high
       - name: Bağımlılık sabitliği kontrolü
         run: node scripts/check-pinned-deps.mjs --installed
       - run: npm run build

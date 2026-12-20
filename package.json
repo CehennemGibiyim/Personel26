@@ -22,7 +22,9 @@
     "pages:build": "node scripts/pages-build.mjs",
     "pages:serve": "node scripts/pages-serve.mjs",
     "pages:test": "node scripts/pages-smoke-test.mjs",
-    "test:backup-integrity": "node scripts/test-backup-integrity.mjs"
+    "test:backup-integrity": "node scripts/test-backup-integrity.mjs",
+    "audit:deps": "node scripts/dependency-audit.mjs --scope prod",
+    "audit:deps:all": "node scripts/dependency-audit.mjs --scope all --fail-on never"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.8",

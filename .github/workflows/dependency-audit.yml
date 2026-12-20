@@ -1,0 +1,41 @@
+name: Bagimlilik guvenlik taramasi
+# Dependabot depo ayari kapali oldugu icin (API HTTP 403 — bkz.
+# INCELEME-RAPORU.md O-11) depo hic guvenlik sinyali uretmiyordu. Bu is akisi
+# haftada bir `npm audit` kosar ve sonuclarini **adim özeti + anotasyon** olarak
+# yayinlar: Actions ham günlugu disaridan okunamiyor, anotasyonlar okunabiliyor
+# (8. turda `ci-suite.sh` ile dogrulanan yontem).
+on:
+  schedule:
+    # Pazartesi 00:17 UTC — dakikalar cogu isi akisindan kaydirilmistir.
+    - cron: '17 0 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+      # Kilit dosyasiyla kurulum: tarama, gercekten paketlenen surumleri gorsun.
+      - run: npm ci --no-audit --no-fund
+      - name: Urun bagimliliklari (dependencies)
+        # Politika: urune giren paketlerde HIC acik olmamali — is duser.
+        run: node scripts/dependency-audit.mjs --scope prod --fail-on low
+      - name: Gelistirme bagimliliklari (devDependencies)
+        # Yalnizca derleme/bilgisayar ortami: bilgilendirme, isi dusurmaz.
+        if: always()
+        run: node scripts/dependency-audit.mjs --scope dev --fail-on never
+      - name: Dependabot ayari acik mi
+        # Ayar acildiginda bu adim "kapali" uyarisini kendilikinden birakir.
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/dependency-audit.mjs --check-alerts

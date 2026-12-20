@@ -63,6 +63,13 @@
 > mevcut kurulumların davranışı değişmedi. Bu turda ayrıca **O-7** (ci-suite
 > tanısının kendisi bozuktu) ve **O-8** (üç yazma ucunda yıl/ay denetimi yoktu)
 > bulundu ve kapatıldı.
+> 12. tur: **O-11** — Dependabot ayarı kapalı olduğu için depo hiçbir güvenlik
+> sinyali üretmiyordu (12. turda API yine HTTP 403). Telafi olarak
+> `scripts/dependency-audit.mjs` + haftalık `dependency-audit.yml` + her PR'da
+> ürün taraması eklendi. Ölçülen: **ürüne giren bağımlılıklarda 0 açık**,
+> geliştirme araçlarında 18 (1 kritik `cross-spawn` 7.0.6 — tek `override` ile
+> kapanıyor, sandbox ağı kilit yeniden çözümlemeye izin vermediği için kullanıcı
+> makinesine bırakıldı).
 > 11. tur: **O-10** — yazı alanlarında uzunluk, istek gövdesinde boyut sınırı yoktu.
 > Canlı sunucuda ölçüldü: 400.000 karakterlik personel adı **kaydediliyordu**
 > (`GET /api/personnel` 1,62 MB, tek yedek 2,34 MB) ve 25 MB'lık gövde
@@ -759,6 +766,76 @@ deneme kayıtlarının temizlenmesi bu yüzden `hard` ile yapıldı.
 
 ---
 
+### O-11 · Depo kendi güvenlik uyarısını üretmiyordu (Dependabot kapalı) — ✅ KAPATILDI (12. tur)
+
+**Kanıt (12. turda tekrarlanan deneme):**
+- `PATCH /repos/CehennemGibiyim/Personel26` ile
+  `security_and_analysis.dependabot_alerts = enabled` → **HTTP 403 "Resource not
+  accessible by integration"** (10. ve 12. turda aynı). Token `gh api user`
+  ile depo sahibini gösterse de **GitHub App kurulum token'ı**
+  `administration:write` taşımıyor; bu adım yalnız kullanıcıda.
+- `GET /repos/…/dependabot/alerts` → **HTTP 403 "Dependabot alerts are
+  disabled for this repository."**
+- `.github/dependabot.yml` depoda duruyor (7. tur, O-4) ama ayar kapalıyken
+  **hiçbir şey üretmez**. Yani 7. turda kapatılan madde fiilen etkisizdi:
+  kapalı bir vananın dosyası depoda dursa da su akmaz.
+
+**Ölçülen durum (`npm audit`, 20.12.2026, kilit sürümleriyle):**
+
+| Kapsam | Sonuç |
+| --- | --- |
+| **Ürün** (`--omit=dev`: next 16.4.5, react 19.2.6, pg 8.20.0, drizzle-orm 0.45.2, pglite 0.5.8, xlsx 0.20.3…) | **0 açık** — iyi haber, ürüne giren ağaç temiz |
+| Geliştirme araçları | **18 açık: 1 kritik, 5 yüksek, 12 orta** — `cross-spawn` (GHSA-ghv9-86vm-4v8m + iki Windows enjeksiyonu, kurulu **7.0.6**), `puppeteer`/`puppeteer-core`/`chromium-bidi`, `ws`, `zod`; orta tarafta `typescript-eslint` zinciri, `esbuild`/`@esbuild-kit`, `minimatch`, `semver`, `drizzle-kit` |
+
+Dev araçları ürüne girmiyor (Windows paketi ve Pages sürümü yalnız
+`dependencies` ağacını taşır), ama **derleme makinesinde** `cross-spawn`'ın
+kritik Windows komut enjeksiyonu gerçek bir risk ve depo bunu **hiç bilmiyordu**.
+
+**Yapılan:**
+- `scripts/dependency-audit.mjs` (yeni, bağımlılıksız): `npm audit --json`
+  çıktısını **ürün / geliştirme / tümü** kapsamıyla okur, Türkçe özet basar,
+  `GITHUB_STEP_SUMMARY`'ye markdown tablo yazar, **anotasyon** üretir ve
+  eşik politikasına göre çıkar. `--check-alerts` modu Dependabot ayarının
+  durumunu API'den okur (kapalıysa ayrı uyarı basar).
+- `.github/workflows/dependency-audit.yml` (yeni): **haftalık** (Pazartesi
+  00:17 UTC) + elle tetikleme; ürün kapsamında **düşük eşikle işi düşürür**,
+  geliştirme kapsamı bilgilendirir, Dependabot ayarını denetler.
+- `validation.yml`: her PR'da `--scope prod --fail-on **high**`. Eşik bilerek
+  `high`: yeni bir danışma bütün PR'ları haftalarca kilitlemesin; ayrıntılı
+  rapor haftalık işte.
+- `package.json` betikleri: `npm run audit:deps` (ürün) · `npm run audit:deps:all`
+  (tam rapor). README → "Bağımlılık sürümleri" bölümüne işlendi.
+
+**Doğrulama:** betik yerelde üç modda da koşturuldu — ürün `0 açık → exit 0`,
+geliştirme `18 açık → bilgilendirme, exit 0`, uydurma "üründe 18 açık"
+senaryosunda `::error::` + **exit 1** (eşik gerçekten düşürüyor). Her iki
+workflow YAML'ı `js-yaml` ile çözümlendi. `--check-alerts` yerelde
+**atlanır** (yalnızca Actions'ta koşar; sandbox'ın TLS zinciri
+`api.github.com` doğrulamasını düşürüyor — "kapalı" diye yanlış rapor
+vermektense susmak tercih edildi).
+
+**Kullanıcıda duran asıl adım:** Settings → **Code security and analysis** →
+*Dependabot alerts* + *Dependabot security updates*. Açıldığı gün haftalık
+işin "ayar kapalı" uyarısı kendiliğinden susar.
+
+**Önerilen bakım (kod tarafında bilinçli olarak uygulanmadı):** `cross-spawn`
+için `package.json`'a tek `override` yeterli —
+`"overrides": { "cross-spawn": "7.1.2" }` (7.x hattı, major değişmez;
+kurulu 7.0.6 → üç danışma kapanır). Uygulanamadı, çünkü `npm install`/`npm
+install --package-lock-only` kilit ağacını yeniden çözerken `xlsx` için
+`cdn.sheetjs.com`'a dokunmak zorunda ve **sandbox yalnızca
+github.com / registry.npmjs.org / pypi.org** izinli: kısmi ağla üretilmiş bir
+kilit dosyası, ürünün taşıdığı xlsx sürümünü sessizce değiştirme riski taşır
+(4. turda aynı kısıt `npm ci` için yaşanmıştı). Kullanıcı makinesinde tek adım:
+
+```bash
+npm pkg set overrides.cross-spawn=7.1.2 && npm install && npm run audit:deps:all
+```
+
+`npm run audit:deps` ürün tarafını, `audit:deps:all` kalan danışmaları gösterir.
+
+---
+
 ## 5. Düşük / kozmetik
 
 - **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
@@ -864,6 +941,14 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     "kalan" olarak duran iki satır (lookup girdi uzunluğu, izin bakiyesi) de
     gerçekte kapatılmıştı; metin güncellendi. **Kalan:** Dependabot depo ayarı
     (kullanıcıda) ve harici yedek kopyası (işletim işi).
+13. ~~**Kalan dış adım: Dependabot depo ayarı**~~ **KOD TARAFI KAPATILDI (12. tur)** —
+    ayar hâlâ kullanıcıda (token iki turda da HTTP 403 verdi), ama depo artık
+    **kendi sinyalini üretiyor**: `dependency-audit.yml` haftalık ürün+geliştirme
+    taraması, her PR'da ürün taraması (`--fail-on high`) ve "Dependabot kapalı"
+    uyarısı. Ölçülen gerçek: ürüne giren ağaç **temiz**, geliştirme araçlarında
+    **1 kritik** (`cross-spawn` 7.0.6) danışma var; tek `override` ile kapanıyor
+    ama sandbox ağı xlsx yüzünden kilit yeniden çözmeye izin vermiyor (komut
+    **O-11** maddesinde bırakıldı). Kalan: **harici yedek kopyası** (işletim/altyapı).
 
 ---
 
