@@ -223,7 +223,10 @@ try {
      kayıtlı tema original iken html[data-p26-theme]=cloud). Ölçüm sabit olsun
      diye ikisi birden yazılır. */
   if (settingsBody.theme !== "original" || settingsBody.themeAuto !== false) {
-    const put = await request("/api/settings", "PUT", { ...settingsBody, theme: "original", themeAuto: false });
+    const put = await request("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify({ ...settingsBody, theme: "original", themeAuto: false }),
+    });
     assert.ok(put.response.ok, `tema varsayılana sabitlenemedi (HTTP ${put.response.status})`);
     await page.goto(base, { waitUntil: "networkidle0", timeout: 45000 });
     await page.waitForSelector("aside nav button", { timeout: 20000 });

@@ -1579,12 +1579,14 @@ doğrulandı, sayısal sonuçlar CI'nın ilk koşumundan alındı (bkz. bölüm 
 - Kalan DOM kontrast eşiği-altı kusur **yok** (0/8984); “en düşük” ölçülen
   tekil karşılaştırma 4,55:1 (Ayarlar bölümü).
 - CI ratchet: aynı koddaki yerel ve CI sonuçları ciddi ayrıştı (CI
-  **9304/961/436**, son yerel **8984/55/0**); CI log artefaktı ağ erişimi
-  yüzünden indirilemedi. Bu yüzden baseline iki ortamda ölçülen **üst zarf**
-  `961/436/min 1,03` + %10 tolerans olarak tutuluyor (izin verilen 1058/480),
-  yerel `--write` artık zarfı daraltmıyor. Negatif tabanla ratchet düşüşü
-  doğrulandı; gerçek zarfla yerel süit geçti. CI'da aynı kodla yeniden yeşil
-  olduğunu görmek için yeni PR koşusu hâlâ gerekli.
+  **9304/961/436**, final local **8984/0/0**). CI job annotation'ı asıl
+  başarısızlığı gösterdi: `request("/api/settings", "PUT", body)` helper'ın
+  gerçek imzasıyla uyuşmadığından GET'e düşüyor, cloud + themeAuto durumunu
+  sıfırlayamıyordu. Çağrı doğru `init` nesnesine çevrildi; cloud/true ile
+  önceden kirletilmiş DB üzerinde özel tekrar **PASS** verdi (`original`,
+  `themeAuto:false`). Ratchet baseline iki ortamın gözlenen üst zarfı
+  `961/436/min 1,03` + %10 tolerans olarak tutuyor (izin 1058/480); yerel
+  `--write` artık zarfı daraltmıyor. PR #20 CI'sinde tekrar doğrulanacak.
 
 ### P-36 · Açık tema küçük metinleri ve vurgulu düğmelerin gerçek kontrastı — ✅ KRİTİK SIFIR (20. tur)
 
@@ -1779,16 +1781,17 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       (rapor bölüm 1–5) sıradaki tam kapsamlı çalışma.
 20. **19–20. tur kapanış ve kalanlar** — CI ve yerel ratchet farkı daraltıldı,
     Windows paketleme/kurulum matrisinin iki sürümü geçti:
-    - **Dom kontrastı kritik hedefi (P-35): KAPANDI (yerel Chrome).** Güncel
-      ölçüm 8.984 çift / 55 eşik-altı / **0 kritik** (min 3,12:1). Kalanlar
-      kritik olmayan 3,12–4,49:1 küçük metin gruplarıdır; `--top 0` dökümüyle
-      izlenebilir.
-    - **CI ratchet doğrulaması:** önceki CI 9304/961/436 ölçmüşken yerel
-      koşum 8984/55/0 ölçtü. Taban, iki ortamdan gözlenen üst zarfı
-      961/436/min 1,03 olarak tutuyor; `--write` bu zarfı artık daraltmıyor.
-      Önceki commit'in fullstack CI'si DOM adımında başarısızdı; adım logu
-      GitHub artifacts hosts ağ kısıtı nedeniyle indirilemedi. Sonraki PR'da
-      yeni CI koşusunun yeşil olduğu ayrıca doğrulanmalı.
+    - **DOM kontrastı (P-35/P-36): KAPANDI (yerel Chrome).** Güncel ölçüm
+      8.984 çift / **0 eşik-altı / 0 kritik**, min **4,55:1**; tüm 21 tema
+      sıfır ihlalle geçti.
+    - **CI tema sabitleme kusuru düzeltildi:** önceki fullstack fail annotation'ı
+      `cloud` teması uygulandı diye gösterdi. `request` yardımcısına yanlış
+      3 argüman verilmiş; PUT yerine GET olmuş. Doğru fetch `init` nesnesiyle
+      düzeltilip `cloud + themeAuto:true` başlangıç verisiyle yerelde tekrar
+      edildi, varsayılan temaya geçiş başarılı.
+    - Ratchet zarfı CI 9304/961/436 ve yerel 8984/0/0 üst gözlemine göre
+      961/436/min 1,03 + %10; `--write` üst zarfı korur. PR #20 (#20) yeni
+      CI koşusunu yürütüyor; sonucu bekle.
     - **Dışarıdan gereken:** `P26_ADMIN_PASSWORD` GitHub Actions secret'ı.
       API erişimi 403 ile engellendi; secret değeri hiçbir zaman istenmedi veya
       kaydedilmedi. Depo yöneticisi Actions secrets ekranından ekleyip kilitli

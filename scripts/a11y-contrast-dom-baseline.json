@@ -4,13 +4,14 @@
   "critical": 436,
   "min": 1.03,
   "tolerance": 0.1,
-  "source": "Gözlenen CI üst zarfı (19. tur CI) + yerel final Chrome koşumu r20f; üst zarf yerel yazmayla daraltılmaz",
+  "source": "Gözlenen CI üst zarfı (19. tur CI) + yerel final Chrome koşumu r20g; üst zarf yerel yazmayla daraltılmaz",
   "latestLocal": {
-    "measured": 8984,
+    "measured": 8991,
     "below": 0,
     "critical": 0,
     "min": 4.55,
-    "run": ".artifacts/dom-r20f.log"
+    "run": ".artifacts/dom-theme-fix.log (cloud + themeAuto:true ön durumu)",
+    "themeReset": "original; themeAuto:false"
   },
-  "at": "2026-12-20T23:20:00.000Z"
+  "at": "2026-12-20T23:31:00.000Z"
 }
