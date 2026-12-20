@@ -32,7 +32,12 @@ export async function POST(req: Request) {
       const columns = await moveColumn(body.id, body.direction === "down" ? "down" : "up");
       return Response.json({ columns });
     }
-    const column = await addColumn(body.departmentId, body.year, body.month, {
+    // Dönem denetimi: GET tarafı parsePeriod kullanıyor ama POST kullanmıyordu;
+    // ay 99 veya yıl "abc" doğrudan duty_columns'a yazılıp sonra ay hesabını
+    // (monthRange) bozan hayalet bir dönem üretirdi.
+    const { year, month } = parsePeriod(body.year, body.month);
+    requireUuid(body.departmentId, "birim");
+    const column = await addColumn(body.departmentId, year, month, {
       service: body.service, shiftLabel: body.shiftLabel,
       startTime: body.startTime ?? "08:00", endTime: body.endTime ?? "16:00",
     }, parseStaffGroup(body.staffGroup));

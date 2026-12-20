@@ -1,10 +1,19 @@
 import { db } from "@/db";
 import { shiftSwapRequests, shiftSchedules } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { requireIsoDate, requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedDates } from "@/lib/server/period-lock";
+
+/** Talebin işlenecek nöbetlerinin tarihleri (kilit denetimi için). */
+async function lockedShiftDates(current: { requesterShiftId?: string | null; targetShiftId?: string | null }): Promise<string[]> {
+  const ids = [current.requesterShiftId, current.targetShiftId].filter(Boolean) as string[];
+  if (!ids.length) return [];
+  const rows = await db.select({ date: shiftSchedules.scheduleDate }).from(shiftSchedules).where(inArray(shiftSchedules.id, ids));
+  return rows.map((row) => row.date);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +45,9 @@ export async function POST(req: Request) {
     if (requesterShiftId) requireUuid(requesterShiftId, "nöbet kaydı");
     if (targetShiftId) requireUuid(targetShiftId, "nöbet kaydı");
     requireIsoDate(swapDate, "takas tarihi");
+    // Dönem kilidi: takas tarihi kapalıysa talep oluşturulamaz.
+    const locked = await denyLockedDates([swapDate]);
+    if (locked) return locked;
     const rows = await db.insert(shiftSwapRequests).values({
       requesterId, requesterShiftId: requesterShiftId || null,
       targetPersonnelId: targetPersonnelId || null, targetShiftId: targetShiftId || null,
@@ -65,10 +77,19 @@ export async function PATCH(req: Request) {
     if (current.status !== "PENDING") {
       return Response.json({ error: `Bu talep zaten ${STATUS_LABEL[current.status] ?? current.status}.` }, { status: 409 });
     }
+    // Onay, nöbetleri ve puantayı takas tarihinde yeniden yazar.
+    const locked = await denyLockedDates([current.swapDate]);
+    if (locked) return locked;
+
     const now = new Date();
 
     if (action === "approve") {
       const touched: Array<[string, string]> = [];
+      // swapDate ile nöbetin kendi tarihi farklıysa (eski kayıt) etki edilen
+      // her dönem denetlenir.
+      const shiftDates = await lockedShiftDates(current);
+      const shiftLock = await denyLockedDates([current.swapDate, ...shiftDates]);
+      if (shiftLock) return shiftLock;
       if (current.requesterShiftId && current.targetShiftId) {
         const a = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, current.requesterShiftId)))[0];
         const b = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, current.targetShiftId)))[0];

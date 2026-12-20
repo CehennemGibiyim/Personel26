@@ -1,6 +1,6 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Durum (19.12.2026):** Sekiz tur düzeltme yapıldı.
+> **Durum (19.12.2026):** Dokuz tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
 >    girdi doğrulama katmanı (`src/lib/validate.ts`) + ortak hata yanıtı
@@ -24,10 +24,11 @@
 > `test-backup-roundtrip` 29, `test-custom-groups` 79, `pages-smoke-test` **76**,
 > `test-boot-recalc` 8 → **292 kontrol, 0 başarısız** (taze PGlite veritabanında,
 > `drizzle-kit migrate` sonrası). 8. turda +51 yönetici kilidi kontrolü ve
-> `pages-smoke-test` 76 → **89**; yerelde koşabilen süitlerin toplamı
-> **357 kontrol, 0 başarısız** (79 smoke · 21 settings-api · 29 backup-roundtrip ·
-> 8 boot-recalc · 79 custom-groups · 52 admin-auth · 89 pages). Chrome gereken
-> `test-settings-browser` (17) ve yeni `test-admin-ui-browser` (14) yerelde değil,
+> `pages-smoke-test` 76 → **89**; 9. turda dönem kilidi eklendi ve toplam
+> **409 kontrol, 0 başarısız** oldu (83 smoke · 21 settings-api · 29
+> backup-roundtrip · 8 boot-recalc · 79 custom-groups · 52 admin-auth ·
+> **42 period-lock** · **95 pages**). Chrome gereken
+> `test-settings-browser` (**24**) ve yeni `test-admin-ui-browser` (14) yerelde değil,
 > CI'da koşuyor — ve 8. turda CI'da üç kez kırmızıya düşerek **test tarafındaki**
 > iki hatayı (SSR "Panel yükleniyor" gerilemesi, React kontrollü girdi temizliği)
 > ve ürün tarafındaki bir hatayı (yukarıda 4. madde) ortaya çıkardı.
@@ -52,8 +53,20 @@
 > `src/app/page.tsx` artık `initial` geçiriyor, (ii) React kontrollü girdide
 > üçlü tıkla + Backspace temizliği güvenilir değil (native setter + `input`
 > olayı kullanılıyor) ve bir bekleme koşulu fazla gevşekti.
-> **Kalan:** `main`'e PR birleştirme adımı (koşular yeşil; karar kullanıcıda) ve
-> Dependabot depo ayarının elle açılması (sandbox token'ı 403 verdi).
+> 9. tur: **Y-9 kapatıldı** — panele **dönem kilidi** eklendi. Raporda "öneri ·
+> henüz etkin değil" olarak duran madde ürün özelliği oldu: kapanmış ayın
+> puantaj/izin/nöbet/düzeltme verisi sunucu tarafında **423** ile korunuyor
+> (`src/lib/server/period-lock.ts` + `src/lib/server/roster.ts` içinde
+> `PeriodLockError`), Ayarlar → **Dönem Kilidi** sekmesinden yönetiliyor,
+> "geçmiş ayları otomatik kilitle" kuralı var ve kilit durumu `app_settings`
+> satırında durduğu için **yedekle birlikte taşınıyor**. Varsayılan kapalı —
+> mevcut kurulumların davranışı değişmedi. Bu turda ayrıca **O-7** (ci-suite
+> tanısının kendisi bozuktu) ve **O-8** (üç yazma ucunda yıl/ay denetimi yoktu)
+> bulundu ve kapatıldı.
+> **Kalan:** tek madde — Dependabot depo ayarının elle açılması (sandbox
+> token'ı 403 verdi). **PR #8 birleştirildi:** merge commit `0d65e25`
+> (19.12.2026 17:54 UTC); `main`'de fullstack, Windows paketleme ve Pages
+> yayını işlerinin üçü de yeşil.
 
 **Tarih:** 19 Aralık 2026 · **Dal:** `arena/526fcedd-personel26` · **Base commit:** `61ff868`
 **Kapsam:** Statik analiz (tsc, ESLint), üretim derlemesi (sunuculu + GitHub Pages statik),
@@ -361,6 +374,63 @@ Pages sürümünde "ekran kilidi" düzeyinde (veritabanı zaten o tarayıcıda);
 veritabanı dosyasına erişebilen `id='admin'` satırını silebilir; panel
 yeniden başladığında oturumlar düşer (`P26_SESSION_SECRET` verilmezse).
 
+### Y-9 · Kapanmış dönemin verisi korunmuyordu — ✅ KAPATILDI (9. tur)
+
+**Kanıt (kodda, davranış olarak ölçüldü):** panelde hiçbir uç "bu ay kapandı"
+diye bakmıyordu. Somut üç yol:
+1. `PUT /api/timesheet` aynı `entryDate` için **upsert** yapıyor — geçmiş ayın
+   hücreleri sessizce üzerine yazılıyor (`src/app/api/timesheet/route.ts`).
+2. `POST /api/templates/apply` `clearAssignments=true` ile çağrıldığında hedef
+   dönemin **tüm** nöbet atamalarını siliyor; kullanıcı "geçmiş aylar korunur"
+   yorumuna güvenerek yanlış ayı seçerse o ayın çizelgesi gidiyor.
+3. `DELETE /api/personnel` (`hard`) ve `DELETE /api/departments` FK
+   `onDelete: "cascade"` zinciriyle o kişiye/birime ait **puantaj, nöbet ve izin
+   kayıtlarını** da siliyor (`src/db/schema.ts:51-108`) — yani kapanmış ay,
+   kişiyi silerek silinebiliyordu.
+
+**Karar:** "Onaylanan puantajların yanlışlıkla değiştirilmesini önleme"
+maddesi öneri listesinde duruyordu; kullanıcı "hangisini istersen" deyince
+doğrulama zinciri boyunca en yüksek etkili olduğu için bu seçildi (rol bazlı
+erişim 8. turda reddedilmişti, harici yedekleme ise altyapı işi).
+
+**Yapılan:**
+- `src/lib/periods.ts` (yeni): `YYYY-MM` dönem anahtarı sözleşmesi —
+  API/şemadaki **0 tabanlı** ay ile ISO tarihin 1 tabanlı ayı arasındaki
+  dönüşüm tek yerde; sözlük sıralaması kronolojik sıralama olduğu için
+  "geçmiş ay" kıyası sayı çevirmeden yapılır.
+- `src/lib/server/period-lock.ts` (yeni): kilit durumunu okur
+  (`app_settings` `id="global"` → `lockedPeriods`, `autoLockPreviousPeriods`),
+  `denyLocked*` ile hazır **423** yanıtı üretir, `PeriodLockError` ile servis
+  fonksiyonlarında fırlatır, `denyLockedRecordsFor` ile cascade
+  üreten silme işlemlerini denetler.
+- **İki katman:** route'lar (timesheet, leaves, schedules, swaps, overrides,
+  personnel, departments) `denyLocked*` kullanır; `src/lib/server/roster.ts`
+  içindeki yazan fonksiyonlar (`addColumn`, `updateColumn`, `moveColumn`,
+  `removeColumn`, `replaceColumns`, `createDraft`, `setRosterCell`)
+  `assertPeriodOpen*` fırlatır. İkincisi olmasa, ileride aynı servisi doğrudan
+  çağıran bir uç kilidi atlar; `apiError()` `status`/`code`/`periods`
+  alanlarını geçirdiği için iki katmanın yanıt sözleşmesi **birebir aynı**.
+- `src/app/api/period-locks/route.ts` + `src/components/PeriodLockSettings.tsx`
+  + `src/components/PeriodLockBanner.tsx`: ay listesi, kilit anahtarları,
+  otomatik kural ve ekranların üstünde "bu dönem kilitli" şeridi.
+- **Okuma serbest:** `GET` uçları, Excel/PDF ve **yedekten geri yükleme**
+  engellenmez — kilit, yanlışlıkla kapatılan bir dönemi geri alınamaz
+  hâle getirmemeli. `ensureColumns` kilitli dönemde düzen **üretmez**
+  (salt okuma yolu yazma yapmasın); kilitli dönem bu yüzden
+  görüntülenmeye devam eder.
+
+**Testler:** `scripts/test-period-lock.mjs` **42 kontrol** (her yazma ucağı
+için 423 + kilitsiz kontrolü, otomatik kuralın mevcut ayı vurmaması, kilit
+durumunun `PUT /api/settings` kaydından ve yedekten geri yüklemeden sağ
+çıkması, 403'un 423'ten önce gelmesi, işlem geçmişi kaydı),
+`pages-smoke-test` köprü bölümü **+6 kontrol** (89 → 95),
+`test-settings-browser` **+7 kontrol** (17 → 24, Chrome — CI'da koşar).
+
+**Bilinçli sınır:** kilit, panelin **kendi** arayüzü/uygulama mantığı içindir.
+Veritabanına doğrudan erişimi olan (veya `psql` kullanan) biri `UPDATE
+timesheet_entries …` yazabilir; 8. turdaki yönetici parolası gibi bu da
+"yanlışlıkla değişme"ye karşı bir kontroldür, yetki ayrımı değildir.
+
 ### O-6 · CI tek adımda altı süit koşuyor, düşüşün nedeni dışarıdan okunamıyor — ✅ DÜZELTİLDİ (8. tur)
 
 **Kanıt:** PR #8'in `fullstack` işinde "API, transaction, aktarim ve arayuz
@@ -378,7 +448,7 @@ etiket) anotasyona taşıyor. Denenen ama **çalışmayan** yol: kendi check-run
 oluşturmak (`checks: write` + token verildi, koşulda üretilmedi) — ölü kod ve
 gereksiz izin bırakılmadı, geri alındı.
 
-**Yan etkisi (ölçüldü):** süitler ayrı adım olunca `settings-api`'nin
+**Yan etkisi (ölçüldü):** süitler ayrı adım olduğunda `settings-api`'nin
 "şema güncel" kontrolü de artık bağımsız; yerelde süitleri elle sıralarken
 yaşanan takma sırası hatası da ortadan kalktı.
 
@@ -485,6 +555,38 @@ kontrolü.
 
 ---
 
+### O-7 · `ci-suite.sh` kendi hata yolunda düşüyordu (anotasyon boş kalıyordu) — ✅ DÜZELTİLDİ (9. tur)
+
+**Kanıt:** 8. turda `1997eed` koşusu `admin-auth` adımında düştü ve anotasyon
+**hiç yoktu**. Betik `set -euo pipefail` ile koşuyor; şema güncellemesi
+başarısız olursa `echo … >> "$FAIL_LOG"` satırı `FAIL_LOG` tanımlanmadan ÖNCE
+çalışıyor, yani betik oracıkta "unbound variable" ile çıkıyordu — tanı
+üretmesi gereken yolun kendisi bozuktu.
+
+**Yapılan:** `FAIL_LOG` tanımı ve `: > "$FAIL_LOG"` sıfırlaması betiğin başına
+alındı (ilk kullanımdan önce). Böylece şema güncellemesi düşerse hem
+`HATA:` mesajı hem `::error::ci-suite(…) beklenmedik çıkış N` anotasyonu
+üretilebiliyor; aynı yola "401 ise `app_settings id='admin'` satırını silin"
+olası nedeni de yazıldı.
+
+### O-8 · Üç yazma ucağı yıl/ay değerini denetlemeden kabul ediyordu — ✅ DÜZELTİLDİ (9. tur)
+
+**Kanıt:** `GET /api/roster/columns` `parsePeriod()` kullanıyor (8. turda
+eklenmişti), ama **POST** aynı rota `body.year` / `body.month` değerlerini
+doğrudan `addColumn()`'a geçiyordu; `POST /api/roster/draft` ve
+`POST /api/templates/process` da öyle. `month=99` gibi bir değer
+`duty_columns` satırı üretir ve sonraki `monthRange()` hesabını (ay uzunluğu,
+tarih aralığı) bozar; `year="abc"` ise ham SQL hatasıyla 500 üretirdi.
+Dönem kilidi çalışılırken fark edildi — kilit anahtarı `YYYY-MM` olduğundan
+geçersiz dönem, kilidi de anlamsızlaştırıyordu.
+
+**Yapılan:** üç uçta da `parsePeriod()` + `requireUuid(departmentId)`; değerler
+temizlendikten sonra servise geçiriliyor. Regresyonlar `test-server-smoke.mjs`
+içinde (79 → **83**): ay 12, yıl "abc", ay 99 ve ay 13 reddi + reddedilen
+şablon işleminin sütunları bozmadığı.
+
+---
+
 ## 5. Düşük / kozmetik
 
 - **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
@@ -560,10 +662,17 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
    kullanıcı "tüm panele tek yönetici parolası" seçti (PIN ve rol bazlı seçenekler
    reddedildi). Uygulama: **Y-7**. Bu turla birlikte **O-6** (CI tanısı: süitler ayrı
    adım + düşen kontrolün adı anotasyon olarak) kapandı.
-9. **Sırada bekleyen:** PR #8'in birleştirilmesi (koşular yeşil; karar kullanıcıda) ve
-   depo ayarında Dependabot uyarılarının elle açılması — `.github/dependabot.yml`
-   depoda artık var, ama GitHub tarafında "Dependabot alerts / security updates"
-   kapalıysa hiçbir şey üretmez (sandbox token'ı bu ayarı değiştiremedi: HTTP 403).
+9. ~~**Sırada bekleyen:** PR #8'in birleştirilmesi~~ **BİTTİ** — merge commit
+   `0d65e25` (19.12.2026 17:54 UTC, `--merge` ile 25 commit korundu); `main`'de
+   fullstack, Windows paketleme ve Pages yayını işlerinin üçü de yeşil.
+   **Kalan tek madde:** depo ayarında Dependabot uyarılarının elle açılması —
+   `.github/dependabot.yml` depoda, ama GitHub tarafında "Dependabot alerts /
+   security updates" kapalıysa hiçbir şey üretmez (sandbox token'ı HTTP 403).
+10. ~~**Öneri listesi:** dönem kilitleme~~ **YAPILDI (9. tur)** — **Y-9**.
+    Kalan öneriler: rol bazlı erişim (kullanıcı 8. turda reddetti) ve
+    **harici yedekleme** (yedeklerin başka bir diske/güvenli depoya
+    kopyalanması) — ikincisi altyapı/işletim işi, kod değişikliği gerektirmiyor
+    (panelden indirilen JSON/SQL yedeği başka medyada saklanabilir).
 
 ---
 

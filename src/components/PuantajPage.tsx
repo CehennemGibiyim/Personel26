@@ -20,6 +20,7 @@ import { downloadFromApi } from "@/lib/download";
 import { AddPersonnelModal, PersonnelManageModal, SignatureModal } from "@/components/modals";
 import PrintArea, { openPrintPreview } from "@/components/PrintArea";
 import PrintOptionsModal from "@/components/PrintOptionsModal";
+import PeriodLockBanner from "@/components/PeriodLockBanner";
 
 // ─────────────────────────────────────────────
 // Puantaj hücre girişi (kod veya saat — kaynak ShiftCodeCell)
@@ -512,6 +513,7 @@ export default function PuantajPage({
 
   return (
     <div className="space-y-3">
+      <PeriodLockBanner year={year} month={month} />
       {/* Araç çubuğu */}
       <div className="flex flex-wrap items-center gap-2">
         <Btn small variant="primary" onClick={() => setShowAdd(true)}><UserPlus className="w-3.5 h-3.5" /> Personel Ekle</Btn>

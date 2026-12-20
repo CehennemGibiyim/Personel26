@@ -8,6 +8,8 @@ import { dutyColumnKey, normalizeTemplateColumns, type DutyColumn, type StaffGro
 import { rangesOverlap, staffGroupMeta } from "@/lib/shared";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { requireClock } from "@/lib/validate";
+import { assertDatesOpen, assertPeriodOpenFor, isLockedKey } from "@/lib/server/period-lock";
+import { periodKeyFromPeriod } from "@/lib/periods";
 
 // ═════════════════════════════════════════════════════════════
 // Nöbet çizelgesi ızgarası — dönem (ay) + PERSONEL GRUBU bazlı sütun yönetimi
@@ -71,6 +73,7 @@ export async function addColumn(deptId: string, year: number, month: number, inp
   const endTime = requireClock(input.endTime, "vardiya bitiş saati");
   const label = (input.shiftLabel?.trim() || `${startTime}–${endTime}`);
   if (!service || !label) throw new Error("Hizmet ve saat etiketi gerekli");
+  await assertPeriodOpenFor(year, month); // sütun düzeni döneme yazar
   const all = await getColumns(deptId, year, month);
   const mine = all.filter(c => c.staffGroup === group);
   const key = uniqueKey(dutyColumnKey(service, label), new Set(all.map(c => c.key)));
@@ -92,6 +95,7 @@ export async function updateColumn(id: string, input: {
 }): Promise<DutyColumn> {
   const current = (await db.select().from(dutyColumns).where(eq(dutyColumns.id, id)))[0];
   if (!current) throw new Error("Sütun bulunamadı");
+  await assertPeriodOpenFor(current.periodYear, current.periodMonth);
   const patch: Partial<typeof current> = {};
   if (input.service !== undefined) patch.service = input.service.trim();
   if (input.shiftLabel !== undefined) patch.shiftLabel = input.shiftLabel.trim();
@@ -121,6 +125,7 @@ export async function updateColumn(id: string, input: {
 export async function moveColumn(id: string, direction: "up" | "down"): Promise<DutyColumn[]> {
   const current = (await db.select().from(dutyColumns).where(eq(dutyColumns.id, id)))[0];
   if (!current) throw new Error("Sütun bulunamadı");
+  await assertPeriodOpenFor(current.periodYear, current.periodMonth);
   const group = current.staffGroup as StaffGroup;
   const cols = await getColumns(current.departmentId, current.periodYear, current.periodMonth, group);
   const idx = cols.findIndex(c => c.id === id);
@@ -136,6 +141,7 @@ export async function moveColumn(id: string, direction: "up" | "down"): Promise<
 export async function removeColumn(id: string) {
   const current = (await db.select().from(dutyColumns).where(eq(dutyColumns.id, id)))[0];
   if (!current) throw new Error("Sütun bulunamadı");
+  await assertPeriodOpenFor(current.periodYear, current.periodMonth);
   const { startD, endD } = monthRange({ year: current.periodYear, month: current.periodMonth });
   const linked = await db.select().from(shiftSchedules).where(and(
     eq(shiftSchedules.departmentId, current.departmentId),
@@ -184,6 +190,11 @@ function defaultLayout(group: StaffGroup, deptName: string) {
 export async function ensureColumns(deptId: string, year: number, month: number, group: StaffGroup = "SAGLIK"): Promise<DutyColumn[]> {
   const existing = await getColumns(deptId, year, month, group);
   if (existing.length) return existing;
+
+  // Kilitli dönemde düzen üretilmez. Aşağıdaki beş yolun tamamı veritabanına
+  // yazar, oysa bu fonksiyon bir OKUMA isteğinden (çizelgeyi açmak) de
+  // çağrılıyor — yani kilit, görüntülemeyi değil yazmayı engellemeli.
+  if (await isLockedKey(periodKeyFromPeriod(year, month))) return [];
 
   const all = await getColumns(deptId, year, month);
   const taken = new Set(all.map(c => c.key));
@@ -290,6 +301,7 @@ export async function replaceColumns(
   scope: Period,
   group: StaffGroup = "SAGLIK",
 ) {
+  await assertPeriodOpenFor(scope.year, scope.month); // şablon uygulama dönemi yeniden kurar
   const { startD, endD } = monthRange(scope);
   const mine = await getColumns(deptId, scope.year, scope.month, group);
   if (clearAssignments) {
@@ -338,6 +350,7 @@ export async function replaceColumns(
 // ═════════════════════════════════════════════════════════════
 
 export async function setRosterCell(deptId: string, date: string, columnKey: string, personnelId: string | null) {
+  await assertDatesOpen([date]); // hücre ataması nöbet + puantaj yazar
   const p = periodOf(date);
   const col = (await db.select().from(dutyColumns).where(and(
     eq(dutyColumns.departmentId, deptId),
@@ -396,6 +409,7 @@ export async function setRosterCell(deptId: string, date: string, columnKey: str
 // ═════════════════════════════════════════════════════════════
 
 export async function createDraft(deptId: string, year: number, month: number, overwrite: boolean, group: StaffGroup = "SAGLIK") {
+  await assertPeriodOpenFor(year, month); // toplu doldurma tüm ağı yeniden yazar
   const columns = await ensureColumns(deptId, year, month, group);
   if (!columns.length) throw new Error("Önce nöbet sütunu tanımlayın");
   const { dim, startD, endD } = monthRange({ year, month });

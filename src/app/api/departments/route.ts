@@ -6,6 +6,7 @@ import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedRecordsFor } from "@/lib/server/period-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +120,11 @@ export async function DELETE(req: Request) {
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     const dept = (await db.select().from(departments).where(eq(departments.id, id)))[0];
     if (!dept) return Response.json({ error: "Servis bulunamadı" }, { status: 404 });
+
+    // Servis silmek FK zinciriyle o servisin nöbet/puantaj kayıtlarını da
+    // götürür; kilitli dönemdeki veriyi korumak için işlem reddedilir.
+    const locked = await denyLockedRecordsFor({ departmentId: id });
+    if (locked) return locked;
 
     // Bu servisi ana servis olarak kullanan personel: başka bir servisi varsa oraya aktar
     const affected = await db.select({ id: personnel.id }).from(personnel).where(eq(personnel.departmentId, id));

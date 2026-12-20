@@ -792,3 +792,17 @@ html[data-p26-light="true"] .week-tab.is-active {
 
 .sidebar-logout { display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 6px; border:1px solid #2c425f; border-radius:4px; background:#0d1728; color:#7d91ad; font-size:8px; cursor:pointer; }
 .sidebar-logout:hover { color:#c8dbf2; border-color:#3d5a7d; }
+
+/* ── Ayarlar → Dönem Kilidi ──────────────────────────────────────────────
+   Kart/satır stilleri mevcut (settings-card, settings-toggle-row); burada
+   yalnızca ay listesi ve açık tema uyarlaması var. */
+.period-lock-list { max-height:296px; overflow:auto; border-top:1px solid #1d2c41; scrollbar-width:thin; }
+.period-lock-row { display:flex; align-items:center; gap:12px; padding:9px 22px; border-bottom:1px solid #1d2c41; }
+.period-lock-row:last-child { border-bottom:0; }
+.period-lock-row > div { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.period-lock-row b { font-size:10px; font-weight:500; color:#ccdaed; }
+.period-lock-row small { color:#7587a1; font-size:8px; }
+.period-lock-row .settings-switch[disabled] { opacity:.5; cursor:not-allowed; }
+html[data-p26-light="true"] .period-lock-list,
+html[data-p26-light="true"] .period-lock-row { border-color:#e2e8f0; }
+html[data-p26-light="true"] .period-lock-row b { color:var(--theme-text); }

@@ -22,6 +22,7 @@ import PrintOptionsModal from "@/components/PrintOptionsModal";
 import { downloadPanelPreview } from "@/lib/download-preview";
 import { downloadFromApi } from "@/lib/download";
 import { SignatureModal } from "@/components/modals";
+import PeriodLockBanner from "@/components/PeriodLockBanner";
 
 type ApprovedLeave = Pick<LeaveRequest, "personnelId" | "startDate" | "endDate" | "leaveType">;
 
@@ -401,6 +402,7 @@ export default function NobetPage({
 
   return (
     <div className="space-y-3">
+      <PeriodLockBanner year={year} month={month} />
       {/* Başlık + araçlar */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 text-white font-bold text-sm" style={{ fontFamily: "var(--font-grotesk)" }}>

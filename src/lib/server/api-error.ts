@@ -36,7 +36,14 @@ export function apiError(error: unknown, fallback: string): Response {
 
   if (error instanceof ValidationError || (status !== undefined && status >= 400 && status < 500)) {
     const message = error instanceof Error ? error.message : fallback;
-    return Response.json({ error: message }, { status: status ?? 400, headers: NO_STORE });
+    // `code`/`periods` taşıyan hatalar (örn. PeriodLockError) makine-okunur
+    // alanlarını da döner; arayüz kilitli dönemi kullanıcıya böyle ayırt eder.
+    const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : null;
+    const periods = Array.isArray((error as { periods?: unknown })?.periods) ? (error as { periods: string[] }).periods : null;
+    return Response.json(
+      { error: message, ...(code ? { code } : {}), ...(periods ? { periods } : {}) },
+      { status: status ?? 400, headers: NO_STORE },
+    );
   }
 
   const raw = error instanceof Error ? error.message : String(error ?? "");

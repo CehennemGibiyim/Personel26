@@ -23,6 +23,11 @@ süreçlerini tek panelden yöneten web uygulaması.
 - **Analiz & Uyarılar** — Son 6 ay Gini tabanlı adalet skoru + grafikler; 11 saat
   dinlenme, ardışık nöbet, haftalık 45/40 saat ve gece limiti kontrolleri
 - **Değişim Talepleri** — Nöbet takası/devri, onayda otomatik uygulanır
+- **Dönem Kilidi** — Kapanmış ayların (bordrosu çıkarılmış dönemlerin) verisi
+  sunucu tarafında korunur: kilitli dönemde puantaj, izin, nöbet ve haftalık
+  düzeltme yazma/silme işlemleri **423** ile reddedilir; görüntüleme, Excel/PDF
+  ve yedekten geri yükleme açık kalır. Ayarlar → **Dönem Kilidi**; "geçmiş ayları
+  otomatik kilitle" kuralı mevcuttur. Varsayılan: kapalı (bkz. aşağıdaki bölüm)
 - **Yedekleme** — Günlük otomatik + manuel yedek, kapanışta SQL yedeği,
   kurulum klasöründeki `backups` dizini ve klasör yolu, tek tıkla geri yükleme
   (öncesinde güvenlik yedeği), JSON indirme, son 30 yedek
@@ -109,6 +114,47 @@ Kapsam dışı (bilinçli):
 Testler: `scripts/test-admin-auth.mjs` (52 kontrol, HTTP + proxy), `scripts/pages-smoke-test.mjs`
 içindeki PGlite bölümü (13 kontrol, köprü) ve `scripts/test-admin-ui-browser.mjs` (giriş ekranı).
 
+## Dönem kilidi
+
+Kurumlar ay kapandıktan sonra o ayın verisine dokunulmasını istemez: tek bir
+puantaj hücresi bile izin bakiyesini, gece/fazla mesai toplamını ve bordroyu
+değiştirir. Panelde bu koruma **yoktu** — artık var.
+
+**Kullanım:** Ayarlar → **Dönem Kilidi** → ilgili ayın anahtarı (son 24 ay
+listelenir). "Geçmiş ayları otomatik kilitle" açılırsa içinde bulunulan ay
+dışındaki tüm eski aylar otomatik kilitli sayılır; elle kilitler bunun üstüne
+eklenir. Kilit durumu `app_settings` (`id = "global"`) satırında
+`lockedPeriods: ["YYYY-MM"]` olarak durur, yani **verilerle birlikte yedeğe
+girer** ve geri yüklemede birlikte döner.
+
+**Kilitli dönemde reddedilen işlemler (423 · `code: "PERIOD_LOCKED"`):**
+
+| Uç | Reddedilen işlem |
+| --- | --- |
+| `PUT/DELETE /api/timesheet` | Puantaj hücresi yazma/silme |
+| `POST/PATCH/DELETE /api/leaves` | İzin talebi, onay/red/iptal (puantaja yazar) |
+| `POST/PATCH/DELETE /api/schedules` | Nöbet ekleme, taşma, silme |
+| `PUT /api/overrides` | Haftalık elle düzeltme |
+| `PUT /api/roster/cell` · `POST /api/roster/draft` · `POST /api/roster/columns` | Izgara hücresi, toplu taslak, sütun düzeni |
+| `POST /api/templates/apply` · `POST /api/templates/process` | Şablonu kilitli aya uygulama |
+| `POST/PATCH /api/swaps` | Takas talebi ve onayda nöbet/puantaj yazımı |
+| `DELETE /api/personnel` (`hard`) · `DELETE /api/departments` | Kilitli dönemde kaydı olan kişi/servisi silme (FK `cascade`) |
+
+**Serbest olanlar:** tüm okuma uçları, Excel/CSV/PDF dışa aktarımı ve
+**yedekten geri yükleme**. Geri yükleme bilinçli olarak engellenmez — kilitli
+bir dönemde iş yapılamaması, kilit yanlışlıkla kapatıldığında verinin
+geri alınamamasına dönüşmemeli; ayrıca `restoreBackup` paneli kilitli
+bırakmaz (yönetici satırı nasıl korunuyorsa kilit durumu da yedekten gelir).
+
+Denetim **sunucudadır** (`src/lib/server/period-lock.ts`); arayüzde düğme
+gizleyerek yetinilmez. Nöbet/sütun yazan `src/lib/server/roster.ts`
+fonksiyonları da aynı kuralı `PeriodLockError` ile uygular — yani doğrudan
+çağıran yeni bir uç eklenirse kilit kendiliğinden geçerli olur, Route'un
+unutacağı bir kontrolle aşılamaz. GitHub Pages sürümünde köprü **aynı route
+dosyalarını** koştuğu için kural orada da geçerlidir.
+
+Test: `scripts/test-period-lock.mjs` (42 kontrol) ve köprü bölümü (6 kontrol).
+
 ## Web'de Yayınlama (GitHub Pages / Vercel)
 
 - **GitHub Pages** → panelin tamamı (sunucusuz; veritabanı tarayıcıda çalışır)
@@ -183,12 +229,13 @@ npm run check:deps && npm run typecheck && npm run lint \
 ## Testler
 
 ```bash
-npm run smoke                      # yalıtılmış boş veritabanı: 79 sunucu kontrolü
+npm run smoke                      # yalıtılmış boş veritabanı: 83 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
                                    # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
+                                   # · period-lock 42
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 89 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
+node scripts/pages-smoke-test.mjs  # 95 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?

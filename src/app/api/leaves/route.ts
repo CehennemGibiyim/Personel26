@@ -6,6 +6,7 @@ import { LEAVE_TYPES, daysBetween, nextStage } from "@/lib/shared";
 import { requireIsoDate, requireUuid } from "@/lib/validate";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedRange } from "@/lib/server/period-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
     if (!LEAVE_TYPES.some(t => t.key === leaveType)) {
       return Response.json({ error: "Geçersiz izin türü. Listeden seçtiğiniz bir türü kullanın." }, { status: 400 });
     }
+    // Dönem kilidi: aralık bir kapalı aya değiyorsa reddedilir.
+    const locked = await denyLockedRange(startDate, endDate);
+    if (locked) return locked;
     const daysCount = daysBetween(startDate, endDate);
     if (daysCount <= 0) {
       return Response.json({ error: "İzin süresi en az 1 gün olmalı. Tarihleri kontrol edin." }, { status: 400 });
@@ -124,6 +128,11 @@ export async function PATCH(req: Request) {
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
 
+    // Onay/red, izin günlerini puantaja yazdığı (veya sildiği) için
+    // kilitli dönemi değiştirir: talep tarihleri kapalıysa işlem yapılmaz.
+    const locked = await denyLockedRange(current.startDate, current.endDate);
+    if (locked) return locked;
+
     const now = new Date();
     if (action === "approve-stage") {
       // Üç aşamalı akış yalnızca BEKLEYEN talep için işler. Bu olmadan
@@ -189,6 +198,8 @@ export async function DELETE(req: Request) {
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     requireUuid(id, "izin talebi");
     const current = (await db.select().from(leaveRequests).where(eq(leaveRequests.id, id)))[0];
+    const locked = await denyLockedRange(current?.startDate, current?.endDate);
+    if (locked) return locked;
     await db.delete(leaveRequests).where(eq(leaveRequests.id, id));
     if (current?.status === "APPROVED") await removeLeaveFromTimesheet(current);
     return Response.json({ ok: true });

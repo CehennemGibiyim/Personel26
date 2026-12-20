@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { replaceColumns, createDraft } from "@/lib/server/roster";
 import { normalizeTemplateColumns, parseStaffGroup } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
+import { parsePeriod, requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
@@ -28,10 +29,14 @@ export async function POST(req: Request) {
     const cols = normalizeTemplateColumns(template.slots);
     if (!cols.length) return Response.json({ error: "Şablonda sütun yok" }, { status: 400 });
 
+    // Hedef dönem denetlenir: şablon uygulama o ayın tüm atamalarını siler,
+    // bozuk bir ay değeri yanlış dönemi temizlerdi.
+    const period = parsePeriod(year, month);
+    requireUuid(departmentId, "birim");
     // 1) Sütunları kur (yalnızca hedef ayın atamalarını temizle — taslak sıfırdan dolduracak)
-    await replaceColumns(departmentId, cols, true, { year, month }, group);
+    await replaceColumns(departmentId, cols, true, { year: period.year, month: period.month }, group);
     // 2) Dengeli taslağı doldur
-    const draft = await createDraft(departmentId, year, month, false, group);
+    const draft = await createDraft(departmentId, period.year, period.month, false, group);
     return Response.json({
       template: template.name,
       columns: cols.length,

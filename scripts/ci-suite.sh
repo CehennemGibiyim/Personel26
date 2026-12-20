@@ -16,6 +16,12 @@ set -euo pipefail
 : "${TEST_BASE_URL:?TEST_BASE_URL gerekli}"
 SCRIPT="${1:?çalıştırılacak süit dosyası verin (scripts/ altında)}"
 
+# FAIL_LOG, aşağıdaki hata yolundan ÖNCE tanımlı olmalı: `set -u` altında
+# tanımsız değişkene erişim betiği oracıkta düşürüyor ve anotasyon hiç
+# basılamıyordu (koşu 1997eed'de tanının boş olmasının gerçek nedeni).
+FAIL_LOG="${P26_FAIL_LOG:-/tmp/personel26-failure.log}"
+: > "$FAIL_LOG"
+
 # Bazı süitler (test-backup-roundtrip) paylaşımlı veritabanını TRUNCATE ediyor ve
 # şema sürüm işaretini de siliyor; bu adım süitleri sıraya bağımlı olmaktan çıkarır.
 if ! curl -fsS -X POST "$TEST_BASE_URL/api/database" \
@@ -27,8 +33,6 @@ if ! curl -fsS -X POST "$TEST_BASE_URL/api/database" \
   exit 1
 fi
 
-FAIL_LOG="${P26_FAIL_LOG:-/tmp/personel26-failure.log}"
-: > "$FAIL_LOG"
 
 # Adım herhangi bir nedenle (şema güncellemesi, sunucu, node) başarısız olursa
 # son satırlar anotasyon olarak görünsün: önceki koşuda `curl -fsS` düştü ve

@@ -4,6 +4,7 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { parsePeriod, parseTimesheetHours, requireIsoDate, requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedDates } from "@/lib/server/period-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,9 @@ export async function PUT(req: Request) {
     // üretmesin, saat de tek günde fiziksel sınırın üstüne çıkamasın.
     requireUuid(personnelId, "personel");
     requireIsoDate(entryDate, "çalışma tarihi");
+    // Dönem kilidi: kapanmış aya yazma 423 ile reddedilir.
+    const locked = await denyLockedDates([entryDate]);
+    if (locked) return locked;
     const hoursWorked = parseTimesheetHours(body.hoursWorked);
     const shiftType = typeof body.shiftType === "string" && body.shiftType.trim()
       ? body.shiftType.trim().slice(0, 24)
@@ -81,6 +85,9 @@ export async function DELETE(req: Request) {
     if (!personnelId || !entryDate) return Response.json({ error: "Eksik alan" }, { status: 400 });
     requireUuid(personnelId, "personel");
     requireIsoDate(entryDate, "çalışma tarihi");
+    // Kilitli dönemden kayıt silmek de dönemi değiştirmektir.
+    const locked = await denyLockedDates([entryDate]);
+    if (locked) return locked;
     await db.delete(timesheetEntries).where(and(
       eq(timesheetEntries.personnelId, personnelId), eq(timesheetEntries.entryDate, entryDate)));
     return Response.json({ ok: true });

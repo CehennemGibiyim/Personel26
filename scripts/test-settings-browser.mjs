@@ -111,6 +111,30 @@ try {
   await page.waitForSelector('.settings-modal');
   check('Şema güncellemesi onay pencereli', await page.$eval('.settings-modal h3', el => el.textContent.includes('onaylayın')));
   await page.click('.settings-modal-close');
+  // Dönem kilidi sekmesi: ay listesi, kilit anahtarının durumu ve sunucu mutabakatı.
+  await page.click('#tab-period');
+  await page.waitForSelector('.period-lock-list');
+  check('Dönem kilidi sekmesi 24 ay listeliyor', await page.$eval('.period-lock-list', el => el.querySelectorAll('.period-lock-row').length === 24));
+  const lockRow = '.period-lock-row:nth-child(2)';
+  const lockSwitch = `${lockRow} .settings-switch`;
+  await page.click(lockSwitch);
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-checked') === 'true', { timeout: 15000 }, lockSwitch);
+  check('Ay arayüzden kilitlenebiliyor', await page.$eval(lockSwitch, el => el.getAttribute('aria-checked') === 'true'));
+  check('Kilitlenen satır "elle kilitlendi" diyor', await page.$eval(`${lockRow} small`, el => el.textContent.includes('elle kilitlendi')));
+  const serverState = await (await fetch(base + '/api/period-locks')).json();
+  check('Kilit sunucuya yazıldı', serverState.locked.length === 1 && serverState.effective.includes(serverState.locked[0]), JSON.stringify(serverState.locked));
+  await page.click(lockSwitch);
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-checked') === 'false', { timeout: 15000 }, lockSwitch);
+  const unlockedState = await (await fetch(base + '/api/period-locks')).json();
+  check('Kilit arayüzden kaldırıldı ve sunucuda da kalktı', unlockedState.locked.length === 0 && unlockedState.effective.length === 0);
+  const autoSwitch = '.settings-toggle-row .settings-switch';
+  await page.click(autoSwitch);
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-checked') === 'true', { timeout: 15000 }, autoSwitch);
+  check('Otomatik geçmiş ay kuralı arayüzden açılıyor', (await (await fetch(base + '/api/period-locks')).json()).autoLockPrevious === true);
+  await page.click(autoSwitch);
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-checked') === 'false', { timeout: 15000 }, autoSwitch);
+  check('Otomatik kural arayüzden kapatılıyor', (await (await fetch(base + '/api/period-locks')).json()).autoLockPrevious === false);
+
   await page.click('#tab-system');
   check('Windows testi dürüst biçimde bekliyor gösterilir', await page.$eval('.windows-card', el => el.textContent.includes('çalıştırılmadı')));
   await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control');

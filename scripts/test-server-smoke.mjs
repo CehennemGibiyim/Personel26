@@ -552,6 +552,40 @@ try {
     !(templatesAfterBad.templates ?? []).some((tpl) => tpl.name === "Duman Bozuk Şablon"),
   );
 
+  // Dönem girdisi (O-5 kalanı): üç yazma ucu yıl/ayı denetlemeden kabul
+  // ediyordu — ay 99 gibi bir değer duty_columns'a yazılıp sonra ay hesabını
+  // (monthRange) bozan hayalet bir dönem üretirdi.
+  await expectBadRequest(
+    "Nöbet sütunu için ay 12 reddedildi (400)", "POST", "/api/roster/columns",
+    { departmentId: dept.id, year: YEAR, month: 12, service: "Duman Hayalet", startTime: "08:00", endTime: "16:00" },
+    "Geçersiz ay",
+  );
+  await expectBadRequest(
+    "Nöbet sütunu için yıl \"abc\" reddedildi (400)", "POST", "/api/roster/columns",
+    { departmentId: dept.id, year: "abc", month: MONTH, service: "Duman Hayalet", startTime: "08:00", endTime: "16:00" },
+    "Geçersiz yıl",
+  );
+  await expectBadRequest(
+    "Taslak doldurma için ay 99 reddedildi (400)", "POST", "/api/roster/draft",
+    { departmentId: dept.id, year: YEAR, month: 99 }, "Geçersiz ay",
+  );
+  const periodTemplate = await request("/api/templates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      departmentId: dept.id, name: "Duman Dönem Testi",
+      slots: [{ service: "Duman", shiftLabel: "Test", startTime: "08:00", endTime: "16:00" }],
+    }),
+  });
+  const periodTemplateId = periodTemplate.templates?.[0]?.id ?? periodTemplate.template?.id;
+  await expectBadRequest(
+    "Şablon işleme için ay 13 reddedildi (400)", "POST", "/api/templates/process",
+    { templateId: periodTemplateId, departmentId: dept.id, year: YEAR, month: 13 }, "Geçersiz ay",
+  );
+  if (periodTemplateId) {
+    await request("/api/templates", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: periodTemplateId }) });
+  }
+
   // TC Kimlik No
   await expectBadRequest(
     "10 haneli TC reddedildi (400)", "POST", "/api/personnel",
