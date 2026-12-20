@@ -334,17 +334,44 @@ yedekini (2,3 MB) ağırlaştırırdı.
 - **Kimliksiz uç** — `POST /api/personel-lookup` hem dakikada 25 sorguyla hem de
   girdi uzunluğuyla (soyad/ad 160) sınırlıdır.
 
+## Performans: sıcak sorgular indeksli, ağır paketler tembel
+
+Panel gerçekçi bir ölçekte (400 personel, **125.200 nöbet ataması**, 125.200
+puantaj hücresi) TCP üzerinden ölçüldü. Üç şey bulunup kapatıldı:
+
+1. **Satır satır sorgu (N+1) yok.** Bir vardiyasının adını/saatini değiştirmek
+   bağlı **112** nöbet satırı üretiyor; eski yol her satır için ayrı gidiş-dönüş
+   yapıyordu. Artık tek `UPDATE`/tek `DELETE` ve toplu puantaj senkronu:
+   `PATCH /api/roster/columns` **14,99 s → 0,28 s**, `DELETE /api/departments`
+   (50 personel) **4,877 s → 0,50 s**. Sonuçların doğruluğu smoke süitinde
+   **eşdeğerlik** olarak denetlenir (tekil ve toplu yol aynı saati yazıyor).
+2. **20 yeni indeks** (`src/db/schema.ts` + `drizzle/0001_perf_indexes.sql` +
+   `SCHEMA_UPDATE_SQL`): ay çizelgesi 58→5 ms, ayın nöbet sütunları 24→1 ms,
+   tek gün hücresi 49→0 ms, işlem geçmişi 9→0 ms. `tc_no` indeksi **benzersiz
+   değil** — mükerrer TC reddi bilinçli olarak uygulama düzeyinde (409).
+3. **Açılışta otomatik güvence.** İndeksler yalnızca *Yönetim → Şemayı güncelle*
+   butonuna basılınca değil, panel **açılırken** de kurulur (`ensurePerformanceIndexes()`);
+   `schema_versions` işareti varsa DDL tekrarlanmaz, hata çıkarsa açılış bloklanmaz.
+   Windows kurulumunda hiçbir şey yapmanıza gerek yok — eski `data\` klasörünü
+   yeni sürümle açmak indeksleri kendiliğinden getirir.
+
+İstemcide de aynı mantık: Excel motoru (`xlsx`, 423 KB / 142 KB gzip) artık
+yalnızca **aktarım ekranı açılınca** yükleniyor; GitHub Pages sürümünün ilk
+yükü **1,9 MB → 1,38 MB**. Bu bütçe `npm run pages:test` içinde denetlenir,
+geriye dönüş (tekrar statik import) CI'da yakalanır.
+
 ## Testler
 
 ```bash
-npm run smoke                      # yalıtılmış boş veritabanı: 107 sunucu kontrolü
+npm run smoke                      # yalıtılmış boş veritabanı: 130 sunucu kontrolü
 bash scripts/run-with-server.sh "bash scripts/ci-api-tests.sh"
                                    # settings-api 21 · backup-roundtrip 29 · settings-browser ·
                                    # admin-ui-browser 14 · boot-recalc 8 · admin-auth 52
                                    # · period-lock 42
 bash scripts/run-with-server.sh "node scripts/test-custom-groups.mjs"   # 79 kontrol
-node scripts/pages-smoke-test.mjs  # 106 kontrol: tarayıcı içi PGlite köprüsü (npm run pages:test)
-node scripts/test-backup-integrity.mjs  # 28 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
+node scripts/pages-smoke-test.mjs  # 109 kontrol: tarayıcı içi PGlite köprüsü + ilk yük bütçesi (npm run pages:test)
+node scripts/test-backup-integrity.mjs  # 52 kontrol: yedek bütünlüğü (sunucu/veritabanı gerektirmez)
+npm run test:perf-indexes          # 58 kontrol: indeks mutabakatı + açılış güvencesi + sorgu planı
 node scripts/browser-test.mjs      # gerçek Chrome: yükleme + tüm sayfa geçişleri
 node scripts/browser-test-clockskew.mjs  # saat farkı senaryosunda hidrasyon güvenliği
 npm run check:deps                 # bağımlılıklar tam sürümle sabit mi?

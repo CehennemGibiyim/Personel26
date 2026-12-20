@@ -16,7 +16,7 @@
  * taklit edilir; veritabanı/API davranışı birebir aynı koddur.
  */
 import { cp, mkdir, rm } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -516,6 +516,42 @@ try {
   check("PGlite: yönetici kilidi akışı hatasız", false, error instanceof Error ? error.message : String(error));
 } finally {
   globalThis.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+}
+
+// ───────────────────────────────────────────────
+// 3b) İlk yükleme ağırlığı (bütçe)
+// ───────────────────────────────────────────────
+// Pages sürümünde veritabanı tarayıcıda çalıştığı için indirilen JS doğrudan
+// açılış süresidir. Excel motoru (xlsx) ürünün en ağır bağımlılığıdır ve
+// aktarım ekranı açılana kadar gerekmez — personelin çoğu o ekranı hiç açmaz.
+// Bütçe, geriye dönüşü (tekrar statik import) yakalar.
+console.log("\n3b) İlk yükleme ağırlığı denetleniyor…");
+{
+  const chunkDir = path.join(root, "_site", "_next", "static", "chunks");
+  const indexPath = path.join(root, "_site", "index.html");
+  if (!existsSync(indexPath) || !existsSync(chunkDir)) {
+    check("İlk yükleme bütçesi denetlenebildi", false, "_site yok — önce `npm run pages:build`");
+  } else {
+    const html = readFileSync(indexPath, "utf8");
+    const entry = [...new Set([...html.matchAll(/src="\/_next\/static\/chunks\/([^"]+\.js)"/g)].map((m) => m[1]))];
+    const XLSX_MARK = "cptable"; // xlsx çekirdeğinin ayırt edici iç alanı
+    const all = readdirSync(chunkDir).filter((name) => name.endsWith(".js"));
+    const isCore = (name) => {
+      try { return readFileSync(path.join(chunkDir, name)).includes(XLSX_MARK); } catch { return false; }
+    };
+    const coreInEntry = entry.filter(isCore);
+    const coreLazy = all.filter((name) => !entry.includes(name) && isCore(name));
+    let totalBytes = 0;
+    for (const name of entry) {
+      const file = path.join(chunkDir, name);
+      if (existsSync(file)) totalBytes += statSync(file).size;
+    }
+    check("Excel motoru ilk yüklemede indirilmiyor", coreInEntry.length === 0, coreInEntry.join(", "));
+    check("Excel motoru ayrı (tembel) parça olarak duruyor", coreLazy.length > 0, "chunk bulunamadı");
+    check("İlk giriş JS toplamı 1,6 MB altında", totalBytes < 1_600_000,
+      `${Math.round(totalBytes / 1024)} KB · ${entry.length} parça`);
+    console.log(`   · ilk yük: ${Math.round(totalBytes / 1024)} KB (${entry.length} parça) · tembel xlsx: ${coreLazy.join(", ") || "—"}`);
+  }
 }
 
 // ───────────────────────────────────────────────

@@ -4,13 +4,38 @@ import { UploadCloud, FileSpreadsheet, Download, ArrowRight, ArrowLeft, Check, C
 import { IMPORT_FIELDS, suggestMapping, type ImportField, type ImportPreview } from "@/lib/personnel-import";
 import type { Department } from "@/lib/shared";
 import { cx } from "@/components/ui-kit";
-import * as XLSX from "xlsx";
+import type { WorkBook } from "xlsx";
+
+/**
+ * Excel dosyasını yalnızca **iş düştüğünde** yükle.
+ *
+ * `xlsx` ürünün en ağır istemci paketidir (~1,2 MB paketlenmiş). Aktarım
+ * ekranı hiç açılmadığında bu baytlar ilk yüklemeyle inmemeli: panelin
+ * açılışında indirilen JS, Pages sürümünde 1,9 MB'tan ~0,7 MB'a iner.
+ * Modül bir kez yüklenir ve önbelleğe alınır (aynı oturumda tekrar istenmez).
+ */
+let xlsxPromise: Promise<typeof import("xlsx")> | null = null;
+function loadXLSX(): Promise<typeof import("xlsx")> {
+  if (!xlsxPromise) xlsxPromise = import("xlsx");
+  return xlsxPromise;
+}
+
+/** Sütun numarasını Excel etiketine çevirir (0 → A, 26 → AA). */
+function columnLabel(index: number): string {
+  let label = "";
+  let n = index;
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
 function saveBlob(blob: Blob, name: string) { const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 export default function PersonnelImport({ departments, onDone }: { departments: Department[]; onDone?: () => void | Promise<void> }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(0);
   const [fileName, setFileName] = useState("");
-  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [workbook, setWorkbook] = useState<WorkBook | null>(null);
   const [sheet, setSheet] = useState("");
   const [matrix, setMatrix] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Partial<Record<ImportField, number>>>({});
@@ -26,7 +51,8 @@ export default function PersonnelImport({ departments, onDone }: { departments: 
   const [headerRow, setHeaderRow] = useState(0);
   const headers = matrix[headerRow] ?? [];
   const rows = matrix.slice(headerRow + 1);
-  function selectSheet(wb: XLSX.WorkBook, name: string) {
+  async function selectSheet(wb: WorkBook, name: string) {
+    const XLSX = await loadXLSX();
     const data = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, raw: false, defval: "", blankrows: true }).map(row => row.map(cell => String(cell ?? "")));
     if (data.length < 2) throw new Error("Dosyada başlık ve en az bir personel satırı olmalıdır.");
     if (data.length > 2001) throw new Error("Bir dosyada en fazla 2.000 personel satırı olabilir.");
@@ -39,17 +65,19 @@ export default function PersonnelImport({ departments, onDone }: { departments: 
       if (!/\.(xlsx|xls|csv)$/i.test(file.name)) throw new Error("Lütfen Excel (.xlsx, .xls) veya CSV dosyası seçin.");
       if (file.size > 5 * 1024 * 1024) throw new Error("Dosya boyutu en fazla 5 MB olabilir.");
       const data = await file.arrayBuffer();
-      let wb: XLSX.WorkBook;
+      const XLSX = await loadXLSX();
+      let wb: WorkBook;
       if (/\.csv$/i.test(file.name)) {
         let text = new TextDecoder("utf-8").decode(data);
         if (text.includes("�")) text = new TextDecoder("windows-1254").decode(data);
         wb = XLSX.read(text, { type: "string", raw: true, sheetRows: 2002 });
       } else wb = XLSX.read(data, { type: "array", sheetRows: 2002, dateNF: "yyyy-mm-dd" });
-      selectSheet(wb, wb.SheetNames[0]); setWorkbook(wb); setFileName(file.name); setStep(1); setPreview(null); setSkipInvalid(false); setAcceptNames(false);
+      await selectSheet(wb, wb.SheetNames[0]); setWorkbook(wb); setFileName(file.name); setStep(1); setPreview(null); setSkipInvalid(false); setAcceptNames(false);
     } catch (e) { setError(e instanceof Error ? e.message : "Dosya okunamadı."); }
     finally { setBusy(false); if (inputRef.current) inputRef.current.value = ""; }
   }
-  function template() {
+  async function template() {
+    const XLSX = await loadXLSX();
     const wb = XLSX.utils.book_new();
     const data = [IMPORT_FIELDS.map(f => f.label), ["ÖRNEK PERSONEL", "", "Hemşire", "Hemşire/Sağlık", departments[0]?.name ?? "", "Hemşire", "", "", "2026-01-01", "20"]];
     const ws = XLSX.utils.aoa_to_sheet(data); ws["!cols"] = IMPORT_FIELDS.map(() => ({ wch: 24 }));
@@ -74,8 +102,9 @@ export default function PersonnelImport({ departments, onDone }: { departments: 
     } catch (e) { setError(e instanceof Error ? e.message : "Aktarım başarısız."); }
     finally { setBusy(false); }
   }
-  function report() {
+  async function report() {
     if (!preview) return;
+    const XLSX = await loadXLSX();
     const data = [["Excel Satırı", "Ad Soyad", "TC", "Durum", "Açıklama"], ...preview.rows.map(row => [String(row.row), row.record.name, row.record.tcNo ?? "", row.status, [...row.errors, ...row.warnings].join(" | ")])];
     const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(data.map(row => row.map(value => /^\s*[=+\-@]/.test(String(value)) ? "'" + value : value))), { FS: ";" });
     saveBlob(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), "personel_aktarim_raporu.csv");
@@ -96,8 +125,8 @@ export default function PersonnelImport({ departments, onDone }: { departments: 
     </>}
     {step === 1 && <div className="import-mapping">
       <div className="import-file"><FileSpreadsheet size={23} /><div><b>{fileName}</b><span>{rows.length} satır · {headers.length} sütun</span></div><button className="settings-btn" onClick={() => inputRef.current?.click()}>Dosyayı değiştir</button></div>
-      <div className="settings-form-grid"><label>Çalışma sayfası<select className="settings-input" value={sheet} onChange={e => { if (workbook) { try { selectSheet(workbook, e.target.value); } catch (err) { setError(String(err)); } } }}>{workbook?.SheetNames.map(name => <option key={name}>{name}</option>)}</select></label><label>Başlık satırı<select className="settings-input" value={headerRow} onChange={e => { const value = Number(e.target.value); setHeaderRow(value); setMapping(suggestMapping(matrix[value] ?? [])); }}>{matrix.slice(0, 10).map((_, i) => <option value={i} key={i}>{i + 1}. satır</option>)}</select></label></div>
-      <div className="mapping-table"><div className="mapping-table-head"><span>PANEL ALANI</span><span>DOSYANIZDAKİ SÜTUN</span><span>ÖRNEK DEĞER</span></div>{IMPORT_FIELDS.map(field => <div className="mapping-row" key={field.key}><span>{field.label}{"required" in field && <em> *</em>}</span><select aria-label={`${field.label} sütunu`} className="settings-input" value={mapping[field.key] ?? -1} onChange={e => setMapping(prev => ({ ...prev, [field.key]: Number(e.target.value) }))}><option value={-1}>Eşleştirme / varsayılanı kullan</option>{headers.map((header, i) => <option value={i} key={i}>{XLSX.utils.encode_col(i)} · {header || "Başlıksız"}</option>)}</select><small>{mapping[field.key] !== undefined && mapping[field.key] !== -1 ? rows[0]?.[mapping[field.key]!] || "—" : "—"}</small></div>)}</div>
+      <div className="settings-form-grid"><label>Çalışma sayfası<select className="settings-input" value={sheet} onChange={e => { const name = e.target.value; if (workbook) { setBusy(true); void selectSheet(workbook, name).catch((err) => setError(err instanceof Error ? err.message : "Çalışma sayfası okunamadı.")).finally(() => setBusy(false)); } }}>{workbook?.SheetNames.map(name => <option key={name}>{name}</option>)}</select></label><label>Başlık satırı<select className="settings-input" value={headerRow} onChange={e => { const value = Number(e.target.value); setHeaderRow(value); setMapping(suggestMapping(matrix[value] ?? [])); }}>{matrix.slice(0, 10).map((_, i) => <option value={i} key={i}>{i + 1}. satır</option>)}</select></label></div>
+      <div className="mapping-table"><div className="mapping-table-head"><span>PANEL ALANI</span><span>DOSYANIZDAKİ SÜTUN</span><span>ÖRNEK DEĞER</span></div>{IMPORT_FIELDS.map(field => <div className="mapping-row" key={field.key}><span>{field.label}{"required" in field && <em> *</em>}</span><select aria-label={`${field.label} sütunu`} className="settings-input" value={mapping[field.key] ?? -1} onChange={e => setMapping(prev => ({ ...prev, [field.key]: Number(e.target.value) }))}><option value={-1}>Eşleştirme / varsayılanı kullan</option>{headers.map((header, i) => <option value={i} key={i}>{columnLabel(i)} · {header || "Başlıksız"}</option>)}</select><small>{mapping[field.key] !== undefined && mapping[field.key] !== -1 ? rows[0]?.[mapping[field.key]!] || "—" : "—"}</small></div>)}</div>
       <h4 className="import-section-title">Dosyada belirtilmeyen alanlar için varsayılanlar</h4><div className="settings-form-grid"><label>Personel sınıfı<select className="settings-input" value={defaults.personnelType} onChange={e => setDefaults({ ...defaults, personnelType: e.target.value })}><option value="MEMUR">Memur</option><option value="ISCI">İşçi</option><option value="HEMSIRE">Hemşire</option></select></label><label>Personel grubu<select className="settings-input" value={defaults.staffGroup} onChange={e => setDefaults({ ...defaults, staffGroup: e.target.value })}><option value="SAGLIK">Hemşire / Sağlık</option><option value="DESTEK">Temizlik / Destek</option></select></label></div><div className="service-checks">{departments.map(dept => <label key={dept.id}><input type="checkbox" checked={defaults.departmentIds.includes(dept.id)} onChange={e => setDefaults({ ...defaults, departmentIds: e.target.checked ? [...defaults.departmentIds, dept.id] : defaults.departmentIds.filter(id => id !== dept.id) })} />{dept.name}</label>)}</div>
       <div className="import-actions"><button className="settings-btn" onClick={() => setStep(0)}><ArrowLeft size={15} /> Geri</button><button className="settings-btn primary" disabled={busy} onClick={requestPreview}>{busy ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Kontrol et ve önizle</button></div>
     </div>}

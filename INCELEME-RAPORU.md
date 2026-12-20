@@ -913,6 +913,123 @@ fiziksel güvenliğine emanet; panel yalnızca **sağlama doğrular**.
 
 ---
 
+## 4b. Performans (14. tur bulguları)
+
+14. turda kod ilk turdan bağımsız olarak yeniden tarandı ve bulgular **ölçülerek**
+kayda geçirildi. Ölçüm ortamı: PGlite 0.5.17, `pglite-server` TCP köprüsü,
+**125.200 nöbet ataması / 125.200 puantaj hücresi / 400 personel / 4.800 sütun**,
+gerçek HTTP uçları (gömulu `standalone` sunucu) ve `EXPLAIN (ANALYZE, BUFFERS)`.
+Yazı proplarını `N+1` sanan önceki yanılgıdan dönülmemesi için tüm sayımlar
+**TCP üzerinden** yapıldı: PGlite'ı doğrudan çağırmak gidiş-dönüş maliyetini
+gizliyor (aynı 112 UPDATE döngüsü PGlite içinde 167 ms, TCP üzerinden **4.927 ms**).
+
+### P-1 · Sütun adı/saati değişimi bağlı her satır için ayrı gidiş-dönüş yapıyordu — ✅ DÜZELTİLDİ
+
+`updateColumn()` önce bağlı atamaları `SELECT` edip **satır başına bir `UPDATE`**
+gönderiyordu; `removeColumn()` da aynı şekilde satır satır `DELETE` ediyordu.
+Bağlı satır sayısı gerçekçi bir servitte sütun başına **112** (28 gün × 4 vardiya).
+
+| İşlem (112 bağlı satır) | Önce | Sonra |
+| --- | --- | --- |
+| Ham SQL, TCP üzerinden 112 `UPDATE` | 4.927 ms | tek ifade **42 ms** (117×) |
+| Ham SQL, TCP üzerinden 112 `DELETE` | 4.929 ms | tek ifade **43 ms** (115×) |
+| `PATCH /api/roster/columns` (ad değiştirme) | **14,99 s** | **0,28 s** (≈53×) |
+
+`src/lib/server/roster.ts` — aynı `WHERE` koşuluyla tek `UPDATE`/tek `DELETE`.
+Silinen sütunun puantaj hücreleri için `setRosterCell()` de tek `DELETE` aldı.
+
+### P-2 · Puantaj senkronu hücre başına 2 okuma + 1 yazma yapıyordu — ✅ DÜZELTİLDİ
+
+`syncTimesheetFromSchedules(personnelId, date)` tek hücre içindir; `syncTouched()`
+bunu **hücre başına** çağırıyordu (112 hücre ≈ 336 sorgu ≈ tek başına ~9,8 s).
+Yeni `syncTimesheetBulk(pairs)` aynı işi **iki toplu okuma + bucket başına tek
+yazma** ile yapıyor: tek seferde tüm ilgili nöbetler (`inArray` × `inArray`), tek
+seferde tüm mevcut puantaj satırları, sonra `(personel, gün)` çiftleri için tek
+`INSERT ... ON CONFLICT DO UPDATE`. Eşdeğerlik denetimi: aynı hücre tekil ve toplu
+yolla hesaplanıp **bayt bayt karşılaştırılıyor** (smoke 16. bölüm).
+
+Aynı kalıp `applyLeaveToTimesheet()` (izin → puantaj) ve `DELETE /api/departments`
+için de uygulandı: servis silmede 50 personelin taşınması **4,877 s → 0,50 s**.
+
+### P-3 · Sıcak sorgular indeksiz tam tarama yapıyordu — ✅ DÜZELTİLDİ (20 indeks)
+
+Şemada yalnızca birkaç birleşik anahtar vardı; ay ekranı, izin bakiyesi, nöbet
+değişim talepleri ve silme kaskadları **Seq Scan** ile çalışıyordu. 125.200 satırda
+ölçülen etki (`EXPLAIN ANALYZE`, önce → sonra):
+
+| Sıcak sorgu | Önce | Sonra |
+| --- | --- | --- |
+| Servisin ay çizelgesi (`shift_schedules`) | 58 ms | **5 ms** |
+| Ayın nöbet sütunları (`duty_columns`) | 24 ms | **1 ms** |
+| Tek gün hücresi | 49 ms | **0 ms** |
+| İşlem geçmişi (`activity_logs`) | 9 ms | **0 ms** |
+| Yedek listesi (`db_backups`) | tam tarama | indeks |
+| Servis silme kaskadı | 574 ms | 462 ms (FK indeksleriyle düşüyor) |
+
+Eklenen indeksler (`src/db/schema.ts` + `drizzle/0001_perf_indexes.sql` +
+`SCHEMA_UPDATE_SQL`): `ss_dept_date`, `ss_personnel_date`, `te_date`,
+`lr_personnel_status`, `lr_dates`, `p_dept_active`, `p_group_active`, `p_tc_no`,
+`pd_department`, `dc_dept_period_group`, `swap_requester`, `swap_target`,
+`swap_requester_shift`, `swap_target_shift`, `tpl_dept`, `wo_dept_period`,
+`ann_dept`, `ann_created`, `log_created`, `backup_created`.
+
+**Kullanıcı kararı korundu:** `p_tc_no` **benzersiz değil** — mükerrer TC
+reddi uygulama düzeyinde (409) kalmaya devam ediyor; süit bunu denetliyor.
+
+### P-4 · Şema güncellemesi yalnızca butona basılınca uygulanıyordu — ✅ DÜZELTİLDİ
+
+İndeksler `SCHEMA_UPDATE_SQL`'e eklendi ama o liste **Yönetim → Şemayı güncelle**
+dediğinde çalışıyordu; eski kurulumunu hiç güncellememiş kullanıcı yeni indekslerden
+haberdar olmuyordu. `src/lib/server/core.ts` içindeki `ensurePerformanceIndexes()`
+artık açılışta (`ensureSeeded()` mevcut-veri dalında) **bir kez** çalışıyor:
+`schema_versions` satırı düşüldüyse 20 `CREATE INDEX IF NOT EXISTS` + sürüm işareti
+uygulanıyor, hata olursa panel açılışı **bloklanmıyor** (`.catch(() => {})`).
+Açılış güvencesi proses başına bir kez; ikinci açılışta işaret bulunduğundan DDL
+tekrarlanmıyor (ölçüldü: ikinci `/api/bootstrap` 200, hızlı).
+
+### P-5 · Excel motoru ilk yüklemede zorunlu JS'ti — ✅ DÜZELTİLDİ (Pages sürümü)
+
+`PersonnelImport.tsx` `xlsx`'i statik import ediyordu; paket ürünün en ağır
+istemci bağımlılığı ve **her açılışta** iniyordu — oysa yalnızca aktarım sihirbazı
+kullanılıyor. İstek üzerine `import("xlsx")` (tek `loadXLSX()`, önbellekli) ve
+`suggestMapping`/`columnLabel` ile saf fonksiyonlara ayrıldı.
+
+- Sunucudan bağımsız ölçüm (`_site/index.html` giriş parçaları): **1,9 MB → 1.378 KB**
+  ilk yük JS; xlsx çekirdeği (423 KB / **142 KB gzip**) artık giriş listesinde değil.
+- `encode_col` yardımı elle yazıldı (0→A, 26→AA) ki başlık eşleştirme listesini
+  çizmek için motorun tamamı yüklenmesin.
+
+### P-6 · Yeni süit: `test-perf-indexes.mjs` (58 kontrol) — `npm run test:perf-indexes`
+
+Üç **bağımsız** şema kaynağının (drizzle şeması, `0001_perf_indexes.sql`,
+`SCHEMA_UPDATE_SQL`) aynı 20 indeksi söylediği, adların çakışmadığı, `tc_no`'nun
+benzersiz kalmadığı, runtime DDL'in `;`-bölünme kuralını bozmadığı ve toplam indeks
+alanının 5 MB altında olduğu denetleniyor. Ayrıca süit üç indeksi ve sürüm
+işaretini **siliyor**, taze bir `standalone` süreç doğurup açılış güvencesinin
+onları geri kurduğunu canlı doğruluyor; sıcak üç sorgunun planında tam tarama
+kalmadığını `SET LOCAL enable_seqscan = off` ile (transaction içinde — dışında
+Postgres sessizce yoksayıyor) kontrol ediyor. Kapanışta veritabanını eksik
+indeksle bırakmıyor. `package.json` → `test:perf-indexes`, `validation.yml` →
+"Süit: perf-indexes" adımı (sayfa derlemesinden **önce**, standalone varken).
+
+### P-7 · Açık kalan performans maddeleri (bu turun kapsamı dışında)
+
+- `GET /api/leaves` **filtresiz** çağrıldığında tüm talep geçmini geri döndürüyor:
+  **2.638 KB / 177 ms** (40 kişi filtreli: 264 KB / 61 ms). Uç, istemci
+  personel listesiyle çağrıldığı için pratikte görünmüyor; ancak doğrudan
+  çağrıya karşı sınırı yok (`personnel=` 40.000 id ile 431 üretiyor — istek
+  başlığı sınırı, sunucu sağlam).
+- `GET /api/personnel?dept=` **filtreyi uygulamıyor**: servis filtreli istek de
+  tüm listeyi (201 KB) döndürüyor. Yanıt süresi sorun değil (70 ms), isabet
+  oranı sorun — istemci kendi süzüyor.
+- `recalcNobetHours()` ilk açılışta (boş bayrak) tüm `shift_schedules` +
+  NOBET girişlerini okuyup satır satır `UPDATE` ediyor; tek seferlik ve bayraklı
+  olduğu için sıcak yolda değil, ama 125k satırda gözle görülür yavaşlık üretiyor.
+- `ensureColumns()` 3. adımı grup düzenini kopyalarken satır başına `INSERT`
+  yapıyor (tohumlamada 12 kayıt; büyük şablonlarda ölçülmedi).
+
+---
+
 ## 5. Düşük / kozmetik
 
 - **D-1** `package.json` → `"name": "nextjs-postgresql-template"` — ✅ DÜZELTİLDİ
@@ -1035,6 +1152,15 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     değilken otomatik kopya, boş bir diske karşı bile "yedek aldım" sanısı üretirdi.
     **Kod tarafında açık madde kalmadı**; kalan iki adım kullanıcıda (Dependabot
     ayarı, `cross-spawn` `override`'ı).
+15. **Yeni tur istendi (14. tur): kodu baştan tara** — 13 turun kapanışında
+    "açık madde kalmadı" denmişti; bu tur performans/istemci ağırlığı açısından
+    yeniden bakıldı ve **hiçbir bulgu bölüm 5'e girmedi**: **P-1…P-5** uygulandı,
+    **P-6** ile kalıcılaştırıldı, **P-7** açık madde olarak yazıldı. Özet:
+    `PATCH /api/roster/columns` **14,99 s → 0,28 s**, `DELETE /api/departments`
+    **4,877 s → 0,50 s**, 20 yeni indeks, açılışta otomatik şema güvencesi,
+    Pages ilk yükü **1,9 MB → 1,38 MB**. Kalan: **P-7** maddeleri (`/api/leaves`
+    filtresiz yanıt, `/api/personnel?dept=` filtresi, `recalcNobetHours` ve
+    `ensureColumns` toplulaştırması) — hiçbiri kullanıcı yolunda bekleme üretmiyor.
 
 ---
 
@@ -1074,6 +1200,15 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
   "UTC gün anahtarı" ve "xlsx tarball" maddeleri → **bulgu değil** (bkz. yukarı).
   `next` caretunun sabitlenmesi → 5. turda **bilinçli ertelenmişti**, 7. turda
   **kapatıldı** (O-4 madnotuna bakın: bakım `^16.3.7` iken kilit 16.4.5'teydi).
+- **14. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 130 sunucu + 109 köprü +
+  **58 performans** + **52 yedek bütünlüğü** + 21 settings-api + 29 backup-roundtrip +
+  42 dönem kilidi + 52 yönetici parolası + 79 özel grup + 8 açılış kontrolü =
+  **580 kontrol, 0 başarısız**; `tsc --noEmit`, `eslint src`, `next build`,
+  `pages:build` + `pages:test` temiz. Performans sayıları **ayrı bir ölçüm veritabanında**
+  (400 personel / 125.200 nöbet / 125.200 puantaj hücresi) TCP köprüsü üzerinden alındı;
+  toplulaştırmanın veri doğruluğunu bozmadığı smoke'un 16. bölümünde **eşdeğerlik**
+  olarak denetlendi (tekil ve toplu yol aynı saati yazıyor; silinen sütunun puantaj
+  kayıtları kalıntı bırakmıyor; servis silinen personel köprüdeki diğer servise geçiyor).
 - **13. tur doğrulaması yerelde yapıldı (Chrome gerektirmez):** 119 sunucu + 106 köprü
   + **52 yedek bütünlüğü** + 21 settings-api + 29 backup-roundtrip + 42 dönem kilidi +
   52 yönetici parolası + 79 özel grup + 8 açılış kontrolü = **508 kontrol, 0 başarısız**;
