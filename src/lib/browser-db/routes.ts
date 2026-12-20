@@ -42,6 +42,7 @@ export const API_ROUTES: ApiRoute[] = [
   { path: "/api/overrides", load: () => import("@/app/api/overrides/route") },
   { path: "/api/personel-lookup", load: () => import("@/app/api/personel-lookup/route") },
   { path: "/api/personnel", load: () => import("@/app/api/personnel/route") },
+  { path: "/api/period-locks", load: () => import("@/app/api/period-locks/route") },
   { path: "/api/personnel/avatar/[id]", load: () => import("@/app/api/personnel/avatar/[id]/route") },
   { path: "/api/roster", load: () => import("@/app/api/roster/route") },
   { path: "/api/roster/cell", load: () => import("@/app/api/roster/cell/route") },

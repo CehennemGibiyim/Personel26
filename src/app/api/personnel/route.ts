@@ -7,6 +7,7 @@ import { badRequest, normalizeTcNo, requireIsoDate, requireUuid } from "@/lib/va
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedRecordsFor } from "@/lib/server/period-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -204,6 +205,10 @@ export async function DELETE(req: Request) {
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     requireUuid(id, "personel");
     if (hard) {
+      // Kalıcı silme FK zinciriyle puantaj/nöbet/izin kayıtlarını da siler;
+      // kilitli bir döneme ait kayıt varsa izin verilmez (pasif yapma serbest).
+      const locked = await denyLockedRecordsFor({ personnelId: id });
+      if (locked) return locked;
       await db.delete(personnel).where(eq(personnel.id, id));
     } else {
       await db.update(personnel).set({ isActive: false }).where(eq(personnel.id, id));

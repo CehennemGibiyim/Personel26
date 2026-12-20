@@ -1,5 +1,6 @@
 import { THEMES, normalizeCustomThemes, type Theme } from "@/lib/themes";
 import { parseStaffGroup, isCustomGroup, isBuiltinStaffGroup, BUILTIN_STAFF_GROUPS, cleanCustomLabel, staffGroupMeta } from "@/lib/shared";
+import { cleanPeriodKeys } from "@/lib/periods";
 /** Kısa süreli geri alma kaydındaki nöbet sütunu (sütun silinince yeniden kurulabilsin diye). */
 export type DeletedDutyColumn = {
   departmentId: string; periodYear: number; periodMonth: number; key: string;
@@ -22,6 +23,10 @@ export type AppSettings = {
   hiddenStaffGroups: string[];
   /** Silinen özel gruplar ve nöbet sütunları: kısa süre içinde "Geri al" ile döner. */
   deletedCustomGroups: DeletedCustomGroup[];
+  /** Kilitleme dönemleri ("YYYY-MM"). Kilitli dönemde puantaj/izin/nöbet değişmez. */
+  lockedPeriods: string[];
+  /** Açıkken içinde bulunulan aydan önceki tüm aylar otomatik kilitlidir. */
+  autoLockPreviousPeriods: boolean;
 };
 export const DEFAULT_SETTINGS: AppSettings = {
   institution: "Personel26 Sağlık Kurumu", shortName: "Personel26", email: "", phone: "", address: "", logo: null,
@@ -32,6 +37,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   staffGroupNames: {},
   hiddenStaffGroups: [],
   deletedCustomGroups: [],
+  lockedPeriods: [],
+  autoLockPreviousPeriods: false,
 };
 export function validateSettings(input: unknown): AppSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Geçersiz ayar verisi.");
@@ -64,6 +71,12 @@ export function validateSettings(input: unknown): AppSettings {
   result.staffGroupNames = cleanStaffGroupNames(value.staffGroupNames);
   result.hiddenStaffGroups = cleanHiddenStaffGroups(value.hiddenStaffGroups);
   result.deletedCustomGroups = cleanDeletedCustomGroups(value.deletedCustomGroups);
+  // Dönem kilidi: geçersiz/yinelenen anahtarlar reddedilmek yerine ayıklanır —
+  // eski bir ekranın kaydı kilidi bozmasın (customGroups deseniyle aynı).
+  result.lockedPeriods = cleanPeriodKeys(value.lockedPeriods);
+  result.autoLockPreviousPeriods = typeof value.autoLockPreviousPeriods === "boolean"
+    ? value.autoLockPreviousPeriods
+    : false;
   return result;
 }
 /** Geçersiz/yinelenen kayıtları ayıklar; en çok 50 özel grup. */

@@ -357,6 +357,42 @@ const info = await globalThis.__p26.info();
 check("Veritabanı özeti alındı", info.mode === "browser-pglite" && Number(info.personnel) >= 20, JSON.stringify(info).slice(0, 200));
 
 // ───────────────────────────────────────────────
+// 3c) Dönem kilidi — PGlite köprüsünde de sunucu tarafı 423
+//     (route dosyaları tarayıcıda aynı; bkz. src/lib/browser-db/routes.ts)
+// ───────────────────────────────────────────────
+try {
+  const shiftKey = (key, delta) => {
+    const [y, m] = key.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
+  const lockPerson = p26Boot.personnel[0];
+  const { res: locksRes, data: locks0 } = await json("/api/period-locks");
+  check("PGlite: dönem kilidi durumu okunuyor", locksRes.status === 200 && locks0.months.length === 24, `durum ${locksRes.status}`);
+  const pastKey = shiftKey(locks0.current, -1);
+  const pastDate = `${pastKey}-15`;
+  const { data: lockedNow } = await json("/api/period-locks", p26Json({ month: pastKey, locked: true }));
+  check("PGlite: dönem kilitlenebiliyor", lockedNow.locked.includes(pastKey) && lockedNow.effective.includes(pastKey), JSON.stringify(lockedNow).slice(0, 120));
+  const { res: lockedWriteRes, data: lockedWrite } = await json("/api/timesheet", {
+    ...p26Json({ personnelId: lockPerson.id, entryDate: pastDate, hoursWorked: 5 }), method: "PUT",
+  });
+  check("PGlite: kilitli dönemde puantaj yazımı 423", lockedWriteRes.status === 423 && lockedWrite.code === "PERIOD_LOCKED", `durum ${lockedWriteRes.status}`);
+  const { res: lockedReadRes } = await json(`/api/timesheet?year=${Number(pastKey.slice(0, 4))}&month=${Number(pastKey.slice(5, 7)) - 1}&dept=${lockPerson.departmentIds?.[0] ?? p26Boot.departments[0].id}&personnel=${lockPerson.id}`);
+  check("PGlite: kilitli dönem görüntülenebiliyor", lockedReadRes.status === 200, `durum ${lockedReadRes.status}`);
+  const { data: autoOn } = await json("/api/period-locks", p26Json({ autoLockPrevious: true }));
+  check("PGlite: otomatik kural geçmiş ayı kilitliyor", autoOn.autoLockPrevious === true && autoOn.effective.includes(pastKey) && !autoOn.effective.includes(autoOn.current), JSON.stringify(autoOn.effective).slice(0, 120));
+  const { data: unlocked } = await json("/api/period-locks", p26Json({ month: pastKey, locked: false }));
+  await json("/api/period-locks", p26Json({ autoLockPrevious: false }));
+  const { res: openWriteRes } = await json("/api/timesheet", {
+    ...p26Json({ personnelId: lockPerson.id, entryDate: pastDate, hoursWorked: 5 }), method: "PUT",
+  });
+  check("PGlite: kilit kalkınca aynı yazım geçiyor", openWriteRes.status === 200, `durum ${openWriteRes.status}, kilitli:${JSON.stringify(unlocked.effective)}`);
+  await json("/api/timesheet", { ...p26Json({ personnelId: lockPerson.id, entryDate: pastDate }), method: "DELETE" });
+} catch (error) {
+  check("PGlite: dönem kilidi akışı hatasız", false, error instanceof Error ? error.message : String(error));
+}
+
+// ───────────────────────────────────────────────
 // 3b) Yönetici kilidi — tarayıcı içi köprüde de aynı kural
 //     (src/proxy.ts sunucuda; köprüde karar handleApiRequest içinde verilir)
 // ───────────────────────────────────────────────

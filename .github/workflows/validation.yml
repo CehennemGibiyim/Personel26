@@ -73,7 +73,7 @@ jobs:
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-settings-api.mjs"
       - name: "Süit: backup-roundtrip (29 kontrol)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-backup-roundtrip.mjs"
-      - name: "Süit: settings-browser (Chrome, 17 kontrol)"
+      - name: "Süit: settings-browser (Chrome, 24 kontrol)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-settings-browser.mjs"
       - name: "Süit: admin-ui-browser (Chrome, yönetici giriş ekranı)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-ui-browser.mjs"
@@ -81,6 +81,10 @@ jobs:
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-boot-recalc.mjs"
       - name: "Süit: admin-auth (52 kontrol, yönetici parolası/oturum)"
         run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-admin-auth.mjs"
+      # Kapanan ayların verisi sunucu tarafında 423 ile korunur; Pages köprüsü
+      # aynı route dosyalarını kullandığı için iki sürümde de geçerlidir.
+      - name: "Süit: period-lock (42 kontrol, dönem kilidi)"
+        run: bash scripts/run-with-server.sh "bash scripts/ci-suite.sh test-period-lock.mjs"
       # Özel nöbet grubu düzenleme/silme akışı: gerçek Postgres'te personel ve
       # nöbet sütunu taşıma, personelli grubun silinememesi, personelsiz grubun
       # sütunlarıyla silinmesi. DATABASE_URL iş düzeyinde, TEST_BASE_URL'i

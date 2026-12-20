@@ -33,6 +33,9 @@ run_suite scripts/test-admin-ui-browser.mjs
 # için sunucuyu kendisi başlatır (P26_TEST_PORT, varsayılan 3123);
 # dokunma hakkı olmayan 2031-03 tarihli kendi satırlarını kurar ve temizler.
 run_suite scripts/test-boot-recalc.mjs
+# Dönem kilidi: 423 reddi, otomatik kural, ayar/yedek kalıcılığı.
+# Süit kendi yazdıklarını ve kilitleri geri alır (finally).
+run_suite scripts/test-period-lock.mjs
 # Yönetici parolası/oturum süiti paylaşılan veritabanını kilitler; bu yüzden en
 # son koşar ve her yolda kilidi temizler (bkz. scripts/test-admin-auth.mjs).
 run_suite scripts/test-admin-auth.mjs

@@ -6,6 +6,7 @@ import { rangesOverlap, slotByKey } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { requireClock, requireIsoDate, requireUuid } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
+import { denyLockedDates } from "@/lib/server/period-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,9 @@ export async function POST(req: Request) {
     requireUuid(personnelId, "personel");
     requireIsoDate(scheduleDate, "nöbet tarihi");
 
+    // Dönem kilidi: nöbeti yazılan tarih kapalıysa işlemin hiçbiri yapılmaz.
+    const locked = await denyLockedDates([scheduleDate]);
+    if (locked) return locked;
     const leave = await onApprovedLeave(personnelId, scheduleDate);
     if (leave) return Response.json({ error: "Onaylı izinli personel nöbete atanamaz." }, { status: 409 });
 
@@ -122,6 +126,10 @@ export async function PATCH(req: Request) {
     if (fields.personnelId !== undefined) requireUuid(fields.personnelId, "personel");
     const current = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, id)))[0];
     if (!current) return Response.json({ error: "Kayıt bulunamadı" }, { status: 404 });
+
+    // Hem kaydın bugünkü tarihi hem taşınmak istediği tarih denetlenir.
+    const locked = await denyLockedDates([current.scheduleDate, fields.scheduleDate ?? null]);
+    if (locked) return locked;
 
     if (fields.shiftSlot && !("startTime" in fields) && !("endTime" in fields)) {
       const preset = slotByKey(fields.shiftSlot);
@@ -167,6 +175,8 @@ export async function DELETE(req: Request) {
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     requireUuid(id, "nöbet kaydı");
     const current = (await db.select().from(shiftSchedules).where(eq(shiftSchedules.id, id)))[0];
+    const locked = await denyLockedDates([current?.scheduleDate ?? null]);
+    if (locked) return locked;
     await db.delete(shiftSchedules).where(eq(shiftSchedules.id, id));
     if (current) await syncTimesheetFromSchedules(current.personnelId, current.scheduleDate);
     return Response.json({ ok: true });

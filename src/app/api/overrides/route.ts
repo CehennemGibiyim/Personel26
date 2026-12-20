@@ -3,6 +3,7 @@ import { weeklyOverrides } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { badRequest, parsePeriod, requireUuid } from "@/lib/validate";
+import { denyLockedPeriod } from "@/lib/server/period-lock";
 import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,9 @@ export async function PUT(req: Request) {
       }
       return Math.round(n * 100) / 100;
     };
+    // Dönem kilidi: hafta düzeltmesi ait olduğu aya yazılır.
+    const locked = await denyLockedPeriod(periodYear, periodMonth);
+    if (locked) return locked;
     const existing = await db.select().from(weeklyOverrides).where(and(
       eq(weeklyOverrides.personnelId, personnelId),
       eq(weeklyOverrides.periodYear, periodYear),
