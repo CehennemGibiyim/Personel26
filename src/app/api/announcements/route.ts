@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { announcements } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireUuid } from "@/lib/validate";
+import { checkTextFields, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,13 @@ export async function POST(req: Request) {
   try {
     const { departmentId, title, body, kind, createdBy } = await req.json();
     if (!title?.trim() || !body?.trim()) return Response.json({ error: "Başlık ve içerik gerekli" }, { status: 400 });
+    // Ölçüldü: 200.000 karakterlik duyuru metni kabul ediliyor ve her duyuru
+    // listesinde baştan dönüyordu.
+    checkTextFields({ title, body, createdBy }, {
+      title: TEXT_LIMITS.announcementTitle,
+      body: TEXT_LIMITS.announcementBody,
+      createdBy: TEXT_LIMITS.personRef,
+    }, { body: "Duyuru metni" });
     const rows = await db.insert(announcements).values({
       departmentId: departmentId || null,
       title: title.trim(), body: body.trim(),
@@ -49,6 +56,10 @@ export async function PATCH(req: Request) {
     if (!id) return Response.json({ error: "id gerekli" }, { status: 400 });
     const patch: Record<string, unknown> = {};
     for (const k of ["title", "body", "kind", "departmentId"]) if (k in fields) patch[k] = fields[k];
+    checkTextFields(patch, {
+      title: TEXT_LIMITS.announcementTitle,
+      body: TEXT_LIMITS.announcementBody,
+    }, { body: "Duyuru metni" });
     const rows = await db.update(announcements).set(patch).where(eq(announcements.id, id)).returning();
     return Response.json({ announcement: rows[0] });
   } catch (e) {

@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { sortByName } from "@/lib/shared";
 import { scheduleMutationBackup } from "@/lib/server/auto-backup";
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireUuid } from "@/lib/validate";
+import { checkTextFields, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 import { denyLockedRecordsFor } from "@/lib/server/period-lock";
 
@@ -68,6 +68,18 @@ export async function PATCH(req: Request) {
     const allowed = ["sorumluHemsire", "hemsireUnvan", "saglikBakimMuduru", "saglikBakimUnvan", "bashekim", "bashekimUnvan", "name", "managerName"];
     const patch: Record<string, unknown> = {};
     for (const k of allowed) if (k in fields) patch[k] = typeof fields[k] === "string" ? clean(fields[k]) || null : fields[k];
+    // POST tarafı servis adını 80 karakterle sınırlıyor; PATCH aynı özeni tüm
+    // yazı alanlarına gösterir (ölçüldü: PATCH ile sınırsız metri yazılabiliyordu).
+    checkTextFields(patch, {
+      name: TEXT_LIMITS.departmentName,
+      sorumluHemsire: TEXT_LIMITS.personRef,
+      hemsireUnvan: TEXT_LIMITS.title,
+      saglikBakimMuduru: TEXT_LIMITS.personRef,
+      saglikBakimUnvan: TEXT_LIMITS.title,
+      bashekim: TEXT_LIMITS.personRef,
+      bashekimUnvan: TEXT_LIMITS.title,
+      managerName: TEXT_LIMITS.personRef,
+    });
     if ("name" in patch) {
       const name = clean(fields.name);
       if (name.length < 2) return Response.json({ error: "Servis adı en az 2 karakter olmalı." }, { status: 400 });

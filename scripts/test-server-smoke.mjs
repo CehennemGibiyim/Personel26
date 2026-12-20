@@ -871,6 +871,65 @@ try {
     lookupLimited ? `Retry-After ${lookupLimited.retryAfter}` : "429 hiç gelmedi (P26_LOOKUP_RATE_LIMIT çok mu yüksek?)",
   );
 
+  // 14) Yazı alanı uzunluğu ve gövde boyutu (O-10) ──────────────────────────
+  // Ölçülmüştü: 400.000 karakterlik bir `name` kaydedilebiliyordu ve tek şişik
+  // kayıt `GET /api/personnel` yanıtını 1,6 MB'a, her JSON yedeğini 2,3 MB'a
+  // taşıyordu. 25 MB'lık bir gövde ise kimliksiz sorgu ucaında okunup
+  // çözümeleniyordu. Uzunluklar reddedilir (kırpılmaz); gövde boyutu istek
+  // katmanında, gövde hiç okunmadan 413 ile döner.
+  const LONG_NAME = "KOCAMIS".repeat(20_000);
+  // Karşılaştırma tabanı: eski kurulumlarda kalmış uzun adlar varsa test onu
+  // değil, **kendi denemelerinin ürettiği artışı** denetler.
+  const longBefore = (await request("/api/personnel")).personnel
+    .filter((row) => (row.name ?? "").length > 200).length;
+  await expectBadRequest("Aşırı uzun personel adı reddedildi (400)", "POST", "/api/personnel",
+    { name: LONG_NAME, departmentIds: [dept.id] }, "en fazla 150");
+  await expectBadRequest("Aşırı uzun ad PATCH ile de reddedildi (400)", "PATCH", "/api/personnel",
+    { id: person.id, name: LONG_NAME }, "en fazla 150");
+  await expectBadRequest("Aşırı uzun duyuru metni reddedildi (400)", "POST", "/api/announcements",
+    { title: "duman", body: "B".repeat(120_000), departmentId: dept.id }, "en fazla 20000");
+  await expectBadRequest("Aşırı uzun izin gerekçesi reddedildi (400)", "POST", "/api/leaves",
+    { personnelId: person.id, leaveType: "YILLIK", startDate: LEAVE_START, endDate: LEAVE_END, reason: "G".repeat(5_000) },
+    "en fazla 2000");
+  await expectBadRequest("Aşırı uzun şablon etiketi reddedildi (400)", "POST", "/api/templates",
+    { departmentId: dept.id, name: "duman", slots: [{ service: "S".repeat(500), shiftLabel: "x", startTime: "08:00", endTime: "16:00" }] },
+    "en fazla 160");
+
+  // Reddedilen yazımlar mevcut veriyi değiştirmemiş olmalı.
+  const peopleAfterLong = await request("/api/personnel");
+  const untouched = peopleAfterLong.personnel.find((row) => row.id === person.id);
+  check("Reddedilen uzun ad mevcut kayda dokunmadı", untouched?.name === person.name, `${untouched?.name?.length ?? 0} karakter`);
+  const longAfter = peopleAfterLong.personnel.filter((row) => (row.name ?? "").length > 200).length;
+  check("Reddedilen uzun ad yeni kayıt üretmedi", longAfter === longBefore, `${longBefore} → ${longAfter}`);
+
+  // Sınır tam üstü kabul edilmeli: duvar yanlış yere örülmedi mi?
+  const edgeName = "EDGE".repeat(36) + "ABCDEF"; // tam 150 karakter (36×4+6)
+  check("Deneme adı gerçekten 150 karakter", edgeName.length === 150, String(edgeName.length));
+  const edgePerson = await request("/api/personnel", {
+    method: "POST",
+    body: JSON.stringify({ name: edgeName, departmentIds: [dept.id], personnelType: "MEMUR", staffGroup: "DESTEK" }),
+  });
+  check("150 karakterlik ad kabul ediliyor (sınır üstü değil)", Boolean(edgePerson?.personnel?.id));
+  // `hard: true` — paneldeki silme varsayılan olarak **pasifleştirme**dir
+  // (personel geçmişi korunur); deneme kaydı geride kalmamalı.
+  await request("/api/personnel", { method: "DELETE", body: JSON.stringify({ id: edgePerson.personnel.id, hard: true }) });
+  const afterHardDelete = await request("/api/personnel");
+  check("Sınır denemesi kaydı kalıcı silindi",
+    !afterHardDelete.personnel.some((row) => row.id === edgePerson.personnel.id));
+
+  // Gövde boyutu: 3 MB'lık istek okunmadan reddedilmeli (proxy katmanı).
+  const hugeResponse = await fetchWithTimeout("/api/personel-lookup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fullName: `${"A".repeat(3_000_000)} B` }),
+  });
+  const hugeBody = await hugeResponse.json().catch(() => null);
+  check(
+    "Dev gövde okunmadan 413 ile reddediliyor",
+    hugeResponse.status === 413 && typeof hugeBody?.error === "string" && hugeBody.error.includes("çok büyük"),
+    `${hugeResponse.status} ${hugeBody?.error ?? ""}`.trim(),
+  );
+
   // 10) Temizlik: test kayıtları geride kalmamalı ─────────────────────────
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: FIRST_DAY }) });
   await request("/api/timesheet", { method: "DELETE", body: JSON.stringify({ personnelId: person.id, entryDate: LAST_DAY }) });

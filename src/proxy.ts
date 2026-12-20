@@ -24,6 +24,21 @@ export async function proxy(request: NextRequest) {
   // Preflight (OPTIONS) kararı asıl isteğe bırakılır.
   if (request.method === "OPTIONS") return NextResponse.next();
 
+  // Gövde boyutu **gövde okunmadan** reddedilir: hız sınırı istek *sayısını*
+  // sınırlar, tek bir 25 MB'lık JSON gövdeyi değil. (Ayrıntı: src/lib/body-limit.ts)
+  const { assertBodySize, PayloadTooLargeError } = await import("@/lib/body-limit");
+  try {
+    assertBodySize(request, request.nextUrl.pathname);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return new NextResponse(JSON.stringify({ error: error.message }), {
+        status: 413,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+    throw error;
+  }
+
   const { decideAccess } = await import("@/lib/server/admin");
   // Yalnızca yöntem + başlık + url inceleniyor; gövde okunmaz, istek olduğu gibi ilerler.
   const probe = new Request(request.nextUrl.href, {

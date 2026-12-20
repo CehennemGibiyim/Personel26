@@ -2,7 +2,7 @@ import { addColumn, updateColumn, moveColumn, removeColumn, ensureColumns } from
 import { parseStaffGroup } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
 import { apiError } from "@/lib/server/api-error";
-import { parsePeriod, requireUuid } from "@/lib/validate";
+import { checkTextFields, parsePeriod, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +37,10 @@ export async function POST(req: Request) {
     // (monthRange) bozan hayalet bir dönem üretirdi.
     const { year, month } = parsePeriod(body.year, body.month);
     requireUuid(body.departmentId, "birim");
+    checkTextFields({ service: body.service, shiftLabel: body.shiftLabel }, {
+      service: TEXT_LIMITS.label,
+      shiftLabel: TEXT_LIMITS.label,
+    }, { service: "Hizmet adı", shiftLabel: "Vardiya etiketi" });
     const column = await addColumn(body.departmentId, year, month, {
       service: body.service, shiftLabel: body.shiftLabel,
       startTime: body.startTime ?? "08:00", endTime: body.endTime ?? "16:00",
@@ -54,6 +58,10 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
+    checkTextFields({ service: body.service, shiftLabel: body.shiftLabel }, {
+      service: TEXT_LIMITS.label,
+      shiftLabel: TEXT_LIMITS.label,
+    }, { service: "Hizmet adı", shiftLabel: "Vardiya etiketi" });
     const column = await updateColumn(body.id, {
       service: body.service, shiftLabel: body.shiftLabel,
       startTime: body.startTime, endTime: body.endTime,

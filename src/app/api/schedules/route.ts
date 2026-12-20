@@ -4,7 +4,7 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { syncTimesheetFromSchedules } from "@/lib/server/core";
 import { rangesOverlap, slotByKey } from "@/lib/shared";
 import { denyCrossOrigin } from "@/lib/server/guard";
-import { requireClock, requireIsoDate, requireUuid } from "@/lib/validate";
+import { checkTextFields, requireClock, requireIsoDate, requireUuid, TEXT_LIMITS } from "@/lib/validate";
 import { apiError } from "@/lib/server/api-error";
 import { denyLockedDates } from "@/lib/server/period-lock";
 
@@ -95,6 +95,10 @@ export async function POST(req: Request) {
         error: `Çakışma! Bu personelin ${scheduleDate} tarihinde ${conflict.startTime?.slice(0, 5)}–${conflict.endTime?.slice(0, 5)} vardiyası zaten var.`,
       }, { status: 409 });
     }
+    checkTextFields(body, {
+      shiftLabel: TEXT_LIMITS.label,
+      notes: TEXT_LIMITS.note,
+    }, { shiftLabel: "Vardiya etiketi", notes: "Not" });
     const rows = await db.insert(shiftSchedules).values({
       departmentId, scheduleDate, personnelId,
       shiftSlot: shiftSlot ?? "CUSTOM",
@@ -152,6 +156,10 @@ export async function PATCH(req: Request) {
       }
     }
     const allowed = ["scheduleDate", "personnelId", "shiftSlot", "shiftLabel", "startTime", "endTime", "notes"];
+    checkTextFields(body, {
+      shiftLabel: TEXT_LIMITS.label,
+      notes: TEXT_LIMITS.note,
+    }, { shiftLabel: "Vardiya etiketi", notes: "Not" });
     const patch: Record<string, unknown> = { updatedAt: new Date() };
     for (const k of allowed) if (k in fields) patch[k] = fields[k];
     const rows = await db.update(shiftSchedules).set(patch).where(eq(shiftSchedules.id, id)).returning();

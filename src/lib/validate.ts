@@ -37,6 +37,99 @@ export function badRequest(message: string): never {
   throw new ValidationError(message);
 }
 
+// ─────────────────────────────────────────────────────────────
+// Yazı alanı uzunluk sınırları
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Panelin yazı alanları için üst sınırlar.
+ *
+ * **Neden sunucu tarafında?** Arayüz girdileri `maxLength` ile sınırlıyor; ama
+ * API, Excel/CSV içe aktarımı ve GitHub Pages köprüsü aynı uçlara doğrudan
+ * yazabiliyor. Ölçüldü (11. tur): 400.000 karakterlik bir `name` **kaydediliyordu**
+ * ve tek bir şişik kayıt `GET /api/personnel` yanıtını 1,6 MB'a, her JSON
+ * yedeğini 2,3 MB'a çıkarıyordu — yani tabloyu açmak, yedek almak ve yazdırma
+ * görünümü hep birlikte ağırlaşıyordu. 200.000 karakterlik duyuru gövdesi de
+ * aynı şekilde kabul ediliyordu.
+ *
+ * Sınırlar **kurumsal gerçekçi** tutuldu: en uzun Türkçe soyad/ad bileşikleriyle,
+ * telefon/e-posta biçimleriyle ve bir hasta notu/izin gerekçesiyle ölçüldü.
+ * Değer sessizce kırpılmaz — **reddedilir**: kırpma kullanıcının verisini bozar
+ * ve fark edilmez.
+ */
+export const TEXT_LIMITS = {
+  /** İçe aktarma kuralıyla **birebir aynı** (personnel-import: 3–150 karakter). */
+  name: 150,
+  fullName: 150,
+  title: 120,
+  phone: 32,
+  email: 200,
+  address: 1000,
+  emergencyContact: 500,
+  notes: 5000,
+  departmentName: 120,
+  personRef: 160,
+  announcementTitle: 200,
+  announcementBody: 20000,
+  reason: 2000,
+  decisionNote: 2000,
+  label: 160,
+  templateName: 120,
+  groupName: 120,
+  note: 2000,
+  /** Sorgu ekranı (kimliksiz uç): girdi uzunluğu arama anahtarı için yeterli. */
+  lookupName: 160,
+} as const;
+
+/** Alan adı → azami karakter. Listelenmeyen alan denetlenmez. */
+export type TextLimits = Record<string, number>;
+
+/** Kullanıcıya görünecek alan adı (Türkçe); bilinmiyorsa alan anahtarı kullanılır. */
+const FIELD_LABELS: Record<string, string> = {
+  name: "Ad soyad", fullName: "Tam ad", title: "Ünvan", phone: "Telefon", email: "E-posta",
+  address: "Adres", emergencyContact: "Yakın iletişim", notes: "Not", departmentName: "Servis adı",
+  personRef: "Kişi adı", announcementTitle: "Duyuru başlığı", announcementBody: "Duyuru metni",
+  reason: "Gerekçe", decisionNote: "Karar notu", label: "Etiket", templateName: "Şablon adı",
+  groupName: "Grup adı", note: "Not", lookupName: "Arama anahtarı",
+};
+
+/**
+ * Bir nesnedeki yazı alanlarını uzunluklarından denetler; aşan **400** üretir.
+ *
+ * `limits` anahtarları nesne alan adlarıdır; `labels` ile görünen ad ezilebilir.
+ * Boş/`null`/`undefined` alanlar denetlenmez (zorunluluk kontrolü ayrı iştir).
+ */
+export function checkTextFields(value: Record<string, unknown>, limits: TextLimits, labels?: Record<string, string>): void {
+  for (const [field, limit] of Object.entries(limits)) {
+    const raw = value[field];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw !== "string") badRequest(`${labels?.[field] ?? FIELD_LABELS[field] ?? field} metin olmalı.`);
+    const length = raw.trim().length;
+    if (length > limit) {
+      const label = labels?.[field] ?? FIELD_LABELS[field] ?? field;
+      badRequest(`${label} en fazla ${limit} karakter olabilir (şu an ${length}).`);
+    }
+  }
+}
+
+/** Liste uzunluğu sınırı (departman ataması, vardiya slotu, özel grup elemanı…). */
+export function checkListSize(value: unknown, max: number, label: string): void {
+  if (!Array.isArray(value) || !value.length) return;
+  if (value.length > max) badRequest(`${label} en fazla ${max} olabilir (şu an ${value.length}).`);
+}
+
+/** Personel kaydının yazı alanları (tek kaynak: POST ve PATCH aynı tabloyu kullanır). */
+export const PERSONNEL_TEXT: TextLimits = {
+  name: TEXT_LIMITS.name,
+  fullName: TEXT_LIMITS.fullName,
+  title: TEXT_LIMITS.title,
+  phone: TEXT_LIMITS.phone,
+  email: TEXT_LIMITS.email,
+  address: TEXT_LIMITS.address,
+  emergencyContact: TEXT_LIMITS.emergencyContact,
+  notes: TEXT_LIMITS.notes,
+};
+
 export function isValidClock(value: unknown): value is string {
   return typeof value === "string" && CLOCK_RE.test(value);
 }
@@ -123,9 +216,15 @@ export function requireTemplateSlots(raw: unknown): { service: string; shiftLabe
     const row = item as Record<string, unknown>;
     const startTime = row.startTime ?? row.start;
     const endTime = row.endTime ?? row.end;
+    const service = String(row.service ?? "").trim();
+    const shiftLabel = String(row.shiftLabel ?? row.label ?? "").trim();
+    // Etiketler jsonb içinde saklanıyor: 60 slot × uzun metri şablonu
+    // şişirip her okumayı ağırlaştırırdı.
+    if (service.length > TEXT_LIMITS.label) badRequest(`Şablonun ${index + 1}. hizmet adı en fazla ${TEXT_LIMITS.label} karakter olabilir (şu an ${service.length}).`);
+    if (shiftLabel.length > TEXT_LIMITS.label) badRequest(`Şablonun ${index + 1}. vardiya etiketi en fazla ${TEXT_LIMITS.label} karakter olabilir (şu an ${shiftLabel.length}).`);
     return {
-      service: String(row.service ?? "").trim(),
-      shiftLabel: String(row.shiftLabel ?? row.label ?? "").trim(),
+      service,
+      shiftLabel,
       startTime: requireClock(startTime, `${index + 1}. vardiya başlangıç saati`),
       endTime: requireClock(endTime, `${index + 1}. vardiya bitiş saati`),
     };
