@@ -221,6 +221,23 @@ Denetim `npm run check:deps` betiğindedir (CI'da "Bağımlılık sabitliği kon
 adımı): kayan aralık, `package.json` ↔ `package-lock.json` uyuşmazlığı ve
 `eslint-config-next`/`next` uyumsuzluğunu yakalar.
 
+Güvenlik tarafında iki otomatik denetim vardır:
+
+```bash
+npm run audit:deps        # yalnızca ürün bağımlılıkları (Windows paketi + Pages)
+npm run audit:deps:all    # geliştirme araçları dâhil tam rapor
+```
+
+- **PR'ların her koşulunda** `validation.yml` ürün bağımlılıklarını tarar ve
+  **yüksek/kritik** açıkta işi düşürür.
+- **Haftalık** `dependency-audit.yml` (Pazartesi) hem ürün hem geliştirme
+  kapsamlarını koşar, sonucu **adım özeti + anotasyon** olarak yayar ve
+  depo ayarında **Dependabot uyarıları kapalıysa** ayrı bir uyarı basar —
+  `dependabot.yml` depoda duruyor ama GitHub tarafında Settings →
+  **Code security and analysis** kutuları açılana kadar depo kendi kendine
+  güvenlik uyarısı üretemiyor (API `HTTP 403`, bkz. INCELEME-RAPORU.md O-11).
+  Ayar açıldığında o adım kendiliğinden susar.
+
 Yükseltme usulü (ikisini birlikte, tam sürümle):
 
 ```bash
