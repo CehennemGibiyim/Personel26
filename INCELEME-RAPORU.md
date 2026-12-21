@@ -848,10 +848,10 @@ kod tarafında kapatıldı:
 - `zod` **4.6.7**, `ws` **8.23.4** override'ları.
 - `npm run audit:deps` → ürün **0 açık**; `npm run audit:deps:all` ilk etapta
   **0 kritik, 0 yüksek, 12 orta** idi. `npm audit fix --package-lock-only`
-  uyumlu transitif sürümleri yeniledi: **0 kritik, 0 yüksek, 4 orta** kaldı
-  (yalnız drizzle-kit → esbuild-kit eski transitif zinciri). Önerilen otomatik
-  çözüm `drizzle-kit`'i **0.18.1**'e indiriyor; bu semver-major kırılım olduğu
-  için uygulanmadı. Ürün ağacı temiz.
+  uyumlu transitif sürümleri yeniledi: **0 kritik, 0 yüksek, 4 orta** kaldı.
+  Sonraki incelemede `@esbuild-kit/core-utils` içindeki nested esbuild'i
+  **0.25.12**'ye hedefleyen override ile bu zincir de giderildi: güncel
+  `npm run audit:deps:all` sonucu **0 bulgu**. Ürün ağacı temiz.
 - `npm install --package-lock-only --ignore-scripts --no-audit` registry ile
   kilidi çözdü. Tam `npm install` sandbox'ın izin vermediği
   `cdn.sheetjs.com` (xlsx tarball) yüzünden ECONNRESET ile kaldı; yerel
