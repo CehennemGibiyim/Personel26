@@ -1,13 +1,16 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
-> **Takip turu (PR #20 sonrası):** bölüm 1–5 yeniden tarandı; ürün bağımlılıklarında
-> 0 açık, geliştirme bağımlılıklarındaki kritik/yüksekler kaldırıldı. Gerçek DOM
-> kontrastı 8.991 çift / 0 ihlal ile geçti; Windows 2022/2025 ve fullstack CI yeşil.
-> Geliştirme ağacındaki uyumlu transitive güncellemelerle orta uyarılar 12'den 4'e
-> indi; tam `npm install` bu sandbox'ta xlsx CDN erişim kısıtına takıldı, CI `npm ci`
-> ile yeni lockfile doğrulanmalı.
-> Ekran okuyucu manuel kontrolü ile Dependabot depo ayarı kullanıcı/iş istasyonu
-> gerektiriyor. Ayrıntılar O-11, P-35/P-36 ve 6. bölüm 20. maddede.
+> **Güncel takip (PR #23 birleştirildi):** ürün ve tüm bağımlılık ağaçlarında
+> `npm run audit:deps` / `npm run audit:deps:all` sonucu **0 bilinen açık**.
+> PR #21, #22 ve #23 CI doğrulamaları geçti; son PR'da fullstack, package,
+> Windows 2022/2025 koşuları yeşil. Lint, typecheck ve bağımlılık sabitleme
+> kontrolleri de yerelde geçti. `npm install` sandbox'ta xlsx CDN erişim
+> kısıtına takılmıştı; CI'daki `npm ci` lockfile doğruladı.
+> **Kalan ve sandbox'tan tamamlanamayan:** Dependabot alerts/security updates
+> depo ayarını yönetici açmalı; NVDA/VoiceOver Türkçe erişilebilirlik geçişi
+> gerçek Windows/macOS ortamında denenmeli. `P26_ADMIN_PASSWORD` secret'ı ayrıca
+> CI'da tanımlanmalı; değeri talep edilmedi veya kaydedilmedi. Ayrıntılar O-11,
+> P-35/P-36 ve 6. bölüm 20. maddede.
 >
 > **Durum (19.12.2026):** Dokuz tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
@@ -855,7 +858,7 @@ kod tarafında kapatıldı:
 - `npm install --package-lock-only --ignore-scripts --no-audit` registry ile
   kilidi çözdü. Tam `npm install` sandbox'ın izin vermediği
   `cdn.sheetjs.com` (xlsx tarball) yüzünden ECONNRESET ile kaldı; yerel
-  `node_modules` güncellenmedi. PR CI'daki `npm ci` yeni kilidi doğrulamalı.
+  `node_modules` güncellenmedi. PR #22/#23 CI `npm ci` yeni kilidi doğruladı.
 
 `Dependabot alerts` depo ayarı hâlâ kullanıcı tarafında (API 403; O-11’in
 başlangıçtaki telafi işi olarak haftalık ürün/geliştirme taraması depoda duruyor).
@@ -1813,11 +1816,11 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       geçişi sandbox'ta çalıştırılamıyor; dialog odak dönüşü ve canlı bölge
       tonlaması gerçek Windows/macOS iş istasyonunda denenmeli.
     - Bu takipteki yeni 1–5 incelemesinde ürün düzeyi kritik/yüksek bulgu
-      çıkmadı. Dev bağımlılıklarındaki 1 kritik/5 yüksek O-11 kapsamında
-      kapatıldı. Uyumlu lockfile güncellemesi 12 orta bulguyu 4'e indirdi;
-      kalan drizzle-kit/esbuild-kit zinciri için önerilen tek otomatik fix
-      semver-major downgrade olduğundan bu sürümler korundu. PR #22 CI `npm ci`
-      ile yeni lockfile'ı doğrulamalı.
+      çıkmadı. Dev bağımlılıklarındaki kritik/yüksek bulgular O-11 kapsamında
+      kapatıldı. Önce uyumlu lockfile güncellemesi orta bulguları 12'den 4'e
+      indirdi; PR #23'te nested esbuild override'ı kalan zinciri giderdi.
+      Güncel `npm run audit:deps:all` sonucu **0 bulgu**; PR #23 fullstack,
+      package ve Windows 2022/2025 CI kontrolleri geçti.
 
 ---
 
