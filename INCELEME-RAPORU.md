@@ -1,5 +1,13 @@
 # Personel26 — Hata / Risk İnceleme Raporu
 
+> **Takip turu (PR #20 sonrası):** bölüm 1–5 yeniden tarandı; ürün bağımlılıklarında
+> 0 açık, geliştirme bağımlılıklarındaki kritik/yüksekler kaldırıldı. Gerçek DOM
+> kontrastı 8.991 çift / 0 ihlal ile geçti; Windows 2022/2025 ve fullstack CI yeşil.
+> Geliştirme ağacında 12 orta seviye transitif danışma var; tam `npm install` bu
+> sandbox'ta xlsx CDN erişim kısıtına takıldı, CI `npm ci` ile doğrulama bekliyor.
+> Ekran okuyucu manuel kontrolü ile Dependabot depo ayarı kullanıcı/iş istasyonu
+> gerektiriyor. Ayrıntılar O-11, P-35/P-36 ve 6. bölüm 20. maddede.
+>
 > **Durum (19.12.2026):** Dokuz tur düzeltme yapıldı.
 > 1) K-1, K-2, Y-3 (commit `cbb4784`) — kaynak denetimi, havuz hata yakalayıcısı, onay akışı.
 > 2) **Y-1, Y-2, Y-5, O-5, O-2** ve Y-4'ün TC kısmı (commit'ler `a1ceeae`, `d8d6b32`) —
@@ -831,21 +839,23 @@ vermektense susmak tercih edildi).
 *Dependabot alerts* + *Dependabot security updates*. Açıldığı gün haftalık
 işin "ayar kapalı" uyarısı kendiliğinden susar.
 
-**Önerilen bakım (kod tarafında bilinçli olarak uygulanmadı):** `cross-spawn`
-için `package.json`'a tek `override` yeterli —
-`"overrides": { "cross-spawn": "7.1.2" }` (7.x hattı, major değişmez;
-kurulu 7.0.6 → üç danışma kapanır). Uygulanamadı, çünkü `npm install`/`npm
-install --package-lock-only` kilit ağacını yeniden çözerken `xlsx` için
-`cdn.sheetjs.com`'a dokunmak zorunda ve **sandbox yalnızca
-github.com / registry.npmjs.org / pypi.org** izinli: kısmi ağla üretilmiş bir
-kilit dosyası, ürünün taşıdığı xlsx sürümünü sessizce değiştirme riski taşır
-(4. turda aynı kısıt `npm ci` için yaşanmıştı). Kullanıcı makinesinde tek adım:
+**21.12.2026 güvenlik takibi (21. tur):** kritik/yüksek geliştirme ağacı
+bulguları kod tarafında kapatıldı:
+- `cross-spawn` override **7.1.2** (eslint + rcedit Windows araçları);
+- Puppeteer **26.3.0** (25.12.0'daki advisory aralığının dışı), bununla
+  `chromium-bidi 157.0.8090-0`;
+- `zod` **4.6.7**, `ws` **8.23.4** override'ları.
+- `npm run audit:deps` → ürün **0 açık**; `npm run audit:deps:all` →
+  **0 kritik, 0 yüksek, 12 orta** (esbuild-kit/drizzle-kit ve lint araçlarının
+  transitif sürümleri). Kalanlar geliştirici araçlarıdır; ürün ağacı temiz.
+- `npm install --package-lock-only --ignore-scripts --no-audit` registry ile
+  kilidi çözdü. Tam `npm install` sandbox'ın izin vermediği
+  `cdn.sheetjs.com` (xlsx tarball) yüzünden ECONNRESET ile kaldı; yerel
+  `node_modules` güncellenmedi. PR CI'daki `npm ci` yeni kilidi doğrulamalı.
 
-```bash
-npm pkg set overrides.cross-spawn=7.1.2 && npm install && npm run audit:deps:all
-```
-
-`npm run audit:deps` ürün tarafını, `audit:deps:all` kalan danışmaları gösterir.
+`Dependabot alerts` depo ayarı hâlâ kullanıcı tarafında (API 403; O-11’in
+başlangıçtaki telafi işi olarak haftalık ürün/geliştirme taraması depoda duruyor).
+`npm run audit:deps` ürün tarafını, `audit:deps:all` tam geliştirme ağacını gösterir.
 
 ### O-12 · Doğrulanan yedek, veritabanıyla aynı diskte duruyordu — ✅ KAPATILDI (13. tur)
 
@@ -1711,13 +1721,12 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     gerçekte kapatılmıştı; metin güncellendi. **Kalan:** o an için Dependabot depo
     ayarı (kullanıcıda) ve harici yedek kopyası — ikincisi 13. turda kapandı.
 13. ~~**Kalan dış adım: Dependabot depo ayarı**~~ **KOD TARAFI KAPATILDI (12. tur)** —
-    ayar hâlâ kullanıcıda (token iki turda da HTTP 403 verdi), ama depo artık
+    ayar hâlâ kullanıcıda (token/API erişimi HTTP 403 verdi), ama depo artık
     **kendi sinyalini üretiyor**: `dependency-audit.yml` haftalık ürün+geliştirme
     taraması, her PR'da ürün taraması (`--fail-on high`) ve "Dependabot kapalı"
-    uyarısı. Ölçülen gerçek: ürüne giren ağaç **temiz**, geliştirme araçlarında
-    **1 kritik** (`cross-spawn` 7.0.6) danışma var; tek `override` ile kapanıyor
-    ama sandbox ağı xlsx yüzünden kilit yeniden çözmeye izin vermiyor (komut
-    **O-11** maddesinde bırakıldı). Kalan: **harici yedek kopyası** (işletim/altyapı).
+    uyarısı. 20. tur devamında `cross-spawn 7.1.2`, Puppeteer 26.3, zod 4.6.7
+    ve ws 8.23.4 ile dev bağımlılık **kritik/yüksek sayısı 0** oldu; 12 orta
+    danışma kaldı (O-11). Harici yedek O-12 ile zaten kapandı.
 14. ~~**Kalan: harici yedek kopyası**~~ **KAPATILDI (13. tur)** — 10. turda yedekler
     doğrulanır hâle gelmişti ama doğrulanan kopya veritabanıyla **aynı diskte**
     duruyordu (**O-12**). Panel artık USB disk / harici SSD / ağ paylaşımı hedefine
@@ -1777,21 +1786,21 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       `scripts/lib/panel-session.mjs` dört Chrome süitine eklendi; kilit
       ekranı ayrıca ölçülüyor, parola yoksa süit sessiz geçmiyor düşüyor (P-29).
     - **Windows paketi turu** 20. turda GitHub Actions üzerinden kapandı
-      (run 50692014817, windows-2022 + windows-2025). Yeni inceleme turu
-      (rapor bölüm 1–5) sıradaki tam kapsamlı çalışma.
+      (run 50692014817, windows-2022 + windows-2025). Bölüm 1–5 yeniden
+      incelendi; takip sonucu 20. madde ve O-11 güncellemesinde.
 20. **19–20. tur kapanış ve kalanlar** — CI ve yerel ratchet farkı daraltıldı,
     Windows paketleme/kurulum matrisinin iki sürümü geçti:
     - **DOM kontrastı (P-35/P-36): KAPANDI (yerel Chrome).** Güncel ölçüm
-      8.984 çift / **0 eşik-altı / 0 kritik**, min **4,55:1**; tüm 21 tema
+      8.991 çift / **0 eşik-altı / 0 kritik**, min **4,55:1**; tüm 21 tema
       sıfır ihlalle geçti.
     - **CI tema sabitleme kusuru düzeltildi:** önceki fullstack fail annotation'ı
       `cloud` teması uygulandı diye gösterdi. `request` yardımcısına yanlış
       3 argüman verilmiş; PUT yerine GET olmuş. Doğru fetch `init` nesnesiyle
       düzeltilip `cloud + themeAuto:true` başlangıç verisiyle yerelde tekrar
       edildi, varsayılan temaya geçiş başarılı.
-    - Ratchet zarfı CI 9304/961/436 ve yerel 8984/0/0 üst gözlemine göre
-      961/436/min 1,03 + %10; `--write` üst zarfı korur. PR #20 (#20) yeni
-      CI koşusunu yürütüyor; sonucu bekle.
+    - Ratchet zarfı CI 9304/961/436 ve yerel 8991/0/0 üst gözlemine göre
+      961/436/min 1,03 + %10; `--write` üst zarfı korur. PR #20 fullstack ve
+      Windows 2022/2025 koşuları **başarılı**, PR merge edildi (8deb3c8).
     - **Dışarıdan gereken:** `P26_ADMIN_PASSWORD` GitHub Actions secret'ı.
       API erişimi 403 ile engellendi; secret değeri hiçbir zaman istenmedi veya
       kaydedilmedi. Depo yöneticisi Actions secrets ekranından ekleyip kilitli
@@ -1799,9 +1808,9 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
     - **Manuel, kullanıcı ortamı:** NVDA/VoiceOver ile Türkçe ekran okuyucu
       geçişi sandbox'ta çalıştırılamıyor; dialog odak dönüşü ve canlı bölge
       tonlaması gerçek Windows/macOS iş istasyonunda denenmeli.
-    - Yeni inceleme turu (rapor bölüm 1–5) sonraki görevdir; Windows paketi
-      turu bu workflow'da başarıyla tamamlandı (run 50692014817, windows-2022
-      + windows-2025).
+    - Bu takipteki yeni 1–5 incelemesinde ürün düzeyi kritik/yüksek bulgu
+      çıkmadı. Dev bağımlılıklarındaki 1 kritik/5 yüksek O-11 kapsamında
+      kapatıldı; 12 orta geliştirme araçları uyarısı kaldı.
 
 ---
 
