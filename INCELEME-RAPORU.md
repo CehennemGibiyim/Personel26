@@ -3,8 +3,9 @@
 > **Takip turu (PR #20 sonrası):** bölüm 1–5 yeniden tarandı; ürün bağımlılıklarında
 > 0 açık, geliştirme bağımlılıklarındaki kritik/yüksekler kaldırıldı. Gerçek DOM
 > kontrastı 8.991 çift / 0 ihlal ile geçti; Windows 2022/2025 ve fullstack CI yeşil.
-> Geliştirme ağacında 12 orta seviye transitif danışma var; tam `npm install` bu
-> sandbox'ta xlsx CDN erişim kısıtına takıldı, CI `npm ci` ile doğrulama bekliyor.
+> Geliştirme ağacındaki uyumlu transitive güncellemelerle orta uyarılar 12'den 4'e
+> indi; tam `npm install` bu sandbox'ta xlsx CDN erişim kısıtına takıldı, CI `npm ci`
+> ile yeni lockfile doğrulanmalı.
 > Ekran okuyucu manuel kontrolü ile Dependabot depo ayarı kullanıcı/iş istasyonu
 > gerektiriyor. Ayrıntılar O-11, P-35/P-36 ve 6. bölüm 20. maddede.
 >
@@ -839,15 +840,18 @@ vermektense susmak tercih edildi).
 *Dependabot alerts* + *Dependabot security updates*. Açıldığı gün haftalık
 işin "ayar kapalı" uyarısı kendiliğinden susar.
 
-**21.12.2026 güvenlik takibi (21. tur):** kritik/yüksek geliştirme ağacı
-bulguları kod tarafında kapatıldı:
+**Güvenlik takibi (21. tur):** kritik/yüksek geliştirme ağacı bulguları
+kod tarafında kapatıldı:
 - `cross-spawn` override **7.1.2** (eslint + rcedit Windows araçları);
 - Puppeteer **26.3.0** (25.12.0'daki advisory aralığının dışı), bununla
   `chromium-bidi 157.0.8090-0`;
 - `zod` **4.6.7**, `ws` **8.23.4** override'ları.
-- `npm run audit:deps` → ürün **0 açık**; `npm run audit:deps:all` →
-  **0 kritik, 0 yüksek, 12 orta** (esbuild-kit/drizzle-kit ve lint araçlarının
-  transitif sürümleri). Kalanlar geliştirici araçlarıdır; ürün ağacı temiz.
+- `npm run audit:deps` → ürün **0 açık**; `npm run audit:deps:all` ilk etapta
+  **0 kritik, 0 yüksek, 12 orta** idi. `npm audit fix --package-lock-only`
+  uyumlu transitif sürümleri yeniledi: **0 kritik, 0 yüksek, 4 orta** kaldı
+  (yalnız drizzle-kit → esbuild-kit eski transitif zinciri). Önerilen otomatik
+  çözüm `drizzle-kit`'i **0.18.1**'e indiriyor; bu semver-major kırılım olduğu
+  için uygulanmadı. Ürün ağacı temiz.
 - `npm install --package-lock-only --ignore-scripts --no-audit` registry ile
   kilidi çözdü. Tam `npm install` sandbox'ın izin vermediği
   `cdn.sheetjs.com` (xlsx tarball) yüzünden ECONNRESET ile kaldı; yerel
@@ -1810,7 +1814,10 @@ gerçek akışı anlatıyor) ve hiçbir betik/iş akışı ona referans vermiyor
       tonlaması gerçek Windows/macOS iş istasyonunda denenmeli.
     - Bu takipteki yeni 1–5 incelemesinde ürün düzeyi kritik/yüksek bulgu
       çıkmadı. Dev bağımlılıklarındaki 1 kritik/5 yüksek O-11 kapsamında
-      kapatıldı; 12 orta geliştirme araçları uyarısı kaldı.
+      kapatıldı. Uyumlu lockfile güncellemesi 12 orta bulguyu 4'e indirdi;
+      kalan drizzle-kit/esbuild-kit zinciri için önerilen tek otomatik fix
+      semver-major downgrade olduğundan bu sürümler korundu. PR #22 CI `npm ci`
+      ile yeni lockfile'ı doğrulamalı.
 
 ---
 
